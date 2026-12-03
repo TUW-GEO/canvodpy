@@ -298,6 +298,36 @@ class TestComputePercellTimeseries:
         np.testing.assert_allclose(result["cell_theta"], [30.0, 50.0])
         np.testing.assert_allclose(result["cell_phi"], [90.0, 180.0])
 
+    @pytest.mark.parametrize(
+        ("periods", "freq", "resolution", "per_bin", "chunk_days"),
+        [
+            (24 * 12, "5min", "1h", 12, 21),  # one day of hourly bins
+            (3 * 24, "h", "1D", 24, 21),  # three daily bins
+            (5 * 24, "h", "1D", 24, 2),  # daily bins over several chunks
+        ],
+    )
+    def test_last_bin_keeps_all_its_epochs(
+        self, grid, periods, freq, resolution, per_bin, chunk_days
+    ):
+        """The last time bin counts every epoch in it, like the others (#720)."""
+        epochs = pd.date_range("2025-01-01", periods=periods, freq=freq)
+        ds = xr.Dataset(
+            {
+                "VOD": (("epoch", "sid"), np.ones((periods, 1))),
+                "cell": (("epoch", "sid"), np.zeros((periods, 1))),
+            },
+            coords={"epoch": epochs, "sid": ["G01|L1|C"]},
+        )
+        result = compute_percell_timeseries(
+            ds,
+            grid,
+            cell_var="cell",
+            temporal_resolution=resolution,
+            chunk_days=chunk_days,
+        )
+        counts = result["cell_counts"].isel(cell=0).values
+        assert counts.tolist() == [per_bin] * (periods // per_bin)
+
     def test_runs_without_pyarrow(self, grid, monkeypatch):
         monkeypatch.setitem(sys.modules, "pyarrow", None)
         result = compute_percell_timeseries(_make_vod_dataset(), grid)
