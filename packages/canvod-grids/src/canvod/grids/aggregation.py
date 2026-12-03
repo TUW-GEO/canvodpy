@@ -262,6 +262,9 @@ def compute_percell_timeseries(
     # misses and the entire output ends up empty despite valid input data.
     time_start = pd.Timestamp(data_ds.epoch.values[0]).floor(pandas_freq)
     time_end = pd.Timestamp(data_ds.epoch.values[-1]).floor(pandas_freq)
+    # time_end labels the last bin of the output; the data selection must
+    # run to the last epoch, or the last bin keeps only its first epoch.
+    last_epoch = pd.Timestamp(data_ds.epoch.values[-1])
 
     output_times = pd.date_range(
         start=time_start,
@@ -293,7 +296,7 @@ def compute_percell_timeseries(
     for chunk_start in tqdm(chunk_starts, desc="Processing chunks"):
         chunk_end = min(
             chunk_start + pd.Timedelta(days=chunk_days),
-            time_end,
+            last_epoch,
         )
         chunk_data = data_ds.sel(epoch=slice(chunk_start, chunk_end))
 
