@@ -12,6 +12,15 @@ from __future__ import annotations
 
 import pytest
 
+from canvod.readers.gnss_specs.constellations import (
+    BEIDOU,
+    GALILEO,
+    GLONASS,
+    GPS,
+    IRNSS,
+    QZSS,
+    SBAS,
+)
 from canvod.readers.sbf._registry import (
     FDMA_SIGNAL_NUMS,
     SIGNAL_TABLE,
@@ -255,7 +264,7 @@ class TestSignalTable:
             (26, "L5", "J", "5Q", "L5"),  # QZSS L5
             (27, "L6", "J", "6E", "L6"),
             (28, "B1I", "C", "2I", "B1I"),  # BeiDou legacy
-            (29, "B2I", "C", "7I", "B2I"),
+            (29, "B2I", "C", "7I", "B2b"),  # B2I on band 7, as RINEX names it
             (30, "B3I", "C", "6I", "B3I"),
             (32, "L1C", "J", "1L", "L1"),  # QZSS L1C
             (33, "L1S", "J", "1Z", "L1"),  # QZSS SLAS
@@ -344,6 +353,34 @@ class TestSignalTable:
         """BeiDou B2I carrier = 1207.14 MHz (same as B2b)."""
         sdef = SIGNAL_TABLE[29]
         assert abs(sdef.freq.to("MHz").magnitude - 1207.14) < 0.01
+
+    def test_bands_match_the_rinex_names(self):
+        """Each signal's band is the one RINEX gives its observation code (#719).
+
+        The RINEX reader and the global signal list name a signal by the band
+        of its RINEX observation code, so the SBF reader must name it the
+        same way, or padding to the global signal list drops it. GLONASS
+        FDMA signals (8-11) are left out: their RINEX band depends on how the
+        GLONASS constellation is set up.
+        """
+        constellations = {
+            "G": GPS,
+            "J": QZSS,
+            "R": GLONASS,
+            "C": BEIDOU,
+            "I": IRNSS,
+            "E": GALILEO,
+            "S": SBAS,
+        }
+        for num, sdef in SIGNAL_TABLE.items():
+            if num in FDMA_SIGNAL_NUMS or sdef.system not in constellations:
+                continue
+            rinex_band = constellations[sdef.system].BANDS[sdef.rinex_obs[0]]
+            assert (sdef.band, sdef.code) == (rinex_band, sdef.rinex_obs[1:]), (
+                f"Signal {num} ({sdef.system} {sdef.signal_type}, RINEX "
+                f"{sdef.rinex_obs}) is named {sdef.band}|{sdef.code}, "
+                f"RINEX names it {rinex_band}|{sdef.rinex_obs[1:]}"
+            )
 
     def test_beidou_b3i_frequency(self):
         """BeiDou B3I carrier = 1268.52 MHz."""

@@ -23,7 +23,9 @@ source of truth).  Accessing them as class variables requires no
 instantiation and triggers no network or file I/O.
 
 BeiDou B2I (signal 29) shares the same carrier frequency as B2b
-(1207.14 MHz); it is mapped to ``BEIDOU.BAND_PROPERTIES["B2b"]``.
+(1207.14 MHz). RINEX 3.04 puts both on band 7 (B2I is ``7I``), so signal
+29 is named band ``B2b``, code ``I``, like the RINEX reader and the global
+signal list name it.
 GLONASS FDMA signals (8-11) have ``freq=None``; use
 :func:`~canvod.readers.sbf._scaling.glonass_freq_hz` instead.
 """
@@ -146,7 +148,7 @@ def svid_to_sv(svid: int) -> str:
 # Built from gnss_specs constellation BAND_PROPERTIES ClassVars — no
 # instantiation, no network, no file I/O.
 #
-# BeiDou B2I maps to "B2b" in gnss_specs (same carrier: 1207.14 MHz).
+# BeiDou B2I is named band "B2b" (same carrier: 1207.14 MHz; RINEX 7I).
 # GLONASS G3 is CDMA (fixed freq); FDMA G1/G2 are intentionally absent
 # (their freq is slot-dependent and looked up via glonass_freq_hz()).
 # L-Band MSS ("LBd") has no fixed carrier and is intentionally absent.
@@ -181,7 +183,6 @@ _BAND_FREQ: dict[tuple[str, str], Any] = {
     ("C", "B2a"): _BEIDOU_BP["B2a"]["freq"],
     ("C", "B2b"): _BEIDOU_BP["B2b"]["freq"],
     ("C", "B1I"): _BEIDOU_BP["B1I"]["freq"],
-    ("C", "B2I"): _BEIDOU_BP["B2b"]["freq"],  # B2I shares 1207.14 MHz with B2b
     ("C", "B3I"): _BEIDOU_BP["B3I"]["freq"],
     # NavIC / IRNSS
     ("I", "L5"): _IRNSS_BP["L5"]["freq"],
@@ -294,7 +295,7 @@ _RAW: tuple[tuple[Any, ...], ...] = (
     (27, "L6",   "J", "L6",  "6E",  "E",  False),
     # --- BeiDou continued (WARNING: 28=B1I, 29=B2I — not swapped) -----
     (28, "B1I",  "C", "B1I", "2I",  "I",  False),  # 1561.098 MHz
-    (29, "B2I",  "C", "B2I", "7I",  "I",  False),  # 1207.14 MHz (same carrier as B2b)
+    (29, "B2I",  "C", "B2b", "7I",  "I",  False),  # 1207.14 MHz; band B2b as in RINEX 7I
     (30, "B3I",  "C", "B3I", "6I",  "I",  False),
     # 31: reserved as SigIdxLo==31 flag (extended signal number in ObsInfo)
     # --- QZSS continued ------------------------------------------------
