@@ -121,7 +121,8 @@ before they write data:
 1. Every commit, of a run or of any other canVODpy command, writes the
    root copy and the snapshot summary in the same commit as the data,
    and records the commit metadata. The snapshot summary therefore can't
-   disagree with the data it describes. A process rebuilds the summary
+   disagree with the data it describes. The root group's attributes are
+   written with sorted keys, and only when they change. A process rebuilds the summary
    from the whole store at its first commit to a store's branch; from
    then on it updates the summary from the log-book rows each commit
    adds, including rows another run committed in between, so a commit
