@@ -15,6 +15,9 @@ attributes that change with every run (:data:`VOLATILE_ATTRIBUTES`:
 times, identifiers and the software version) are dropped from the store,
 the groups and the variables. The receiver positions match within
 :data:`ATTRIBUTE_TOLERANCES`; every other attribute must match exactly.
+The per-file attributes older stores carry on each group
+(:data:`FORMER_GROUP_ATTRIBUTES`) are left out too: for a GNSS store, the
+files each group was written from are compared from the log books.
 
 The report lists, per group and variable, the kind of difference, the
 number of differing values, the largest absolute difference and xarray's
@@ -33,10 +36,12 @@ from enum import StrEnum
 from typing import Any
 
 import numpy as np
+import polars as pl
 import xarray as xr
 from pydantic import BaseModel, Field, computed_field
 
-from canvod.store.store import MyIcechunkStore
+from canvod.store.prepare import FILE_ATTRS
+from canvod.store.store import MyIcechunkStore, written_rows
 
 #: Absolute tolerances per variable, in the variable's unit. A float
 #: variable not in this table is compared exactly and is reported as
@@ -120,6 +125,15 @@ attributes. Two builds from the same code differ only in the times and
 identifiers listed here, also on two machines: the stores record no host,
 path or environment. The version and the content hash change with every
 release. A changed setting is a real difference and never belongs here."""
+
+#: Group attributes left out of the comparison: the attributes of one file
+#: (:data:`~canvod.store.prepare.FILE_ATTRS`). Stores written before v1.2.0
+#: carry them on each group, where they named the group's first file only
+#: (#693); stores written since do not. Which files a group holds is compared
+#: from the log books instead (:attr:`DiffKind.FILES`), so an older store and
+#: a newer one compare cleanly. Separate from :data:`VOLATILE_ATTRIBUTES`:
+#: these do not change from run to run, they are no longer written.
+FORMER_GROUP_ATTRIBUTES: frozenset[str] = FILE_ATTRS
 
 # Lines of an xarray message kept in a report entry.
 _MESSAGE_LINES = 12
@@ -260,12 +274,21 @@ def compare_stores(reference: MyIcechunkStore, new: MyIcechunkStore) -> StoreCom
     return result
 
 
-def _file_hashes(store: MyIcechunkStore, group: str) -> set[str]:
-    """The hashes of the files in ``group``'s log book."""
-    df = store.load_metadata_for_dedup(group)
-    if df is None or "rinex_hash" not in df.columns:
-        return set()
-    return {str(h) for h in df["rinex_hash"].to_list()}
+def _file_hashes(store: MyIcechunkStore, group: str) -> set[str] | None:
+    """The hashes of the files written into GNSS group ``group``.
+
+    Read from the group's log book (column ``rinex_hash``), counting only
+    rows of files whose data were written: rows of files skipped as already
+    ingested and group-wide rows (empty hash) are left out. A file written
+    twice, e.g. overwritten, counts once. ``None`` if the group has no log
+    book; an error reading it is raised, never taken for an empty log book.
+    """
+    with store.readonly_session() as session:
+        df = store.log_books.rows(session, group)
+    if df is None:
+        return None
+    rows = written_rows(df).filter(pl.col("rinex_hash") != "")
+    return {str(h) for h in rows["rinex_hash"].to_list()}
 
 
 def _compare_files(
@@ -274,9 +297,38 @@ def _compare_files(
     new: MyIcechunkStore,
     result: StoreComparison,
 ) -> None:
-    """Compare which files a GNSS group was written from (``rinex_hash``)."""
-    ref_hashes = _file_hashes(reference, group)
-    new_hashes = _file_hashes(new, group)
+    """Compare which files a GNSS group was written from (``rinex_hash``).
+
+    A log book that cannot be read, or that only one store has, is a
+    difference of its own naming the store, never an empty set of files.
+    Groups without a log book in both stores have no files to compare.
+    """
+    hashes: dict[str, set[str] | None] = {}
+    problems: list[str] = []
+    for side, store in (("reference", reference), ("new", new)):
+        try:
+            hashes[side] = _file_hashes(store, group)
+        except Exception as exc:  # reported below, not swallowed
+            problems.append(
+                f"log book not readable in {side}: {type(exc).__name__}: {exc}"
+            )
+    if not problems:
+        missing = [side for side, h in hashes.items() if h is None]
+        if len(missing) == 1:
+            problems.append(f"no log book in {missing[0]}")
+    if problems:
+        result.differences.append(
+            ComparisonDifference(
+                group=group,
+                kind=DiffKind.FILES,
+                variable="rinex_hash",
+                detail="; ".join(problems),
+            )
+        )
+        return
+    ref_hashes, new_hashes = hashes["reference"], hashes["new"]
+    if ref_hashes is None or new_hashes is None:
+        return  # neither store has a log book for this group
     if ref_hashes != new_hashes:
         result.differences.append(
             ComparisonDifference(
@@ -311,6 +363,9 @@ def _compare_attributes(
     new_attrs: dict[str, Any],
     result: StoreComparison,
 ) -> None:
+    if name is None and group:
+        ref_attrs = _without(ref_attrs, FORMER_GROUP_ATTRIBUTES)
+        new_attrs = _without(new_attrs, FORMER_GROUP_ATTRIBUTES)
     ref_attrs = _flatten(without_volatile(ref_attrs))
     new_attrs = _flatten(without_volatile(new_attrs))
     for key in sorted(set(ref_attrs) | set(new_attrs)):
@@ -327,6 +382,11 @@ def _compare_attributes(
                     detail=f"reference {ref_val!r} != new {new_val!r}",
                 )
             )
+
+
+def _without(attrs: dict[str, Any], keys: frozenset[str]) -> dict[str, Any]:
+    """``attrs`` without the top-level ``keys``."""
+    return {k: v for k, v in attrs.items() if k not in keys}
 
 
 def _flatten(attrs: dict[str, Any], prefix: str = "") -> dict[str, Any]:

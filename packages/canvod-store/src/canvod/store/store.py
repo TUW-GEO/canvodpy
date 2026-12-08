@@ -194,14 +194,21 @@ def _written_rows_overlapping(
     files skipped as already ingested (nothing was written for them)."""
     start_ns = np.datetime64(start, "ns")
     end_ns = np.datetime64(end, "ns")
-    rows = df.filter((pl.col("start") <= end_ns) & (pl.col("end") >= start_ns))
+    return written_rows(
+        df.filter((pl.col("start") <= end_ns) & (pl.col("end") >= start_ns))
+    )
+
+
+def written_rows(df: pl.DataFrame) -> pl.DataFrame:
+    """Log-book rows of files whose data were written, without rows of files
+    skipped as already ingested (nothing was written for them)."""
     # Older rows have no action, only ``exists``; API rows have no ``exists``.
-    exists = pl.col("exists") == "True" if "exists" in rows.columns else pl.lit(False)
-    if "action" in rows.columns:
+    exists = pl.col("exists") == "True" if "exists" in df.columns else pl.lit(False)
+    if "action" in df.columns:
         skipped = (pl.col("action") == "skipped") | ((pl.col("action") == "") & exists)
     else:
         skipped = exists
-    return rows.filter(~skipped)
+    return df.filter(~skipped)
 
 
 #: Log-book action of a row that describes a change to the whole group

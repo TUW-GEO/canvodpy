@@ -414,8 +414,15 @@ differs in the last bits between platforms. The table is
 `ATTRIBUTE_TOLERANCES` in the same module.
 
 Of the log books (`metadata/table`), only the file hashes of each GNSS
-group (`rinex_hash`) are compared: a changed input file shows as a
-`files` difference naming the hashes found in one store only. The rest
+group (`rinex_hash`) are compared, for the files whose data were
+written (files skipped as already ingested do not count, and a file
+written twice counts once): a changed input file shows as a `files`
+difference naming the hashes found in one store only. A log book that
+cannot be read, or that only one store has, is a `files` difference
+too. Stores written before v1.2.0 also carry the first file's
+`File Hash`, `canonical_name` and `physical_path` on each group; these
+attributes are left out of the comparison (`FORMER_GROUP_ATTRIBUTES`),
+so such a store and a newer one still match. The rest
 of a log book records how a run wrote each file (write times, snapshot
 ids, run ids, paths), and what the files hold is compared through the
 groups.
