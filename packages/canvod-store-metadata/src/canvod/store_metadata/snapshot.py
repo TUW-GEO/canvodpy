@@ -431,7 +431,8 @@ def write_root_attributes(root: zarr.Group, attrs: Mapping[str, Any]) -> bool:
     the group, and two sessions that both change it cannot be rebased onto
     each other (ADR 0026). The attributes are therefore written with sorted
     keys at every level, and not written when they equal what ``root``
-    holds in that form. Returns whether they were written.
+    holds in that form. Returns whether they were written. The values must
+    be plain JSON types: a numpy integer or boolean raises ``TypeError``.
     """
     text = _deterministic_json(attrs)
     if text == _deterministic_json(dict(root.attrs)):
