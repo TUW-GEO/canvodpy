@@ -141,6 +141,30 @@ class TestStoreInfo:
         assert "canopy_01" in result.output
         assert "Failed to get stats" not in result.output
 
+    def test_shows_the_figures_the_reader_and_the_catalog_give(self, tmp_path):
+        from canvod.store_metadata import read_metadata
+        from canvod.store_metadata.catalog import store_item
+
+        store_path = tmp_path / "store"
+        _write_synthetic_store(store_path)
+
+        result = runner.invoke(main_app, ["store", "info", "--path", str(store_path)])
+
+        assert result.exit_code == 0, result.output
+        meta = read_metadata(store_path)
+        temporal = meta.temporal
+        assert (
+            f"Time coverage: {temporal.time_coverage_start} to "
+            f"{temporal.time_coverage_end}" in result.output
+        )
+        assert f"Epochs:        {meta.summaries.total_epochs}" in result.output
+        assert f"Modified:      {temporal.updated}" in result.output
+        item = store_item(store_path)
+        assert (
+            item.common_metadata.start_datetime.isoformat().replace("+00:00", "Z")
+            == temporal.time_coverage_start
+        )
+
     def test_group_drilldown_shows_dataset_content(self, tmp_path):
         config_dir = tmp_path / "config"
         stores_root = tmp_path / "stores"
