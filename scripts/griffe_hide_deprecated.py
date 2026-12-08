@@ -1,11 +1,12 @@
-"""Griffe extension: leave deprecated code out of the API reference.
+"""Griffe extension: leave deprecated and removed code out of the API reference.
 
 Code marked with the ``deprecated`` decorator of canvod-utils still ships
-until the next major version, but the docs describe only the code to use.
-The extension removes every class, function, method and property that
-carries the decorator, and every re-export of one, from the loaded API.
-It also removes each argument named by a ``deprecated_argument`` decorator
-from its function's signature.
+until the next major version, and a stub marked ``removed`` until the major
+version after that, but the docs describe only the code to use. The
+extension removes every class, function, method and property that carries
+either decorator, and every re-export of one, from the loaded API. It also
+removes each argument named by a ``deprecated_argument`` or
+``removed_argument`` decorator from its function's signature.
 
 Configured in ``zensical.toml`` (mkdocstrings handler option ``extensions``).
 """
@@ -26,22 +27,24 @@ def _decorated_deprecated(node: Any) -> bool:
         # ``deprecated("...")``.
         target = decorator.func if isinstance(decorator, ast.Call) else decorator
         name = ast.unparse(target)
-        if name == "deprecated" or name.endswith(".deprecated"):
+        if name.rsplit(".", 1)[-1] in {"deprecated", "removed"}:
             return True
     return False
 
 
 def _deprecated_arguments(node: Any) -> list[str]:
-    # ``deprecated_argument("name", "message")``, bare or as an attribute.
+    # ``deprecated_argument("name", "message")`` or ``removed_argument``,
+    # bare or as an attribute.
     names = []
     for decorator in getattr(node, "decorator_list", []):
         if not isinstance(decorator, ast.Call) or not decorator.args:
             continue
         name = ast.unparse(decorator.func)
         first = decorator.args[0]
-        if (
-            name == "deprecated_argument" or name.endswith(".deprecated_argument")
-        ) and isinstance(first, ast.Constant):
+        if name.rsplit(".", 1)[-1] in {
+            "deprecated_argument",
+            "removed_argument",
+        } and isinstance(first, ast.Constant):
             names.append(first.value)
     return names
 

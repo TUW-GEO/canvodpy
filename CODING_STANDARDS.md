@@ -26,7 +26,10 @@ reasons behind them are in `docs/adr/`. Rules a tool can check (ruff, ty,
   from pydantic models and from ABC interfaces. Interfaces are ABCs, not
   duck typing.
 - **Deprecate, don't delete.** Public code that goes away gets the
-  deprecation decorator and stays until v2.0.0; see the `deprecate` guide
+  deprecation decorator and keeps working until the next major version.
+  That version removes its logic but keeps the name as a stub (`removed`)
+  that raises an error naming the replacement; the stub goes with the
+  major version after. See the `deprecate` guide
   (`.claude/skills/deprecate/SKILL.md`). Delete outright only when the
   maintainers say so.
 - **Optional processing stays optional.** Preprocessing from

@@ -45,3 +45,4 @@ that names the decision replacing it.
 | [0024](0024-ci-runs-what-a-change-needs.md) | CI runs what a change needs: one summary check gates `main`, and only a docs-only pull request skips the expensive jobs (proposed) |
 | [0025](0025-temporal-aggregation-averages-snr-in-db.md) | Temporal aggregation averages SNR in dB |
 | [0026](0026-concurrent-runs.md) | Concurrent runs commit without touching the root group (proposed) |
+| [0027](0027-removed-code-leaves-a-stub.md) | Removed public code leaves a stub that raises an error naming its replacement, until the major version after |
