@@ -154,10 +154,12 @@ class TestAddGroupVariables:
 
     def test_keeps_the_group_attributes(self, store) -> None:
         def stored_attrs() -> dict:
+            """The group's attributes but those every commit computes (ADR 0026)."""
+            from canvod.store_metadata.figures import GROUP_ATTRIBUTE_KEYS
+
             with store.readonly_session() as session:
-                return dict(
-                    zarr.open_group(session.store, mode="r", path="canopy_01").attrs
-                )
+                attrs = zarr.open_group(session.store, mode="r", path="canopy_01").attrs
+                return {k: v for k, v in attrs.items() if k not in GROUP_ATTRIBUTE_KEYS}
 
         before = stored_attrs()
         cells = _cells(store)

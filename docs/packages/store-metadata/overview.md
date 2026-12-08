@@ -24,15 +24,27 @@ keeps that kind of information:
 | Part | Where | What it holds | Changes |
 |---|---|---|---|
 | **Repository metadata** | Icechunk's repository metadata: on no branch, in no snapshot | What describes the store as a whole: identity, creator, publisher and license, site and position, receivers or VOD analyses, references | Fixed fields never; amendable fields only by amendment |
-| **Snapshot summary** | Root attributes of each snapshot | What the snapshot holds: time coverage, per-receiver epochs, signals, variables, time range and position, constellations | Written by every commit, from the data of that commit |
+| **Group summaries** | Attributes of each data group | What the group holds: time coverage, epochs per day, cadences, signals, constellations, variables, file count, position | Written by every commit that changes the group, from its data |
 | **Commit metadata** | Icechunk's metadata of each commit | How the commit was made: software versions, environment, settings and their hash, hash of `uv.lock` | Written by every commit |
 
-Every commit also writes a copy of the repository metadata into the root
-attributes, in standard form: flat CF and ACDD global attributes, the
+The **snapshot summary**, what a snapshot holds as a whole (time
+coverage, per-receiver epochs, signals, variables, time range and
+position, constellations, last change), is combined from the group
+summaries when the store is read, by `read_metadata()`, `canvodpy store
+info`, and the STAC catalog (ADR 0026). So a commit of data changes only
+the groups it writes, and concurrent runs that write different groups
+don't conflict. Snapshots written before canVODpy v2.0.0 keep their
+snapshot summary in the root attributes; it's read from there.
+
+The root attributes hold a copy of the repository metadata, in standard
+form: flat CF and ACDD global attributes, the
 Zarr conventions for `proj`, `license` and `stac`, and the lossless copy
-under `canvod:repository_metadata`. So each snapshot shows its store as
-it was when it was committed, and tools that read only the root group,
-such as xarray, see it too. The `uv.lock` and `pyproject.toml` are those
+under `canvod:repository_metadata`. A commit writes it only when it
+differs from the repository metadata: when the store is created and by
+an amendment. So each snapshot shows its store as it was when it was
+committed, and tools that read only the root group, such as xarray, see
+it too. The time coverage (ACDD `time_coverage_*`) is in each data
+group's attributes, not in the root group's. The `uv.lock` and `pyproject.toml` are those
 of the project the run starts in: the nearest directory, from the working
 directory up, that holds both. A run outside such a project records
 neither. Their text is stored once per hash, in the reserved group
@@ -42,11 +54,11 @@ commit, so the data commits of two runs never both write it. Two runs
 that start with the same new lockfile store it once:
 
 ```text
-store_root/                    # root attributes: root copy and snapshot summary
+store_root/                    # root attributes: root copy
 ├── canvod/
 │   └── environments/
 │       └── <uv.lock hash>/    # uv_lock, pyproject_toml (text as bytes)
-├── canopy_01/
+├── canopy_01/                 # attributes: group summary, time coverage
 │   ├── SNR
 │   ├── ...
 │   └── metadata/
@@ -119,22 +131,23 @@ before they write data:
    committed. Code that writes to a store directly, without a run, gives
    it its metadata first.
 1. Every commit, of a run or of any other canVODpy command, writes the
-   root copy and the snapshot summary in the same commit as the data,
-   and records the commit metadata. The snapshot summary therefore can't
-   disagree with the data it describes. The root group's attributes are
-   written with sorted keys, and only when they change. A process
-   rebuilds the summary from the whole store at its first commit to a
-   store's branch; from then on it updates the summary from the log-book
-   rows each commit adds, including rows another run committed in
-   between, so a commit costs the same however many days the store holds
-   (ADR 0021). It rebuilds the summary from the whole store again after
-   a failed commit, when a group's log book was written anew (its
-   columns changed, it shrank, or its last known row differs), and for a
-   store with a group written by appending or a log book without row
-   numbers. `summarize_store()` always reads the whole store. A commit
-   that only gives days their block and writes no data keeps the summary
-   of the snapshot before, with its time updated; it refuses any other
-   change, compared with the snapshot it started from.
+   group summary and time coverage of each data group it changes, in the
+   same commit as that group's data, and records the commit metadata. A
+   group summary therefore can't disagree with the data it describes.
+   Attributes are written with sorted keys, and only when they change,
+   so a commit of data leaves the root group alone. A process reads a
+   group's whole log book at its first commit that changes the group;
+   from then on it updates the group summary from the log-book rows each
+   commit adds, so a commit costs the same however many days the store
+   holds (ADR 0021). It reads the whole log book again after a failed
+   commit, when the log book was written anew (its columns changed, it
+   shrank, or its last known row differs), and for a group written by
+   appending or a log book without row numbers. `summarize_store()`
+   always reads the whole store. A commit that only gives days their
+   block writes no group summary; it refuses any other change, compared
+   with the snapshot it started from. A run refuses a store written
+   before canVODpy v2.0.0 and names `canvodpy store migrate`, which
+   moves it to the current form.
 1. A run that writes a receiver (GNSS store) or a VOD analysis (VOD
    store) that the repository metadata doesn't list is refused. The
    error names the `canvodpy store amend` command that adds it.
@@ -386,7 +399,7 @@ The receiver must be in the store already, or be added with
 `--add-receiver NAME` in the same amendment. `--from FILE` reads the
 changes from a YAML file. In Python, `amend_metadata()` does the same.
 
-Runs set the snapshot summary and the commit metadata themselves; they
+Runs set the group summaries and the commit metadata themselves; they
 are never amended.
 
 ## Move an older store to the current form

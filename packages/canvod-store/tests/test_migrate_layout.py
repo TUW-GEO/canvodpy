@@ -26,6 +26,7 @@ from canvod.store.migrate_layout import (
     plan_layout_migration,
 )
 from canvod.store.store import VodWriteItem
+from canvod.store_metadata.figures import GROUP_SUMMARY_ATTR
 from canvod.store_metadata.layout import (
     DAY_BLOCK_INDEX_ATTR,
     LayoutError,
@@ -107,8 +108,11 @@ def test_appended_group_becomes_day_blocks_in_one_commit(appended) -> None:
     moved = _attrs(store, GROUP)
     assert is_day_block_group(moved)
     assert DAY_BLOCK_INDEX_ATTR in moved
+    # The group summary describes the new layout (ADR 0026); all else is kept.
     for key, value in attrs.items():
-        assert moved[key] == value
+        if key != GROUP_SUMMARY_ATTR:
+            assert moved[key] == value
+    assert moved[GROUP_SUMMARY_ATTR]["layout"] == "day_blocks"
     blocks = _blocks(store, GROUP)
     assert sorted(str(day) for day in blocks) == ["2025-01-01", "2025-01-02"]
     assert {block.cadence_s for block in blocks.values()} == {5.0}

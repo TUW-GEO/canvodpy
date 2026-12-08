@@ -67,15 +67,11 @@ class TestRechunkGroup:
     def test_root_attrs_survive_rechunk(self, store_with_data) -> None:
         store, group, _ = store_with_data
 
-        # Every commit writes its own modification date and snapshot summary.
-        per_commit = {"date_modified", "canvod:snapshot_summary"}
         before_attrs = store.get_root_attrs()
         store.rechunk_group(group, chunks={"epoch": 360, "sid": -1})
         after_attrs = store.get_root_attrs()
 
-        assert {k: v for k, v in before_attrs.items() if k not in per_commit} == {
-            k: v for k, v in after_attrs.items() if k not in per_commit
-        }, "root attrs changed after rechunk"
+        assert before_attrs == after_attrs, "root attrs changed after rechunk"
 
     def test_data_values_identical_after_rechunk(self, store_with_data) -> None:
         store, group, _ = store_with_data

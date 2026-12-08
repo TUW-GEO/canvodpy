@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import copy as copy_module
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -38,7 +38,14 @@ from .collectors import (
     records_machine,
 )
 from .content import replay_content_changes
-from .figures import GROUP_SUMMARY_ATTR, group_summaries, store_updates
+from .figures import (
+    GROUP_ATTRIBUTE_KEYS,
+    GROUP_SUMMARY_ATTR,
+    group_attributes,
+    group_summaries,
+    store_updates,
+    summarize_group,
+)
 from .location import SITE_MIGRATE_COMMAND, StoreLocation, store_location
 from .schema import (
     _METADATA_KEY,
@@ -129,25 +136,18 @@ def _acdd_keywords(keywords: list[str]) -> str | None:
     return ", ".join(f'"{k}"' if "," in k else k for k in keywords)
 
 
-#: Computes the summary updates for the receivers (name to type), in place
-#: of :func:`summarize_root`: the summary kept commit by commit
+#: Computes the group summary of each named data group, in place of
+#: :func:`~canvod.store_metadata.figures.summarize_group`: the summaries
+#: kept commit by commit
 #: (:class:`~canvod.store_metadata.summary_state.SummaryState`).
-Summarize = Callable[[Mapping[str, str]], dict[str, Any]]
+SummarizeGroups = Callable[[Collection[str]], Mapping[str, "dict[str, Any] | None"]]
 
 
 def snapshot_summary(
-    root: zarr.Group,
-    repository: dict[str, Any],
-    committed_at: str,
-    summarize: Summarize | None = None,
+    root: zarr.Group, repository: dict[str, Any], committed_at: str
 ) -> dict[str, Any]:
-    """The snapshot summary of the data under ``root``.
-
-    ``summarize`` computes the summary updates instead of a full rebuild
-    from ``root`` (:func:`summarize_root`); it must give the same.
-    """
-    receivers = _receivers(repository)
-    updates = summarize(receivers) if summarize else summarize_root(root, receivers)
+    """The snapshot summary of the data under ``root``, rebuilt in full."""
+    updates = summarize_root(root, _receivers(repository))
     return _summary_from_updates(updates, repository, committed_at)
 
 
@@ -233,14 +233,18 @@ def _summary_from_updates(
     return summary
 
 
-def root_copy(repository: dict[str, Any], summary: dict[str, Any]) -> dict[str, Any]:
-    """The root group attributes for ``repository`` and ``summary``."""
+def root_copy(repository: dict[str, Any]) -> dict[str, Any]:
+    """The root group attributes for ``repository`` (ADR 0026).
+
+    Only what the repository metadata gives: the time coverage and
+    ``date_modified`` are figures of the data, computed when read
+    (:func:`store_summary`), and each data group holds its own.
+    """
     identity = repository["identity"]
     creator = repository["creator"]
     publisher = repository.get("publisher", {})
     spatial = repository["spatial"]
     instruments = repository.get("instruments", {})
-    temporal = summary["temporal"]
     lat, lon = spatial.get("geospatial_lat"), spatial.get("geospatial_lon")
     alt = spatial.get("geospatial_alt_m")
 
@@ -253,7 +257,6 @@ def root_copy(repository: dict[str, Any], summary: dict[str, Any]) -> dict[str, 
         "id": identity["id"],
         "naming_authority": identity["naming_authority"],
         "date_created": repository["temporal"]["created"],
-        "date_modified": temporal["updated"],
         "creator_name": creator["name"],
         "creator_email": creator["email"],
         "creator_url": creator.get("website"),
@@ -273,13 +276,8 @@ def root_copy(repository: dict[str, Any], summary: dict[str, Any]) -> dict[str, 
         "geospatial_vertical_units": "m" if alt is not None else None,
         "platform": instruments.get("platform"),
         "instrument": ", ".join(instruments.get("instruments", [])) or None,
-        "time_coverage_start": temporal.get("time_coverage_start"),
-        "time_coverage_end": temporal.get("time_coverage_end"),
-        "time_coverage_duration": temporal.get("time_coverage_duration"),
-        "time_coverage_resolution": temporal.get("time_coverage_resolution"),
         UUID_ATTR: identity["uuid"],
         REPOSITORY_METADATA_ATTR: repository,
-        SNAPSHOT_SUMMARY_ATTR: summary,
     }
     attrs = {k: v for k, v in flat.items() if v is not None}
 
@@ -351,7 +349,7 @@ def check_root_copy(
     copy = attrs.get(REPOSITORY_METADATA_ATTR)
     if copy is None:
         return
-    derived = root_copy(copy, attrs.get(SNAPSHOT_SUMMARY_ATTR, {}))
+    derived = root_copy(copy)
     differing = sorted(
         key
         for key in derived
@@ -367,6 +365,55 @@ def check_root_copy(
             "validate_all on the store; nothing was committed."
         )
         raise ValueError(msg)
+
+
+def changed_groups(session: Any) -> set[str]:
+    """Every group holding a node ``session`` created, changed or deleted.
+
+    By path, without the leading ``/``: the node's parent groups, at every
+    level, and the node itself (a data group may sit below the root, like a
+    VOD store's analysis groups).
+    """
+    status = session.status()
+    paths = [
+        *status.new_groups,
+        *status.new_arrays,
+        *status.updated_groups,
+        *status.updated_arrays,
+        *status.updated_chunks,
+        *status.deleted_groups,
+        *status.deleted_arrays,
+    ]
+    changed: set[str] = set()
+    for path in paths:
+        parts = str(path).strip("/").split("/")
+        changed.update("/".join(parts[:n]) for n in range(1, len(parts) + 1))
+    changed.discard("")
+    return changed
+
+
+def check_store_format(
+    repository: Mapping[str, Any], store_path: StoreLocation | Path | str
+) -> None:
+    """Refuse a store not in the current form (``FORM_VERSION``, ADR 0026).
+
+    Raises
+    ------
+    ValueError
+        If the repository metadata is in an older form; the message names
+        the command that moves the store.
+    """
+    version = repository.get("metadata_version")
+    if version == FORM_VERSION:
+        return
+    msg = (
+        f"The store at {store_path} is in the form {version} of an older "
+        f"canvodpy; this canvodpy writes the form {FORM_VERSION}, which "
+        "keeps each group's summary in the group (ADR 0026). Nothing was "
+        f"read or written. Move the store to the current form with:\n"
+        f"  {SITE_MIGRATE_COMMAND} SITE"
+    )
+    raise ValueError(msg)
 
 
 def commit_metadata(
@@ -436,37 +483,48 @@ def prepare_commit(
     *,
     store_path: StoreLocation | Path | str,
     config: Any,
+    groups: Collection[str] | None = None,
     write_environment: bool = True,
-    keep_summary: bool = False,
-    summarize: Summarize | None = None,
+    summarize_groups: SummarizeGroups | None = None,
 ) -> dict[str, Any]:
-    """Write the root copy, summary and lockfile text; return the commit metadata.
+    """Write the group summaries, root copy and lockfile text; return the commit metadata.
 
+    ADR 0026: each data group of ``groups`` (the groups the commit
+    changed; ``None``: every data group) gets its group summary and ACDD
+    time coverage (:func:`~canvod.store_metadata.figures.group_attributes`);
+    the root group gets the root copy of ``repository`` and loses the
+    snapshot summary, ``date_modified`` and time coverage of the form
+    before. Both are written only when they change, so a commit of data
+    leaves the root group alone. ``summarize_groups`` computes the group
+    summaries in place of a full read of each group.
     ``write_environment=False`` leaves the lockfile text out: a data commit
     finds it stored by a commit of its own before it (#352).
-    ``keep_summary=True`` takes the snapshot summary of the snapshot before
-    instead of computing it from the data, with only its time updated; for
-    a commit that writes no data (see
-    :func:`~canvod.store_metadata.io.commit_with_rebase`). ``summarize``
-    computes the summary in place of a full rebuild (:func:`snapshot_summary`).
 
     Raises
     ------
     ValueError
         If the root group last committed differs from the repository
-        metadata (see :func:`check_root_copy`), or ``keep_summary`` is set
-        and it holds no snapshot summary.
+        metadata (see :func:`check_root_copy`).
     """
     committed_at = datetime.now(UTC).isoformat()
-    kept = _kept_summary(root, store_path, committed_at) if keep_summary else None
     check_root_copy(dict(root.attrs), repository, store_path)
     metadata, texts = commit_metadata(repository, config, store_path, committed_at)
     if write_environment:
         _write_environment(root, texts)
 
-    summary = kept or snapshot_summary(root, repository, committed_at, summarize)
+    data_groups = _observation_groups(root)
+    names = sorted(data_groups if groups is None else set(groups) & set(data_groups))
+    summaries = (
+        summarize_groups(names)
+        if summarize_groups is not None
+        else {name: summarize_group(data_groups[name]) for name in names}
+    )
+    for name in names:
+        group = data_groups[name]
+        kept = {k: v for k, v in group.attrs.items() if k not in GROUP_ATTRIBUTE_KEYS}
+        write_attributes(group, {**kept, **group_attributes(summaries[name])})
     attrs = {k: v for k, v in root.attrs.items() if k not in _ROOT_COPY_KEYS}
-    write_root_attributes(root, {**attrs, **root_copy(repository, summary)})
+    write_attributes(root, {**attrs, **root_copy(repository)})
     return metadata
 
 
@@ -475,46 +533,22 @@ def _deterministic_json(attrs: Mapping[str, Any]) -> str:
     return json.dumps(attrs, sort_keys=True)
 
 
-def write_root_attributes(root: zarr.Group, attrs: Mapping[str, Any]) -> bool:
-    """Write ``attrs`` as the attributes of ``root``, only if they changed.
+def write_attributes(group: zarr.Group, attrs: Mapping[str, Any]) -> bool:
+    """Write ``attrs`` as the attributes of ``group``, only if they changed.
 
     Icechunk compares a group's metadata as written: a commit that writes
-    the same attributes in another key order, or not at all, still changes
-    the group, and two sessions that both change it cannot be rebased onto
-    each other (ADR 0026). The attributes are therefore written with sorted
-    keys at every level, and not written when they equal what ``root``
-    holds in that form. Returns whether they were written. The values must
-    be plain JSON types: a numpy integer or boolean raises ``TypeError``.
+    the same attributes in another key order still changes the group, and
+    two sessions that both change it cannot be rebased onto each other
+    (ADR 0026). The attributes are therefore written with sorted keys at
+    every level, and not written when they equal what ``group`` holds in
+    that form. Returns whether they were written. The values must be plain
+    JSON types: a numpy integer or boolean raises ``TypeError``.
     """
     text = _deterministic_json(attrs)
-    if text == _deterministic_json(dict(root.attrs)):
+    if text == _deterministic_json(dict(group.attrs)):
         return False
-    root.attrs.put(json.loads(text))
+    group.attrs.put(json.loads(text))
     return True
-
-
-def _kept_summary(
-    root: zarr.Group, store_path: StoreLocation | Path | str, committed_at: str
-) -> dict[str, Any]:
-    """The snapshot summary in ``root``, with ``committed_at`` as its time.
-
-    Raises
-    ------
-    ValueError
-        If ``root`` holds no snapshot summary (a store written before
-        snapshot summaries): nothing to keep, and no silent recompute.
-    """
-    summary = root.attrs.get(SNAPSHOT_SUMMARY_ATTR)
-    temporal = summary.get("temporal") if isinstance(summary, dict) else None
-    if not isinstance(summary, dict) or not isinstance(temporal, dict):
-        msg = (
-            f"The store at {store_path} has no snapshot summary in its root "
-            "group to keep. A store written before snapshot summaries is "
-            "moved to the current form with:\n"
-            f"  {SITE_MIGRATE_COMMAND} SITE"
-        )
-        raise ValueError(msg)
-    return {**summary, "temporal": {**temporal, "updated": committed_at}}
 
 
 def _environment_texts(root: zarr.Group, lock_hash: str | None) -> dict[str, str]:

@@ -46,6 +46,8 @@ from .summary import (
     _group_summary,
     _groups_by_receiver,
     _header_positions,
+    _iso,
+    _iso_duration,
     _log_book,
     _observation_groups,
     _stored_file_count,
@@ -54,8 +56,9 @@ from .summary import (
 
 GROUP_SUMMARY_ATTR = "canvod:group_summary"
 GROUP_SUMMARY_FORMAT = 1
+_NS_PER_DAY = 86_400 * 10**9
 
-_DAY_BLOCKS = "day_blocks"
+DAY_BLOCKS = "day_blocks"
 _APPENDED = "appended"
 
 
@@ -74,40 +77,111 @@ def summarize_group(group: zarr.Group) -> dict[str, Any] | None:
     book = _log_book(group)
     held = _group_summary(group, book)
     epochs, files = held["epochs"], held["files"]
-    times = np.concatenate([epochs[:1], epochs[-1:], files.starts, files.ends])
-    if not times.size:
-        return None
     if is_day_block_group(group.attrs):
-        layout = _DAY_BLOCKS
-        day_of, weights = files.starts.astype("M8[D]"), files.counts
+        layout = DAY_BLOCKS
+        starts = files.starts.astype("M8[ns]").view(np.int64)
+        ends = files.ends.astype("M8[ns]").view(np.int64)
+        day_of, weights = starts // _NS_PER_DAY, files.counts
+        times = np.concatenate([starts, ends])
     else:
         layout = _APPENDED
-        day_of, weights = epochs.astype("M8[D]"), np.ones(epochs.size, np.int64)
-    counts: dict[str, int] = {}
-    for day, n in zip(day_of, weights, strict=True):
-        counts[str(day)] = counts.get(str(day), 0) + int(n)
-    days: dict[str, dict[str, Any]] = {d: {"epochs": n} for d, n in counts.items()}
-    for day, (cadence, first, last) in held["days"].items():
-        days.setdefault(str(day), {"epochs": 0}).update(
-            cadence_s=cadence, first_ns=_ns(first), last_ns=_ns(last)
+        values = epochs.astype("M8[ns]").view(np.int64)
+        day_of, weights = values // _NS_PER_DAY, np.ones(values.size, np.int64)
+        times = values
+    counts: dict[int, int] = {}
+    for day, n in zip(day_of.tolist(), weights.tolist(), strict=True):
+        counts[day] = counts.get(day, 0) + int(n)
+    spans = {
+        int(np.datetime64(day, "D").astype(np.int64)): (cadence, _ns(f), _ns(la))
+        for day, (cadence, f, la) in held["days"].items()
+    }
+    return group_summary(
+        layout,
+        counts=counts,
+        spans=spans,
+        times=(int(times.min()), int(times.max())) if times.size else None,
+        facts=held,
+        file_count=_stored_file_count(book),
+        positions=list(_header_positions(book).values()),
+    )
+
+
+def group_summary(
+    layout: str,
+    *,
+    counts: Mapping[int, int],
+    spans: Mapping[int, tuple[float, int, int]],
+    times: tuple[int, int] | None,
+    facts: Mapping[str, Any],
+    file_count: int | None,
+    positions: Collection[tuple[float, float, float]],
+) -> dict[str, Any] | None:
+    """A group summary from its parts; days are numbered since 1970.
+
+    ``counts`` gives each day's epochs with data, ``spans`` each day's
+    cadence (s) and first and last epoch with data (ns), ``times`` the
+    first and last epoch (ns), ``facts`` the group's ``sids``, ``systems``
+    and ``variables``. Shared by :func:`summarize_group` and the summary
+    kept commit by commit (:mod:`.summary_state`), so both give the same.
+    """
+    if times is None:
+        return None
+    days: dict[str, dict[str, Any]] = {
+        _day(day): {"epochs": int(n)} for day, n in counts.items()
+    }
+    for day, (cadence, first, last) in spans.items():
+        days.setdefault(_day(day), {"epochs": 0}).update(
+            cadence_s=float(cadence), first_ns=int(first), last_ns=int(last)
         )
-    positions = list(_header_positions(book).values())
     return {
         "format": GROUP_SUMMARY_FORMAT,
         "layout": layout,
-        "start_ns": _ns(times.min()),
-        "end_ns": _ns(times.max()),
+        "start_ns": int(times[0]),
+        "end_ns": int(times[1]),
         "days": dict(sorted(days.items())),
-        "sids": sorted(held["sids"]),
-        "systems": sorted(held["systems"]),
-        "variables": list(held["variables"]),
-        "file_count": _stored_file_count(book),
+        "sids": sorted(facts["sids"]),
+        "systems": sorted(facts["systems"]),
+        "variables": sorted(facts["variables"]),
+        "file_count": file_count,
         "position_ecef_m": (
-            [float(v) for v in np.median(np.array(positions), axis=0)]
+            [float(v) for v in np.median(np.array(list(positions)), axis=0)]
             if positions
             else None
         ),
     }
+
+
+def group_attributes(summary: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The attributes a commit writes into a data group (ADR 0026).
+
+    The group summary and the group's ACDD ``time_coverage_*``; empty for a
+    group without data.
+    """
+    if summary is None:
+        return {}
+    first, last = _dt(summary["start_ns"]), _dt(summary["end_ns"])
+    cadences = [d["cadence_s"] for d in summary["days"].values() if "cadence_s" in d]
+    attrs = {
+        GROUP_SUMMARY_ATTR: dict(summary),
+        "time_coverage_start": _iso(first),
+        "time_coverage_end": _iso(last),
+        "time_coverage_duration": _iso_duration(
+            (last - first) / np.timedelta64(1, "s")
+        ),
+    }
+    if cadences:
+        attrs["time_coverage_resolution"] = _iso_duration(min(cadences))
+    return attrs
+
+
+#: The attributes :func:`group_attributes` may write.
+GROUP_ATTRIBUTE_KEYS = (
+    GROUP_SUMMARY_ATTR,
+    "time_coverage_start",
+    "time_coverage_end",
+    "time_coverage_duration",
+    "time_coverage_resolution",
+)
 
 
 def group_summaries(root: zarr.Group) -> dict[str, dict[str, Any] | None]:
@@ -197,7 +271,7 @@ def _coverage(scopes: Collection[Collection[Mapping[str, Any]]]) -> _Coverage:
     every = [s for scope in scopes for s in scope]
     total = _daily_max(s for s in every if s["layout"] == _APPENDED)
     for scope in scopes:
-        total += _daily_max(s for s in scope if s["layout"] == _DAY_BLOCKS)
+        total += _daily_max(s for s in scope if s["layout"] == DAY_BLOCKS)
     days: dict[np.datetime64, _DaySpan] = {}
     for summary in every:
         for day, entry in summary["days"].items():
@@ -221,6 +295,10 @@ def _daily_max(summaries: Iterable[Mapping[str, Any]]) -> int:
         for day, entry in summary["days"].items():
             largest[day] = max(largest.get(day, 0), int(entry["epochs"]))
     return sum(largest.values())
+
+
+def _day(day: int) -> str:
+    return str(np.datetime64(int(day), "D"))
 
 
 def _ns(t: np.datetime64) -> int:
