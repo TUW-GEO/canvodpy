@@ -18,6 +18,7 @@ ADR 0014: each commit carries
 from __future__ import annotations
 
 import copy as copy_module
+import json
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -465,8 +466,31 @@ def prepare_commit(
 
     summary = kept or snapshot_summary(root, repository, committed_at, summarize)
     attrs = {k: v for k, v in root.attrs.items() if k not in _ROOT_COPY_KEYS}
-    root.attrs.put({**attrs, **root_copy(repository, summary)})
+    write_root_attributes(root, {**attrs, **root_copy(repository, summary)})
     return metadata
+
+
+def _deterministic_json(attrs: Mapping[str, Any]) -> str:
+    """``attrs`` as JSON with sorted keys at every level."""
+    return json.dumps(attrs, sort_keys=True)
+
+
+def write_root_attributes(root: zarr.Group, attrs: Mapping[str, Any]) -> bool:
+    """Write ``attrs`` as the attributes of ``root``, only if they changed.
+
+    Icechunk compares a group's metadata as written: a commit that writes
+    the same attributes in another key order, or not at all, still changes
+    the group, and two sessions that both change it cannot be rebased onto
+    each other (ADR 0026). The attributes are therefore written with sorted
+    keys at every level, and not written when they equal what ``root``
+    holds in that form. Returns whether they were written. The values must
+    be plain JSON types: a numpy integer or boolean raises ``TypeError``.
+    """
+    text = _deterministic_json(attrs)
+    if text == _deterministic_json(dict(root.attrs)):
+        return False
+    root.attrs.put(json.loads(text))
+    return True
 
 
 def _kept_summary(

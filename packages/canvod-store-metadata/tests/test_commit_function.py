@@ -1,6 +1,7 @@
 """The one commit function: root copy, snapshot summary, commit metadata (ADR 0014)."""
 
 from pathlib import Path
+from typing import ClassVar
 
 import icechunk
 import numpy as np
@@ -19,6 +20,7 @@ from canvod.store_metadata.schema import (
     StoreMetadata,
     TemporalExtent,
 )
+from canvod.store_metadata.snapshot import write_root_attributes
 from canvod.utils import testing
 
 _CONFIG = {"processing": {"batch_hours": 24}}
@@ -515,3 +517,73 @@ class TestCommitParts:
                 event["duration_seconds"], abs=1e-3
             )
             assert "stage" not in event  # not a stage_timing row
+
+
+class TestRootAttributesWrite:
+    """The root group is written only when its attributes change (#735, ADR 0026)."""
+
+    ATTRS: ClassVar[dict] = {
+        "title": "Fangorn GNSS Store",
+        "geospatial_lat_min": 48.1,
+        "nested": {"b": 2, "a": 1},
+    }
+
+    @staticmethod
+    def _repo_with_root(attrs: dict) -> icechunk.Repository:
+        repo = icechunk.Repository.create(icechunk.in_memory_storage())
+        session = repo.writable_session("main")
+        write_root_attributes(zarr.open_group(session.store, mode="w"), attrs)
+        session.commit("init")
+        return repo
+
+    @staticmethod
+    def _root_changed(session: icechunk.Session) -> bool:
+        return "/" in session.status().updated_groups
+
+    def test_the_same_attributes_leave_the_root_group_unchanged(self):
+        repo = self._repo_with_root(self.ATTRS)
+        session = repo.writable_session("main")
+
+        written = write_root_attributes(
+            zarr.open_group(session.store, mode="a"),
+            {
+                "nested": {"a": 1, "b": 2},
+                **{k: v for k, v in self.ATTRS.items() if k != "nested"},
+            },
+        )
+
+        assert not written
+        assert not self._root_changed(session)
+
+    def test_changed_attributes_are_written(self):
+        repo = self._repo_with_root(self.ATTRS)
+        session = repo.writable_session("main")
+
+        written = write_root_attributes(
+            zarr.open_group(session.store, mode="a"), {**self.ATTRS, "title": "Amended"}
+        )
+
+        assert written
+        assert self._root_changed(session)
+
+    def test_attributes_are_written_with_sorted_keys(self):
+        repo = self._repo_with_root(self.ATTRS)
+        root = zarr.open_group(repo.readonly_session(branch="main").store, mode="r")
+
+        assert list(root.attrs) == sorted(self.ATTRS)
+        assert list(root.attrs["nested"]) == ["a", "b"]
+
+    def test_two_sessions_with_the_same_root_copy_both_commit(self):
+        repo = self._repo_with_root(self.ATTRS)
+        first, second = repo.writable_session("main"), repo.writable_session("main")
+        for session, group in ((first, "canopy_01"), (second, "reference_01")):
+            root = zarr.open_group(session.store, mode="a")
+            write_root_attributes(root, dict(self.ATTRS))
+            root.require_group(group)
+
+        first.commit("canopy", rebase_with=icechunk.ConflictDetector())
+        second.commit("reference", rebase_with=icechunk.ConflictDetector())
+
+        root = zarr.open_group(repo.readonly_session(branch="main").store, mode="r")
+        assert {"canopy_01", "reference_01"} <= set(root.group_keys())
+        assert dict(root.attrs) == self.ATTRS
