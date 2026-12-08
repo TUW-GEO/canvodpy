@@ -1922,10 +1922,10 @@ class TestStoreInteract:
         """Markdown characters in a path are not read as emphasis or code."""
         import ast
 
-        from canvodpy.cli.store_interact import interact_notebook
+        import canvodpy.cli.store_interact as si
 
         location = '/data/a_b*c*/``x`/q"\\'
-        notebook = interact_notebook(location, "gnss_store")
+        notebook = si.interact_notebook(location, "gnss_store")
 
         texts = [
             node.value
@@ -1960,6 +1960,7 @@ class TestStoreInteract:
             def __init__(self, interrupts):
                 self.interrupts = interrupts
                 self.terminated = False
+                self.killed = False
 
             def wait(self, timeout=None):
                 if self.interrupts:
@@ -1970,6 +1971,9 @@ class TestStoreInteract:
             def terminate(self):
                 self.terminated = True
 
+            def kill(self):
+                self.killed = True
+
         patient = _Marimo(interrupts=2)
         assert si._wait_for(patient) == 0
         assert not patient.terminated
@@ -1977,6 +1981,33 @@ class TestStoreInteract:
         stuck = _Marimo(interrupts=3)
         assert si._wait_for(stuck) == 0
         assert stuck.terminated
+        assert not stuck.killed
+
+    def test_a_fourth_ctrl_c_kills_marimo(self):
+        """A press while marimo shuts down kills it, without a traceback."""
+        import canvodpy.cli.store_interact as si
+
+        class _Deaf:
+            killed = False
+
+            def __init__(self):
+                self.interrupts = 4
+
+            def wait(self, timeout=None):
+                if self.interrupts:
+                    self.interrupts -= 1
+                    raise KeyboardInterrupt
+                return -9 if self.killed else 0
+
+            def terminate(self):
+                pass
+
+            def kill(self):
+                self.killed = True
+
+        deaf = _Deaf()
+        assert si._wait_for(deaf) == -9
+        assert deaf.killed
 
     def test_without_uv_it_says_so(self, tmp_path, monkeypatch):
         import canvodpy.cli.store_interact as si

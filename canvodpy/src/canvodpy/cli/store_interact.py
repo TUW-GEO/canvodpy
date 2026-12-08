@@ -85,7 +85,9 @@ def _code_span(text: str) -> str:
 
     A code span takes no escapes; its fence is one backtick longer than the
     longest run of backticks in ``text`` (CommonMark 0.31.2, section 6.1,
-    https://spec.commonmark.org/0.31.2/#code-spans).
+    https://spec.commonmark.org/0.31.2/#code-spans). marimo's ``mo.md``
+    renders with Python-Markdown, which reads code spans the same way
+    (https://python-markdown.github.io/#differences).
     """
     longest = run = 0
     for char in text:
@@ -101,10 +103,12 @@ def _python_string_body(text: str) -> str:
 
 
 def _checkout_warning() -> str | None:
-    """A warning when this canvodpy is a checkout, not a PyPI release.
+    """A warning when this canvodpy is an editable checkout.
 
     The notebook installs canvodpy from PyPI at this version; a checkout may
-    carry a version PyPI doesn't have yet. An editable install records
+    carry a version PyPI doesn't have yet. Only editable installs are
+    recognized; a non-editable install from a path or git gets no warning.
+    An editable install records
     ``"editable": true`` in its ``direct_url.json`` (PEP 610,
     https://packaging.python.org/en/latest/specifications/direct-url-data-structure/).
     """
@@ -162,7 +166,7 @@ def _wait_for(process: Popen) -> int:
     marimo receives Ctrl-C itself and asks before it quits, so a press only
     waits on, letting marimo shut its kernel down. After
     ``_INTERRUPTS_BEFORE_STOP`` presses canvodpy stops a marimo that doesn't
-    respond: terminate, then kill after 10 s.
+    respond: terminate, then kill after 10 s or at the next press.
 
     It waits in steps of 0.5 s: canvodpy's libraries run threads of their
     own, and a signal one of them receives raises KeyboardInterrupt only
@@ -183,6 +187,6 @@ def _wait_for(process: Popen) -> int:
             process.terminate()
             try:
                 return process.wait(timeout=10)
-            except TimeoutExpired:
+            except TimeoutExpired, KeyboardInterrupt:
                 process.kill()
                 return process.wait()
