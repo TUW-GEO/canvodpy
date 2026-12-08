@@ -509,8 +509,11 @@ class GnssResearchSite:
         ``ds`` is data read from GNSS store group ``group_name``. The hashes
         come from that group's log book, for every ingested file overlapping
         ``ds``'s epoch range (see ``MyIcechunkStore.source_file_hashes``), so a
-        daily dataset built from many files lists all of them. Falls back to
-        ``ds.attrs["File Hash"]`` when the log book has no matching rows.
+        daily dataset built from many files lists all of them. When the log
+        book has no matching rows, falls back to the group's ``File Hash``
+        attribute: stores written before v1.2.0 carry it (the group's first
+        file only, #693); stores written since do not, and give
+        ``"unknown"``.
         """
         if ds.sizes.get("epoch", 0):
             hashes = self.gnss_store.source_file_hashes(
