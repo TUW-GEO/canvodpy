@@ -204,6 +204,9 @@ names its replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
 | `FluentWorkflow`, `VODWorkflow`, the function `canvodpy.workflow()`; the modules `canvodpy.fluent` and `canvodpy.workflow` | `Site(<site>).pipeline()` and `Site(<site>).vod` |
 | `canvodpy.functional` (all functions, also under `canvodpy.`) | `canvodpy run`; for grids `canvod.grids.create_hemigrid()` and `add_cell_ids_to_ds_fast()` |
 | `AugmentationFactory` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
+| Airflow tasks `check_rinex`, `check_sbf` | `check_day` |
+| Airflow tasks `process_rinex`, `process_sbf`, `fetch_aux_data`, `cleanup` | `process_day` |
+| Airflow task `canvodpy.workflows.tasks.check_sp3_availability` | `canvod.airflow.sensors.check_sp3_availability` (canvod-airflow) |
 
 ---
 
@@ -221,8 +224,6 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
 | Deprecated | Use instead |
 |---|---|
-| Airflow tasks `check_rinex`, `check_sbf` | `check_day` |
-| Airflow tasks `process_rinex`, `process_sbf`, `fetch_aux_data`, `cleanup` | `process_day` |
 | `DataDirMatcher`, `PairDataDirMatcher`, `DataDirectoryValidator` | `canvodpy run` finds the files; `canvodpy config validate` checks them |
 
 ### Deprecated settings
