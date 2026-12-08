@@ -21,6 +21,7 @@ Convenience wrappers
 from __future__ import annotations
 
 import gc
+import itertools
 import re
 import time
 from typing import TYPE_CHECKING, Any
@@ -212,7 +213,10 @@ def compute_percell_timeseries(
     temporal_resolution : str
         Pandas/polars frequency string (e.g. ``"1D"``, ``"30min"``).
     chunk_days : int
-        Days per processing chunk.
+        Days per processing chunk. Chunks start on a time-bin boundary,
+        so a time bin is never split across chunks; when
+        ``temporal_resolution`` is longer than ``chunk_days``, each chunk
+        grows to hold whole bins.
     min_obs_per_cell_time : int
         Minimum SID observations per (cell, time-bin) to retain.
     stat : {'mean', 'median'}
@@ -246,6 +250,10 @@ def compute_percell_timeseries(
 
     if time_range is not None:
         data_ds = data_ds.sel(epoch=slice(time_range[0], time_range[1]))
+
+    # The chunking below splits the epoch axis by position.
+    if not data_ds.indexes["epoch"].is_monotonic_increasing:
+        data_ds = data_ds.sortby("epoch")
 
     print(f"📊 Data shape: {data_ds[value_var].shape}")
 
@@ -285,23 +293,39 @@ def compute_percell_timeseries(
     cell_to_idx = {int(cell_id): i for i, cell_id in enumerate(selected_cells)}
     time_to_idx = {pd.Timestamp(t): i for i, t in enumerate(output_times)}
 
-    chunk_starts = pd.date_range(
+    # Chunks start on a time-bin boundary and end where the next chunk
+    # starts, so every bin falls in exactly one chunk.
+    # _merge_percell_results overwrites a (cell, time) entry rather than
+    # adding to it, so a bin split across two chunks would keep only the
+    # part in the later chunk (#720). The chunk starts are truncated with
+    # the same polars call that bins the observations, so both agree on
+    # where a bin begins. When a bin is longer than chunk_days, chunks
+    # grow to whole bins.
+    epochs = data_ds.epoch.values
+    candidate_starts = pd.date_range(
         start=time_start,
-        end=time_end,
+        end=last_epoch,
         freq=f"{chunk_days}D",
     )
+    chunk_starts = (
+        pl.Series(candidate_starts)
+        .dt.truncate(_convert_to_polars_freq(temporal_resolution))
+        .unique(maintain_order=True)
+        .to_numpy()
+    )
+    bounds = np.append(np.searchsorted(epochs, chunk_starts, side="left"), len(epochs))
+    bounds[0] = 0
 
     print(f"🔄 Processing {len(chunk_starts)} chunks...")
 
-    for chunk_start in tqdm(chunk_starts, desc="Processing chunks"):
-        chunk_end = min(
-            chunk_start + pd.Timedelta(days=chunk_days),
-            last_epoch,
-        )
-        chunk_data = data_ds.sel(epoch=slice(chunk_start, chunk_end))
-
-        if len(chunk_data.epoch) == 0:
+    for lo, hi in tqdm(
+        itertools.pairwise(bounds),
+        total=len(chunk_starts),
+        desc="Processing chunks",
+    ):
+        if hi <= lo:
             continue
+        chunk_data = data_ds.isel(epoch=slice(lo, hi))
 
         chunk_results = _process_chunk_percell(
             chunk_data,
