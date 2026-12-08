@@ -133,17 +133,6 @@ class TestResearchSite:
 class TestFirstRun:
     """The checks a run makes before its first write find no store yet."""
 
-    def test_the_preprocessing_check_passes_without_a_vod_store(self, site_settings):
-        from canvodpy.vod_computer import VodComputer
-
-        from canvodpy import Site
-
-        site = Site(testing.SITE_KEY)
-
-        VodComputer(site).check_preprocessing(list(site.vod_analyses))
-
-        assert not site.vod_store_path.exists()
-
     def test_a_new_site_has_no_vod_gaps(self, site_settings):
         from canvodpy.orchestrator.vod_reconcile import find_vod_backfill_gaps
 

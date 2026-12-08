@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import unittest.mock
 from datetime import datetime
 
@@ -14,8 +13,6 @@ from canvodpy.factories import VODFactory
 from canvodpy.vod_computer import VodComputer
 
 from canvod.config.models import (
-    PREPROCESSING_ATTR,
-    PreprocessingMismatchError,
     preprocessing_record,
 )
 from canvod.vod import VODCalculator
@@ -224,28 +221,26 @@ def _vod_output_params(monkeypatch):
     return params
 
 
-_GNSS_CADENCES = VodComputer._gnss_cadences
-
-
-@pytest.fixture(autouse=True)
-def _no_day_blocks(monkeypatch):
-    """The mocked GNSS store gives no cadence, so VOD is appended."""
-    monkeypatch.setattr(VodComputer, "_gnss_cadences", lambda self, a, d: None)
-
-
 def test_appended_gnss_groups_are_refused(monkeypatch) -> None:
     """VOD follows GNSS day blocks; a GNSS store not moved yet is named."""
+    from types import SimpleNamespace
+
+    import zarr
+    from canvodpy.orchestrator import vod_phase
+
     from canvod.store_metadata.layout import LayoutError
 
-    monkeypatch.setattr(
-        "canvod.store.day_blocks.holds_day_blocks", lambda store, group: False
+    store = zarr.storage.MemoryStore()
+    zarr.open_group(store, mode="w").create_group("canopy_01")
+    monkeypatch.setattr(vod_phase, "holds_day_blocks", lambda store, group: False)
+    pair = vod_phase.VodPair(
+        "a", "canopy_01", "reference_01", "canopy_01", "reference_01_canopy_01"
     )
-    site = _make_site({"a": _make_analysis_cfg()})
-    site.name = "Fangorn"
-    site._site.gnss_store.group_exists.return_value = True
 
-    with pytest.raises(LayoutError, match="migrate-layout Fangorn --store gnss"):
-        _GNSS_CADENCES(VodComputer(site), "a", np.datetime64("2025-01-01", "D"))
+    with pytest.raises(LayoutError, match="migrate-layout"):
+        vod_phase._gnss_cadences(
+            SimpleNamespace(store=store), pair, [np.datetime64("2025-01-01", "D")]
+        )
 
 
 def _day_datasets(canopy_epochs: int = 6, ref_epochs: int = 4) -> dict:
@@ -268,144 +263,31 @@ class TestVodComputerCompute:
         assert not vod_ds["VOD"].isnull().any()
         site._site.store_vod_analyses_batch.assert_not_called()
 
-    def test_compute_day_all_writes_one_batch_then_metadata(self):
-        analyses = {
-            "a": _make_analysis_cfg(),
-            "b": _make_analysis_cfg(),
-        }
-        site = _make_site(analyses)
-        order: list[str] = []
 
-        def write(items):
-            order.append(f"write {len(items)}")
-            return {}
+class TestDayWriteRemoved:
+    """Writing VOD from per-day datasets was removed in v2.0.0 (ADR 0027)."""
 
-        site._site.store_vod_analyses_batch.side_effect = write
-        vc = VodComputer(site)
+    @pytest.mark.parametrize("method", ["compute_day", "compute_day_all"])
+    def test_writing_raises_with_the_replacement(self, method):
+        from canvod.utils.tools import RemovedError
 
-        with unittest.mock.patch(
-            "canvodpy.vod_computer.ensure_vod_store_metadata",
-            side_effect=lambda *a: order.append("metadata"),
-        ):
-            results = vc.compute_day_all(_day_datasets())
+        vc = VodComputer(_make_site({"a": _make_analysis_cfg()}))
+        args = (_day_datasets(), "a") if method == "compute_day" else (_day_datasets(),)
+        with pytest.raises(RemovedError, match=r"compute_days\(<days>\)"):
+            getattr(vc, method)(*args)
 
-        assert set(results) == {"a", "b"}
-        # The store metadata is checked first, then one commit for both.
-        assert order == ["metadata", "write 2"]
-        items = site._site.store_vod_analyses_batch.call_args.kwargs["items"]
-        assert [i["commit_message"] for i in items] == [
-            "VOD a 2025001",
-            "VOD b 2025001",
-        ]
-        assert {i["calculator_name"] for i in items} == {"tau_omega"}
-        assert set(items[0]["source_file_hashes"]) == {"canopy_01", "reference_01"}
+    @pytest.mark.parametrize("method", ["write_day", "check_preprocessing"])
+    def test_removed_methods_raise(self, method):
+        from canvod.utils.tools import RemovedError
 
-    def test_source_hashes_use_aligned_epochs(self):
-        site = _make_site({"a": _make_analysis_cfg()})
-        vc = VodComputer(site)
-
-        with unittest.mock.patch("canvodpy.vod_computer.ensure_vod_store_metadata"):
-            vc.compute_day(_day_datasets(canopy_epochs=6, ref_epochs=4), "a")
-
-        calls = site._site.source_file_hashes_for.call_args_list
-        assert [c.args[0] for c in calls] == ["canopy_01", "reference_01_canopy_01"]
-        assert all(c.args[1].sizes["epoch"] == 4 for c in calls)
-
-    def test_vod_carries_the_receivers_preprocessing(self):
-        site = _make_site({"a": _make_analysis_cfg()})
-        vc = VodComputer(site)
-
-        with unittest.mock.patch("canvodpy.vod_computer.ensure_vod_store_metadata"):
-            vc.compute_day(_day_datasets(), "a")
-
-        (item,) = site._site.store_vod_analyses_batch.call_args.kwargs["items"]
-        assert json.loads(item["vod_dataset"].attrs[PREPROCESSING_ATTR]) == {
-            "canopy_01": [NO_PREPROCESSING],
-            "reference_01": [NO_PREPROCESSING],
-        }
-        calls = site._site.preprocessing_records_for.call_args_list
-        assert [c.args[0] for c in calls] == ["canopy_01", "reference_01_canopy_01"]
-
-    def test_receivers_preprocessed_differently_are_refused(self):
-        site = _make_site({"a": _make_analysis_cfg()})
-        aggregated = preprocessing_record(
-            [
-                {
-                    "op": "temporal_aggregate",
-                    "settings": {"freq": "1min", "method": "mean"},
-                    "result": {},
-                }
-            ],
-            {"canvod-ops": "1.0.0"},
-        )
-        site._site.preprocessing_records_for.side_effect = [
-            [aggregated],
-            [NO_PREPROCESSING],
-        ]
-        vc = VodComputer(site)
-
-        with pytest.raises(PreprocessingMismatchError, match="same way"):
-            vc.compute_day(_day_datasets(), "a")
-        site._site.store_vod_analyses_batch.assert_not_called()
-
-    def test_prepare_for_store_drops_encodings_without_mutating(self):
-        vc = VodComputer(_make_site(), rechunk={"epoch": 2, "sid": -1})
-        vod_ds = _make_ds()
-        vod_ds["SNR"].encoding["dtype"] = "float32"
-        vod_ds["epoch"].encoding["units"] = "seconds"
-
-        prepared = vc._prepare_for_store(vod_ds)
-
-        assert all(prepared[v].encoding == {} for v in prepared.variables)
-        assert prepared["SNR"].chunks[0] == (2, 2, 1)
-        assert vod_ds["SNR"].encoding == {"dtype": "float32"}
-
-    def test_date_label(self):
-        assert VodComputer._date_label(_make_ds()) == "2025001"
-        two_days = xr.Dataset(
-            coords={"epoch": pd.to_datetime(["2025-01-01", "2025-01-02"])}
-        )
-        assert VodComputer._date_label(two_days) == "2025001-2025002"
-
-
-class TestDayWriteDeprecated:
-    """Writing VOD from per-day datasets is deprecated (#427), still works."""
-
-    def test_compute_day_warns_when_it_writes(self):
-        site = _make_site({"a": _make_analysis_cfg()})
-        vc = VodComputer(site)
-
-        with (
-            unittest.mock.patch("canvodpy.vod_computer.ensure_vod_store_metadata"),
-            pytest.warns(FutureWarning, match="compute_days") as warned,
-        ):
-            vc.compute_day(_day_datasets(), "a")
-
-        assert len(warned) == 1
-        site._site.store_vod_analyses_batch.assert_called_once()
-
-    def test_compute_day_all_and_write_day_warn(self):
-        site = _make_site({"a": _make_analysis_cfg()})
-        vc = VodComputer(site)
-
-        with (
-            unittest.mock.patch("canvodpy.vod_computer.ensure_vod_store_metadata"),
-            pytest.warns(FutureWarning, match="compute_day_all"),
-        ):
-            results = vc.compute_day_all(_day_datasets())
-        with (
-            unittest.mock.patch("canvodpy.vod_computer.ensure_vod_store_metadata"),
-            pytest.warns(FutureWarning, match="write_day"),
-        ):
-            vc.write_day(_day_datasets(), results)
-
-        assert site._site.store_vod_analyses_batch.call_count == 2
+        vc = VodComputer(_make_site({"a": _make_analysis_cfg()}))
+        with pytest.raises(RemovedError, match=r"removed in v2\.0\.0"):
+            getattr(vc, method)(["a"])
 
     def test_computing_without_writing_does_not_warn(self, recwarn):
         vc = VodComputer(_make_site({"a": _make_analysis_cfg()}))
-
         vc.compute_day(_day_datasets(), "a", write=False)
-
+        vc.compute_day_all(_day_datasets(), write=False)
         assert not [w for w in recwarn if issubclass(w.category, FutureWarning)]
 
 
@@ -563,23 +445,6 @@ class TestWorkflowVodTask:
             "std_vod": pytest.approx(np.std([1.0, 3.0, 2.0])),
             "n_epochs": 2,
         }
-
-
-class TestVodStoreMetadata:
-    def test_failed_metadata_check_stops_before_the_write(self, monkeypatch):
-        """Nothing is written when the store metadata cannot be ensured."""
-        import canvod.config
-
-        def _fail():
-            raise OSError("disk full")
-
-        monkeypatch.setattr(canvod.config, "load_config", _fail)
-        site = _make_site({"a": _make_analysis_cfg()})
-        vc = VodComputer(site)
-
-        with pytest.raises(OSError, match="disk full"):
-            vc.compute_day(_day_datasets(), "a")
-        site._site.store_vod_analyses_batch.assert_not_called()
 
 
 class TestComputeBulkFromDayBlocks:

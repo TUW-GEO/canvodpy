@@ -1,32 +1,18 @@
 """Entries of the store history (``summaries.history`` of the store metadata).
 
-Deprecated: the history of a store is its commit log (ADR 0014), and
-canVODpy no longer writes ``summaries.history``.
+Removed in v2.0.0 (ADR 0027): the history of a store is its commit log
+(ADR 0014), and canVODpy no longer writes ``summaries.history``.
 """
 
 from __future__ import annotations
 
-from canvod.utils.tools import canvodpy_version, deprecated
+from canvod.utils.tools import removed
 
 
-@deprecated(
-    "history_entry() is left over from development and will be removed with the "
-    "next major version. The history of a store is its commit log; "
-    "canvod.store_metadata.show_metadata lists it."
+@removed(
+    "history_entry() was deprecated in v1.0.0 and removed in v2.0.0. The "
+    "history of a store is its commit log; canvod.store_metadata.show_metadata "
+    "lists it."
 )
-def history_entry(now: str, event: str, preprocessing: dict[str, str]) -> str:
-    """One history line: time, event, canVODpy version and preprocessing.
-
-    Parameters
-    ----------
-    now : str
-        ISO 8601 time of the write.
-    event : str
-        What was written, e.g. ``"Ingest 2025001: canopy_01(written=96)"``.
-    preprocessing : dict[str, str]
-        Per store group written, its preprocessing as text
-        (``canvod.config.models.describe_preprocessing``).
-    """
-    version = canvodpy_version()
-    applied = "; ".join(f"{group}: {text}" for group, text in preprocessing.items())
-    return f"{now}: {event} (canvodpy {version}); preprocessing: {applied or 'none'}"
+def history_entry(*args: object, **kwargs: object) -> None:
+    """Removed in v2.0.0; raises ``RemovedError``."""

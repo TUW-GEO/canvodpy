@@ -5,6 +5,7 @@ Tests the Site, Pipeline, and process_date public API along with
 convenience functions, exports, configuration, and subpackage access.
 """
 
+import re
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -163,7 +164,7 @@ class TestPipelineAPI:
 
 
 class TestNoEffectResourceArguments:
-    """The resource arguments that have no effect are deprecated."""
+    """The resource arguments and days_per_batch were removed in v2.0.0."""
 
     @pytest.fixture
     def mocked_pipeline_setup(self, tmp_path):
@@ -189,60 +190,26 @@ class TestNoEffectResourceArguments:
 
     @pytest.mark.parametrize(
         ("name", "value"),
-        [("cpu_affinity", [0, 1]), ("nice_priority", 10)],
+        [("cpu_affinity", [0, 1]), ("nice_priority", 10), ("days_per_batch", 3)],
     )
-    def test_pipeline_argument_warns(self, mocked_pipeline_setup, name, value):
-        from canvodpy import Pipeline
+    @pytest.mark.parametrize("caller", ["Pipeline", "Site.pipeline"])
+    def test_removed_argument_raises(self, mocked_pipeline_setup, caller, name, value):
+        from canvod.utils.tools import RemovedError
+        from canvodpy import Pipeline, Site
 
-        with pytest.warns(FutureWarning, match=rf"'{name}' argument of Pipeline\(\)"):
-            Pipeline("Fangorn", **{name: value})
-        kwargs = mocked_pipeline_setup.call_args.kwargs
-        assert name not in kwargs
-
-    @pytest.mark.parametrize(
-        ("name", "value"),
-        [("cpu_affinity", [0, 1]), ("nice_priority", 10)],
-    )
-    def test_site_pipeline_argument_warns_once(
-        self, mocked_pipeline_setup, name, value
-    ):
-        import warnings
-
-        from canvodpy import Site
-
-        site = Site("Fangorn")
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            site.pipeline(**{name: value})
-        messages = [
-            str(w.message) for w in caught if issubclass(w.category, FutureWarning)
-        ]
-        assert len(messages) == 1
-        assert f"'{name}' argument of Site.pipeline()" in messages[0]
-
-    def test_days_per_batch_warns_and_still_caps_the_unit(self, mocked_pipeline_setup):
-        from canvodpy import Pipeline
-
-        with pytest.warns(
-            FutureWarning, match=r"'days_per_batch' argument of Pipeline\(\)"
+        call = Pipeline if caller == "Pipeline" else Site("Fangorn").pipeline
+        args = ("Fangorn",) if caller == "Pipeline" else ()
+        with pytest.raises(
+            RemovedError, match=rf"'{name}' argument of {re.escape(caller)}\(\)"
         ):
-            Pipeline("Fangorn", days_per_batch=3)
-        assert mocked_pipeline_setup.call_args.kwargs["days_per_batch"] == 3
+            call(*args, **{name: value})
+        mocked_pipeline_setup.assert_not_called()
 
-    def test_site_pipeline_days_per_batch_warns_once(self, mocked_pipeline_setup):
-        import warnings
+    def test_the_setting_still_caps_the_unit(self, mocked_pipeline_setup):
+        from canvodpy import Pipeline
 
-        from canvodpy import Site
-
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            Site("Fangorn").pipeline(days_per_batch=3)
-        messages = [
-            str(w.message) for w in caught if issubclass(w.category, FutureWarning)
-        ]
-        assert len(messages) == 1
-        assert "'days_per_batch' argument of Site.pipeline()" in messages[0]
-        assert mocked_pipeline_setup.call_args.kwargs["days_per_batch"] == 3
+        assert Pipeline("Fangorn").days_per_batch == 1
+        assert "days_per_batch" not in mocked_pipeline_setup.call_args.kwargs
 
     def test_pipeline_without_them_does_not_warn(self, mocked_pipeline_setup):
         import warnings
@@ -263,20 +230,24 @@ class TestNoEffectResourceArguments:
             Pipeline("Fangorn", n_workers=2, max_memory_gb=16.0)
         assert mocked_pipeline_setup.call_args.kwargs["max_memory_gb"] == 16.0
 
-    def test_orchestrator_argument_warns(self):
+    def test_orchestrator_argument_raises(self):
         from canvodpy.orchestrator.pipeline import PipelineOrchestrator
 
-        site = MagicMock()
-        with (
-            patch("canvodpy.orchestrator.pipeline.ensure_file_logging"),
-            patch("canvodpy.orchestrator.pipeline.clear_discovery_cache"),
-            patch("canvodpy.orchestrator.pipeline.check_receivers"),
-            pytest.warns(
-                FutureWarning,
-                match=r"'nice_priority' argument of PipelineOrchestrator\(\)",
-            ),
+        from canvod.utils.tools import RemovedError
+
+        with pytest.raises(
+            RemovedError,
+            match=r"'nice_priority' argument of PipelineOrchestrator\(\)",
         ):
-            PipelineOrchestrator(site, nice_priority=10).close()
+            PipelineOrchestrator(MagicMock(), nice_priority=10)
+
+    def test_orchestrator_without_config_raises(self):
+        from canvodpy.orchestrator.pipeline import PipelineOrchestrator
+
+        from canvod.utils.tools import RemovedError
+
+        with pytest.raises(RemovedError, match=r"config=canvod\.config\.load_config"):
+            PipelineOrchestrator(MagicMock())
 
 
 class TestAPICoexistence:

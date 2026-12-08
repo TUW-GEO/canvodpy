@@ -26,13 +26,12 @@ from __future__ import annotations
 
 import sys
 import time
-import warnings
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from canvod.utils.tools import deprecated_argument, removed
-from canvodpy.orchestrator.resources import deprecate_no_effect_arguments
+from canvod.utils.tools import removed, removed_argument
+from canvodpy.orchestrator.resources import remove_no_effect_arguments
 from canvodpy.orchestrator.run_dates import check_run_dates
 from canvodpy.vod_computer import VodComputer
 
@@ -47,25 +46,6 @@ if TYPE_CHECKING:
 
     from canvod.store import MyIcechunkStore
     from canvodpy.orchestrator.vod_phase import VodUnitReport
-
-
-def _passed(**arguments: object) -> dict[str, object]:
-    """The arguments that are not ``None``.
-
-    For passing on a deprecated argument only when the caller gave it, so
-    that the callee warns only then.
-    """
-    return {name: value for name, value in arguments.items() if value is not None}
-
-
-@contextmanager
-def _forwarded_days_per_batch() -> Generator[None]:
-    """Warn about ``days_per_batch`` once: the caller warned, the callee doesn't."""
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore", "The 'days_per_batch' argument of", FutureWarning
-        )
-        yield
 
 
 class Site:
@@ -169,13 +149,12 @@ class Site:
         """
         return self._site.vod_store_path
 
-    @deprecate_no_effect_arguments
-    @deprecated_argument(
+    @remove_no_effect_arguments
+    @removed_argument(
         "days_per_batch",
-        "The 'days_per_batch' argument of Site.pipeline() is left over from "
-        "development and will be removed with the next major version. A run "
-        "derives its days per unit from the memory budget; until then the "
-        "argument caps them. Remove the argument.",
+        "The 'days_per_batch' argument of Site.pipeline() was deprecated in v1.0.0 "
+        "and removed in v2.0.0. A run derives its days per unit from the "
+        "memory budget. Remove the argument.",
     )
     def pipeline(
         self,
@@ -265,24 +244,22 @@ class Site:
         >>> data = pipeline.process_date("2025001")
 
         """
-        with _forwarded_days_per_batch():
-            return Pipeline(
-                site=self,
-                keep_vars=keep_vars,
-                aux_agency=aux_agency,
-                n_workers=n_workers,
-                dry_run=dry_run,
-                max_memory_gb=max_memory_gb,
-                threads_per_worker=threads_per_worker,
-                on_group_written=on_group_written,
-                label=label,
-                **_passed(days_per_batch=days_per_batch),
-                on_discovery_start=on_discovery_start,
-                on_discovery_end=on_discovery_end,
-                on_incomplete_day=on_incomplete_day,
-                on_days_without_vod=on_days_without_vod,
-                on_satellites_without_position=on_satellites_without_position,
-            )
+        return Pipeline(
+            site=self,
+            keep_vars=keep_vars,
+            aux_agency=aux_agency,
+            n_workers=n_workers,
+            dry_run=dry_run,
+            max_memory_gb=max_memory_gb,
+            threads_per_worker=threads_per_worker,
+            on_group_written=on_group_written,
+            label=label,
+            on_discovery_start=on_discovery_start,
+            on_discovery_end=on_discovery_end,
+            on_incomplete_day=on_incomplete_day,
+            on_days_without_vod=on_days_without_vod,
+            on_satellites_without_position=on_satellites_without_position,
+        )
 
     def __repr__(self) -> str:
         n_receivers = len(self.active_receivers)
@@ -404,13 +381,12 @@ class Pipeline:
 
     """
 
-    @deprecate_no_effect_arguments
-    @deprecated_argument(
+    @remove_no_effect_arguments
+    @removed_argument(
         "days_per_batch",
-        "The 'days_per_batch' argument of Pipeline() is left over from "
-        "development and will be removed with the next major version. A run "
-        "derives its days per unit from the memory budget; until then the "
-        "argument caps them. Remove the argument.",
+        "The 'days_per_batch' argument of Pipeline() was deprecated in v1.0.0 "
+        "and removed in v2.0.0. A run derives its days per unit from the "
+        "memory budget. Remove the argument.",
     )
     def __init__(
         self,
@@ -470,10 +446,8 @@ class Pipeline:
         self.aux_agency = aux_agency
         self.n_workers = n_workers
         self.dry_run = dry_run
-        # The deprecated cap on the days per unit, if any.
-        self.days_per_batch = (
-            days_per_batch if days_per_batch is not None else proc.days_per_batch
-        )
+        # The deprecated setting's cap on the days per unit, if any.
+        self.days_per_batch = proc.days_per_batch
 
         # Setup logging
         import structlog
@@ -516,23 +490,21 @@ class Pipeline:
             )
         try:
             # Use proven orchestrator implementation
-            with _forwarded_days_per_batch():
-                self._orchestrator = PipelineOrchestrator(
-                    site=site._site,
-                    n_max_workers=n_workers,
-                    dry_run=dry_run,
-                    max_memory_gb=max_memory_gb,
-                    threads_per_worker=threads_per_worker,
-                    on_group_written=on_group_written,
-                    on_discovery_start=on_discovery_start,
-                    on_discovery_end=on_discovery_end,
-                    on_incomplete_day=on_incomplete_day,
-                    on_days_without_vod=on_days_without_vod,
-                    on_satellites_without_position=on_satellites_without_position,
-                    config=config,
-                    run=active_run,
-                    **_passed(days_per_batch=days_per_batch),
-                )
+            self._orchestrator = PipelineOrchestrator(
+                site=site._site,
+                n_max_workers=n_workers,
+                dry_run=dry_run,
+                max_memory_gb=max_memory_gb,
+                threads_per_worker=threads_per_worker,
+                on_group_written=on_group_written,
+                on_discovery_start=on_discovery_start,
+                on_discovery_end=on_discovery_end,
+                on_incomplete_day=on_incomplete_day,
+                on_days_without_vod=on_days_without_vod,
+                on_satellites_without_position=on_satellites_without_position,
+                config=config,
+                run=active_run,
+            )
         except Exception:
             self._run.__exit__(*sys.exc_info())
             raise
