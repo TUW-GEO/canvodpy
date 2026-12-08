@@ -246,7 +246,6 @@ __all__ = [  # noqa: RUF022
     "demo_data",
     # Logging
     "setup_logging",
-    "get_logger",
     # Factories (community extensions)
     "ReaderFactory",
     "GridFactory",

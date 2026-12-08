@@ -70,53 +70,18 @@ class TestRunStopsOnPreprocessingMismatch:
         assert "Traceback" not in result.output
 
 
-class TestDeprecatedDaysPerBatch:
-    """``--days-per-batch`` is deprecated: a run without it passes nothing on."""
+class TestRemovedDaysPerBatch:
+    """``--days-per-batch`` was removed in v2.0.0: giving it fails (ADR 0027)."""
 
-    @staticmethod
-    def _pipeline_kwargs(monkeypatch, extra: list[str]) -> dict:
-        import canvodpy.api
-
-        seen: dict = {}
-
-        class _Stop(Exception):
-            pass
-
-        class _Site:
-            def __init__(self, _name):
-                pass
-
-            def pipeline(self, **kwargs):
-                seen.update(kwargs)
-                raise _Stop
-
-        monkeypatch.setattr(canvodpy.api, "Site", _Site)
-        runner.invoke(
+    def test_the_option_fails_with_the_replacement(self):
+        result = runner.invoke(
             main_app,
-            [
-                "run",
-                "--site",
-                "fangorn",
-                "--start",
-                "2025001",
-                "--end",
-                "2025002",
-                "--dry-run",
-                *extra,
-            ],
+            ["run", "--site", "fangorn", "--start", "2025001", "--days-per-batch", "3"],
         )
-        return seen
 
-    def test_without_the_option_nothing_is_passed(self, monkeypatch):
-        kwargs = self._pipeline_kwargs(monkeypatch, [])
-
-        assert "n_workers" in kwargs
-        assert "days_per_batch" not in kwargs
-
-    def test_the_option_is_passed_on_when_given(self, monkeypatch):
-        kwargs = self._pipeline_kwargs(monkeypatch, ["--days-per-batch", "3"])
-
-        assert kwargs["days_per_batch"] == 3
+        assert result.exit_code == 2
+        assert "removed in v2.0.0" in result.output
+        assert "max_memory_gb" in result.output
 
     def test_the_option_is_hidden_from_the_help(self):
         result = runner.invoke(main_app, ["run", "--help"])

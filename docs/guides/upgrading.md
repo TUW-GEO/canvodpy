@@ -207,6 +207,10 @@ names its replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
 | Airflow tasks `check_rinex`, `check_sbf` | `check_day` |
 | Airflow tasks `process_rinex`, `process_sbf`, `fetch_aux_data`, `cleanup` | `process_day` |
 | Airflow task `canvodpy.workflows.tasks.check_sp3_availability` | `canvod.airflow.sensors.check_sp3_availability` (canvod-airflow) |
+| `canvodpy run --days-per-batch` | nothing; the run sizes its units of days from `max_memory_gb` |
+| `canvodpy.logging.get_logger`, `get_file_logger`, the module `canvodpy.logging.context` | `structlog.get_logger(__name__)`, `.bind(file=...)`, `structlog.contextvars.bound_contextvars` |
+| the modules `canvodpy.logging.run_context` and `canvodpy.logging.stage_timer` | `canvod.utils.logging.run_context` and `canvod.utils.logging.stage_timer` |
+| argument `logfile` of `configure_logging()` | `log_dir` |
 
 ---
 
@@ -237,7 +241,7 @@ All of these are replaced by one entry point: `canvodpy run`, or
 | `processing.logging.log_file_name` | nothing (no effect); log files have fixed names under `log_dir` |
 | `processing.icechunk.zarr_async_concurrency` | nothing (no effect); it limited Zarr's concurrent chunk writes for only some of the store's writes |
 | `processing.params.ephemeris_source: final`, `canvodpy run --ephemeris-source final` (since v1.1.0) | `precise`, the same source under its new name ([ADR 0023](../adr/0023-broadcast-ephemeris-through-the-precise-path.md)); stores created with `final` accept runs with `precise`, and `canvodpy config init --from-store` writes `precise`. A shared aux cache from v1.0.0 is computed again once, since its key holds the name. The Airflow task `process_day` reports `"ephemeris_source": "precise"` instead of `"agency"` |
-| `processing.params.days_per_batch`, `canvodpy run --days-per-batch`, argument `days_per_batch` of `Site.pipeline()` and `Pipeline` | nothing; the run sizes its units of days from `max_memory_gb`. Until v2.0.0 the value only caps the days per unit |
+| `processing.params.days_per_batch`, argument `days_per_batch` of `Site.pipeline()` and `Pipeline` | nothing; the run sizes its units of days from `max_memory_gb`. Until v2.0.0 the value only caps the days per unit |
 
 ### Python API
 
@@ -259,8 +263,7 @@ All of these are replaced by one entry point: `canvodpy run`, or
 | `StorageConfig.get_rinex_store_path()` | `get_gnss_store_path()` |
 | `SiteConfig.resolve_scs_from()` | `resolve_paired_canopies()` |
 | `ProcessingConfig.processing`, `ProcessingConfig.compression`, `CompressionConfig` | `params`, `netcdf_compression`, `NetcdfCompressionConfig` |
-| `LoggingConfig.get_log_file()`; argument `logfile` of `configure_logging()` | `get_log_dir()`; `log_dir` |
-| `canvodpy.logging.get_logger`, `get_file_logger`, `canvodpy.logging.context` | `structlog.get_logger(__name__)`, `.bind(file=...)`, `structlog.contextvars.bound_contextvars` |
+| `LoggingConfig.get_log_file()` | `get_log_dir()` |
 | `canvod.readers.gnss_specs.utils.file_hash`, `isfloat` | `canvod.utils.tools.file_hash`, `isfloat` |
 | `canvodpy.orchestrator.matcher.DatasetMatcher`, `canvodpy.orchestrator.interpolator.*` | `canvod.auxiliary.matching.DatasetMatcher`, `canvod.auxiliary.interpolation.*` |
 | `ProductSpec.sampling_rate`, `ProductSpec.duration`, `AuxFile.generate_filename_based_on_type()` | `ProductSpec.sp3_samplings` (every product file covers one day), `AuxFile.candidate_filenames` |

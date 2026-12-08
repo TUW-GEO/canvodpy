@@ -387,10 +387,14 @@ class TestFileLoggingStartsWithTheRun:
         with pytest.raises(ValidationError, match="placeholder"):
             LoggingConfig(log_dir="/path/to/logs")
 
-    def test_logfile_argument_warns(self, tmp_path):
-        with pytest.warns(FutureWarning, match="left over from development"):
+    def test_logfile_argument_raises(self, tmp_path):
+        from canvod.utils.tools import RemovedError
+
+        with pytest.raises(
+            RemovedError, match=r"removed in v2\.0\.0\. Pass the folder"
+        ):
             configure_logging(tmp_path / ".logs" / "canvodpy.log")
-        assert (tmp_path / ".logs" / "machine").is_dir()
+        assert not (tmp_path / ".logs").exists()
 
     def test_log_file_name_setting_warns(self):
         from canvod.config.models import LoggingConfig

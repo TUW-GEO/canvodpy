@@ -32,7 +32,7 @@ import structlog
 
 from canvod.config import load_config
 from canvod.utils.logging import get_run_id
-from canvod.utils.tools import deprecated, deprecated_argument
+from canvod.utils.tools import removed, removed_argument
 from canvodpy.logging.run_history_handler import RunHistoryHandler
 
 # Log folder that file logging currently writes to; None while console only.
@@ -493,11 +493,10 @@ def ensure_file_logging() -> None:
         )
 
 
-@deprecated_argument(
+@removed_argument(
     "logfile",
-    "The `logfile` argument of `configure_logging` is left over from development "
-    "and will be removed with the next major version. Pass the folder as "
-    "`log_dir` instead.",
+    "The `logfile` argument of `configure_logging` was deprecated in v1.0.0 "
+    "and removed in v2.0.0. Pass the folder as `log_dir` instead.",
 )
 def configure_logging(
     logfile: Path | None = None,
@@ -538,8 +537,6 @@ def configure_logging(
         Configured structlog logger.
     """
     global _active_log_dir
-    if logfile is not None:
-        log_dir = logfile.parent
     if log_dir is None:
         settings = load_config().processing.logging
         log_dir = settings.get_log_dir()
@@ -731,23 +728,9 @@ configure_console_logging()
 LOGGER = structlog.get_logger("canvodpy")
 
 
-@deprecated(
-    "`get_file_logger` is left over from development and will be removed with "
-    "the next major version. Use `structlog.get_logger(__name__).bind(file=...)` "
-    "instead."
+@removed(
+    "`get_file_logger` was deprecated in v1.0.0 and removed in v2.0.0. Use "
+    "`structlog.get_logger(__name__).bind(file=...)` instead."
 )
-def get_file_logger(fname: Path) -> structlog.BoundLogger:
-    """Return logger bound with parent/parent/file path.
-
-    Parameters
-    ----------
-    fname : Path
-        File path to include in the log context.
-
-    """
-    try:
-        depth = load_config().processing.logging.log_path_depth
-    except Exception:
-        depth = 6
-    rel_path = Path(*fname.parts[-depth:])
-    return LOGGER.bind(file=str(rel_path))
+def get_file_logger(*args: object, **kwargs: object) -> None:
+    """Removed in v2.0.0; raises ``RemovedError``."""
