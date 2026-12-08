@@ -190,6 +190,17 @@ compare the settings.
 
 ---
 
+## Removed in v2.0.0
+
+Using a name removed in v2.0.0 raises `RemovedError`, with a message that
+names its replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
+
+| Removed | Use instead |
+|---|---|
+| `GLONASS.get_channel_used_by_SV()`, `GLONASS.glonass_slots_channels`, argument `glonass_channel_pth` of `GLONASS` | `canvod.readers.gnss_specs.glonass_fdma.glonass_channel(sv, on_date)`: the static channel table had no dates, and a slot's channel changes when another satellite takes the slot |
+
+---
+
 ## Deprecated
 
 Deprecated code and settings still work in every v1.x release, warn when

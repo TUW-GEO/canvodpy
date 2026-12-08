@@ -13,7 +13,7 @@ from canvod.readers.gnss_specs.glonass_fdma import (
     fdma_base_and_spacing_hz,
     glonass_fdma_frequency_hz,
 )
-from canvod.utils.tools import deprecated, deprecated_argument
+from canvod.utils.tools import removed, removed_argument
 
 _log = structlog.get_logger(__name__)
 
@@ -371,13 +371,12 @@ class BEIDOU(ConstellationBase):
         )
 
 
-_GLONASS_CHANNELS_TXT = Path(__file__).parent / "GLONASS_channels.txt"
-
-_STATIC_CHANNELS_DEPRECATED = (
-    "The static GLONASS channel table (GLONASS_channels.txt) has no dates "
-    "and will be removed with the next major version. Use "
-    "`canvod.readers.gnss_specs.glonass_fdma.glonass_channel(sv, on_date)`, "
-    "which reads the IGS satellite metadata."
+_STATIC_CHANNELS_REMOVED = (
+    "`GLONASS.get_channel_used_by_SV`, `GLONASS.glonass_slots_channels` and "
+    "the argument `glonass_channel_pth` read a GLONASS channel table without "
+    "dates and were removed in v2.0.0. Use "
+    "`canvod.readers.gnss_specs.glonass_fdma.glonass_channel(sv, on_date)` "
+    "instead, which reads the IGS satellite metadata."
 )
 
 #: Subband bandwidth of a GLONASS FDMA channel: twice the P code (HA signal)
@@ -477,11 +476,6 @@ class GLONASS(ConstellationBase):
         If True, aggregate FDMA sub-bands into single G1/G2 bands.
         If False, maintain individual FDMA channel frequencies.
 
-    Raises
-    ------
-    FileNotFoundError
-        If GLONASS channel file does not exist.
-
     """
 
     SYSTEM_PREFIX: ClassVar[str] = "R"
@@ -533,10 +527,10 @@ class GLONASS(ConstellationBase):
         band: _fdma_aggregate_band_properties(band) for band in ("G1", "G2")
     }
 
-    @deprecated_argument("glonass_channel_pth", _STATIC_CHANNELS_DEPRECATED)
+    @removed_argument("glonass_channel_pth", _STATIC_CHANNELS_REMOVED)
     def __init__(
         self,
-        glonass_channel_pth: Path | None = _GLONASS_CHANNELS_TXT,
+        glonass_channel_pth: Path | None = None,
         aggregate_fdma: bool = True,
     ) -> None:
         """Initialize GLONASS constellation with FDMA channel assignments."""
@@ -545,10 +539,6 @@ class GLONASS(ConstellationBase):
             static_svs=[f"R{i:02d}" for i in range(1, 31)],
             aggregate_fdma=aggregate_fdma,
         )
-        if glonass_channel_pth is None or not glonass_channel_pth.exists():
-            msg = f"{glonass_channel_pth} does not exist"
-            raise FileNotFoundError(msg)
-        self.pth = glonass_channel_pth
 
         if self.aggregate_fdma:
             # Aggregate mode: G1 and G2 are single bands.
@@ -588,58 +578,22 @@ class GLONASS(ConstellationBase):
                 },
             }
 
-    @deprecated(_STATIC_CHANNELS_DEPRECATED)
+    @removed(_STATIC_CHANNELS_REMOVED)
     def get_channel_used_by_SV(self, sv: str) -> int:
-        """Return the GLONASS channel number for a slot from a static table.
+        """Removed in v2.0.0; raises ``RemovedError``.
 
-        Deprecated: the table has no dates and slots change satellites.
         Use :func:`~canvod.readers.gnss_specs.glonass_fdma.glonass_channel`.
-
-        Parameters
-        ----------
-        sv : str
-            GLONASS satellite identifier (e.g., "R01").
-
-        Returns
-        -------
-        int
-            Channel number for this satellite.
-
         """
-        slot = int(sv[1:3])
-        return self._read_static_channels()[slot]
+        raise NotImplementedError
 
     @property
-    @deprecated(_STATIC_CHANNELS_DEPRECATED)
+    @removed(_STATIC_CHANNELS_REMOVED)
     def glonass_slots_channels(self) -> dict[int, int]:
-        """Parse the static GLONASS channel file.
+        """Removed in v2.0.0; raises ``RemovedError``.
 
-        Deprecated, see :meth:`get_channel_used_by_SV`.
-
-        Returns
-        -------
-        dict
-            Mapping slot → channel.
-
+        Use :func:`~canvod.readers.gnss_specs.glonass_fdma.glonass_channel`.
         """
-        return self._read_static_channels()
-
-    def _read_static_channels(self) -> dict[int, int]:
-        """Parse the static GLONASS channel file without warning."""
-        slot_channel_dict: dict[int, int] = {}
-        with self.pth.open() as file:
-            lines = file.readlines()
-            for i in range(len(lines)):
-                if "slot" in lines[i] and "Channel" in lines[i + 1]:
-                    slots_line = lines[i].strip().split("|")[1:-1]
-                    channels_line = lines[i + 1].strip().split("|")[1:-1]
-                    for slot, channel in zip(slots_line, channels_line, strict=False):
-                        if (
-                            slot.strip().isdigit()
-                            and channel.strip().lstrip("-").isdigit()
-                        ):
-                            slot_channel_dict[int(slot.strip())] = int(channel.strip())
-        return slot_channel_dict
+        raise NotImplementedError
 
 
 # ================================================================

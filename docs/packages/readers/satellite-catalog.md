@@ -209,8 +209,7 @@ glonass_carrier_frequency_hz("R25", "G2", date(2023, 1, 15), catalog)  # → 124
 Without `catalog`, both use `SatelliteCatalog.load()`, loaded once per
 process. That call may download the IGS satellite metadata file when no fresh
 local copy exists. For offline use, pass a catalog, for example
-`SatelliteCatalog.load(allow_download=False)`. The static table `GLONASS_channels.txt` and
-`GLONASS.get_channel_used_by_SV` are deprecated: they have no dates.
+`SatelliteCatalog.load(allow_download=False)`.
 
 ### Combined metadata lookup
 

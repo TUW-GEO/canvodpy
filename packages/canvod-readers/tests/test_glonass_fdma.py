@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -16,6 +17,7 @@ from canvod.readers.gnss_specs import (
 from canvod.readers.gnss_specs.constellations import GLONASS
 from canvod.readers.gnss_specs.satellite_catalog import _FALLBACK_SNX
 from canvod.readers.sbf._scaling import glonass_freq_hz
+from canvod.utils.tools import RemovedError
 
 
 @pytest.fixture(scope="module")
@@ -120,19 +122,15 @@ class TestChannelOnDate:
             )
 
 
-class TestStaticTableDeprecated:
-    def test_get_channel_used_by_sv_warns_once(self):
-        glonass = GLONASS()
-        with pytest.warns(FutureWarning, match="glonass_channel") as record:
-            glonass.get_channel_used_by_SV("R01")
-        assert len([w for w in record if w.category is FutureWarning]) == 1
+class TestStaticTableRemoved:
+    def test_get_channel_used_by_sv_names_the_replacement(self):
+        with pytest.raises(RemovedError, match="glonass_channel"):
+            GLONASS().get_channel_used_by_SV("R01")
 
-    def test_glonass_slots_channels_warns(self):
-        with pytest.warns(FutureWarning, match="glonass_channel"):
+    def test_glonass_slots_channels_names_the_replacement(self):
+        with pytest.raises(RemovedError, match="glonass_channel"):
             _ = GLONASS().glonass_slots_channels
 
-    def test_channel_file_argument_warns(self):
-        from canvod.readers.gnss_specs.constellations import _GLONASS_CHANNELS_TXT
-
-        with pytest.warns(FutureWarning, match="glonass_channel"):
-            GLONASS(glonass_channel_pth=_GLONASS_CHANNELS_TXT)
+    def test_channel_file_argument_names_the_replacement(self):
+        with pytest.raises(RemovedError, match="glonass_channel"):
+            GLONASS(glonass_channel_pth=Path("GLONASS_channels.txt"))

@@ -122,20 +122,6 @@ class TestGLONASS:
         assert len(glo.svs) == 30  # R01-R30: slots 25+ in IGS metadata and SBF
         assert glo.svs[0] == "R01"
 
-    def test_channel_lookup(self):
-        glo = GLONASS()
-        # Deprecated, still works (channel file is included with the package)
-        with pytest.warns(FutureWarning):
-            ch = glo.get_channel_used_by_SV("R01")
-        assert isinstance(ch, int)
-
-    def test_glonass_slots_channels(self):
-        glo = GLONASS()
-        with pytest.warns(FutureWarning):
-            sc = glo.glonass_slots_channels
-        assert isinstance(sc, dict)
-        assert len(sc) > 0
-
     @pytest.mark.parametrize(
         ("band", "rinex_band", "bandwidth_mhz"),
         [
