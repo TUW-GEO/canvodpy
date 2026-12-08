@@ -1,19 +1,32 @@
 """Store hemisphere grids in an Icechunk store and read them back.
 
-A grid is written to the ``grids/{grid_name}`` group of the store as an
-xarray Dataset with the cell centers, vertices and solid angles
-(``canvod.grids.grid_to_dataset``).
+A grid is written to the ``grids/<grid_name>`` group of the store as an
+xarray Dataset (``canvod.grids.grid_to_dataset``): the cell centers,
+vertices and solid angles, for plotting, and everything else the grid
+holds, so that :func:`load_grid` gives back the same grid for every grid
+type.
+
+A run with grid assignment writes the grid of its settings into every store
+it writes cell IDs to, once (:func:`write_settings_grid`); the group name is
+the suffix of the variable: ``cell_id_equal_area_2.0deg`` has its grid in
+``grids/equal_area_2.0deg``. :func:`add_grid` writes the grids of a store
+whose data were assigned to cells before runs wrote them.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+import icechunk
 import numpy as np
 import structlog
 import xarray as xr
+import zarr
+from zarr.errors import GroupNotFoundError
 
-from canvod.grids import grid_to_dataset
+from canvod.grids import create_hemigrid, dataset_to_grid, grid_name, grid_to_dataset
+from canvod.grids._internal.cell_lookup import cell_lookup
+from canvod.grids._internal.grid_dataset import has_grid_variables
 from canvod.grids.core import GridData
 from canvod.store_metadata.io import commit_with_rebase
 
@@ -22,16 +35,26 @@ if TYPE_CHECKING:
 
 logger = structlog.get_logger(__name__)
 
+#: The group that holds the grids of a store.
+GRIDS_GROUP = "grids"
+#: The variable that holds the cell IDs of the grid ``<name>``.
+CELL_ID_PREFIX = "cell_id_"
+#: Observations per group that :func:`add_grid` assigns again to check the grid.
+_CHECKED_EPOCHS = 2880
+
 
 def store_grid(
     grid: GridData,
     store: MyIcechunkStore,
     grid_name: str,
+    *,
+    branch: str = "main",
+    config: Any = None,
 ) -> str:
-    """Store grid in unified xarray format to Icechunk store.
+    """Write ``grid`` to ``grids/<grid_name>`` in a commit of its own.
 
-    Converts the grid to an xarray Dataset with vertex information
-    and writes it to the ``grids/`` group in the store.
+    Replaces a grid stored under that name. To write a grid only when the
+    store doesn't have it yet, use :func:`write_grid_once`.
 
     Parameters
     ----------
@@ -40,7 +63,13 @@ def store_grid(
     store : MyIcechunkStore
         Icechunk store to write to.
     grid_name : str
-        Grid identifier for storage path (e.g., 'equal_area_4deg').
+        Name of the grid (:func:`canvod.grids.grid_name`), e.g.
+        ``'equal_area_2.0deg'``. A grid the store's data were assigned to
+        must have the suffix of their ``cell_id_<grid_name>`` variable.
+    branch : str, default "main"
+        Branch to write to.
+    config : optional
+        The run's settings, recorded with the commit as every run's commit.
 
     Returns
     -------
@@ -49,24 +78,22 @@ def store_grid(
 
     Examples
     --------
-    >>> from canvod.grids import create_hemigrid
+    >>> from canvod.grids import create_hemigrid, grid_name
     >>> from canvod.store import store_grid
-    >>> grid = create_hemigrid(angular_resolution=4, grid_type='equal_area')
-    >>> snapshot_id = store_grid(grid, my_store, 'equal_area_4deg')
+    >>> grid = create_hemigrid(angular_resolution=2.0, grid_type='equal_area')
+    >>> snapshot_id = store_grid(grid, my_store, grid_name('equal_area', 2.0))
 
     """
-    # Convert to unified xarray format
-    ds_grid = grid_to_dataset(grid)
+    from icechunk.xarray import to_icechunk
 
-    # Store in grids/ directory
-    group_path = f"grids/{grid_name}"
-
-    with store.writable_session() as session:
-        from icechunk.xarray import to_icechunk
-
-        to_icechunk(ds_grid, session, group=group_path, mode="w")
+    group_path = f"{GRIDS_GROUP}/{grid_name}"
+    with store.writable_session(branch) as session:
+        to_icechunk(grid_to_dataset(grid), session, group=group_path, mode="w")
         snapshot_id = commit_with_rebase(
-            session, f"Stored {grid_name} grid structure", store_path=store.store_path
+            session,
+            f"Stored {grid_name} grid structure",
+            store_path=store.store_path,
+            config=config,
         )
 
     logger.info(
@@ -76,45 +103,246 @@ def store_grid(
         ncells=grid.ncells,
         grid_type=grid.grid_type,
     )
-
     return snapshot_id
+
+
+def grid_stored(store: MyIcechunkStore, grid_name: str, branch: str = "main") -> bool:
+    """Whether the store holds the grid ``grid_name`` on ``branch``."""
+    with store.readonly_session(branch) as session:
+        try:
+            root = zarr.open_group(session.store, mode="r")
+        except FileNotFoundError, GroupNotFoundError:
+            return False
+        return f"{GRIDS_GROUP}/{grid_name}" in root
+
+
+def write_grid_once(
+    grid: GridData,
+    store: MyIcechunkStore,
+    grid_name: str,
+    *,
+    branch: str = "main",
+    config: Any = None,
+) -> str | None:
+    """Write ``grid`` to ``grids/<grid_name>`` unless the store has it.
+
+    The grid goes into a commit of its own, before the data: the writes of
+    a run's data, in parallel sessions merged afterwards, then never touch
+    the grid. Two runs that start on a store without the grid may both
+    write it: the second commit then conflicts, finds the grid stored by
+    the first, and goes on.
+
+    Returns
+    -------
+    str | None
+        Snapshot ID of the new commit; ``None`` if the store had the grid.
+    """
+    if grid_stored(store, grid_name, branch):
+        return None
+    try:
+        return store_grid(grid, store, grid_name, branch=branch, config=config)
+    except icechunk.ConflictError, icechunk.RebaseFailedError:
+        if grid_stored(store, grid_name, branch):
+            return None
+        raise
+
+
+def _grid_assignment(config: Any) -> Any:
+    """The enabled grid assignment of ``config``; ``None`` without one."""
+    preprocessing = config.processing.preprocessing
+    assignment = None if preprocessing is None else preprocessing.grid_assignment
+    if assignment is None or not assignment.enabled:
+        return None
+    return assignment
+
+
+def write_settings_grid(
+    store: MyIcechunkStore, config: Any, branch: str = "main"
+) -> str | None:
+    """Write the grid of the run's grid assignment into ``store``, once.
+
+    The step a run takes after giving the store its metadata and before
+    writing data, for the GNSS store and the VOD store: every store that
+    gets ``cell_id_<grid_name>`` holds ``grids/<grid_name>``. Nothing is
+    written without grid assignment, or when the store has the grid.
+
+    Returns
+    -------
+    str | None
+        Snapshot ID of the new commit; ``None`` if nothing was written.
+    """
+    assignment = _grid_assignment(config)
+    if assignment is None:
+        return None
+    name = grid_name(assignment.grid_type, assignment.angular_resolution)
+    if grid_stored(store, name, branch):
+        return None
+    grid = create_hemigrid(
+        assignment.grid_type, angular_resolution=assignment.angular_resolution
+    )
+    return write_grid_once(grid, store, name, branch=branch, config=config)
 
 
 def load_grid(
     store: MyIcechunkStore,
     grid_name: str,
+    branch: str = "main",
 ) -> GridData:
-    """Load a grid from Icechunk store.
+    """Read the grid ``grids/<grid_name>`` of a store.
 
-    Loads the grid structure from ``grids/{grid_name}`` and reconstructs
-    a GridData object.
+    A grid written by canvod-store 2.0.0 or later comes back whole: it
+    finds the same cell for every direction as the grid that was written,
+    for every grid type. A grid written before holds only the cell centers
+    and vertices: the grid read from it finds cells for the ring grids
+    (``equal_area``, ``equal_angle``, ``equirectangular``) only.
 
     Parameters
     ----------
     store : MyIcechunkStore
         Icechunk store to read from.
     grid_name : str
-        Grid identifier (e.g., 'equal_area_4deg').
+        Name of the grid, e.g. ``'equal_area_2.0deg'``.
+    branch : str, default "main"
+        Branch to read.
 
     Returns
     -------
     GridData
-        Reconstructed grid instance.
+        The grid.
 
     Examples
     --------
     >>> from canvod.store import load_grid
-    >>> grid = load_grid(my_store, 'equal_area_4deg')
+    >>> grid = load_grid(my_store, 'equal_area_2.0deg')
     >>> print(f"Loaded {grid.ncells} cells")
 
     """
+    group_path = f"{GRIDS_GROUP}/{grid_name}"
+    with store.readonly_session(branch) as session:
+        ds_grid = xr.open_zarr(
+            session.store, group=group_path, consolidated=False
+        ).load()
+    if has_grid_variables(ds_grid):
+        grid = dataset_to_grid(ds_grid)
+        logger.info(
+            "grid_loaded",
+            group=group_path,
+            ncells=grid.ncells,
+            grid_type=grid.grid_type,
+        )
+        return grid
+    return _legacy_grid(ds_grid, grid_name, group_path)
+
+
+def _grid_settings(store: MyIcechunkStore, group: str, branch: str) -> list[dict]:
+    """The settings of every grid assignment in the records of ``group``."""
+    from canvod.config.models import preprocessing_settings, vod_preprocessing_settings
+
+    settings_of = (
+        vod_preprocessing_settings
+        if store.store_type == "vod_store"
+        else preprocessing_settings
+    )
+    found = []
+    for record in store.preprocessing_records(group, branch=branch):
+        for step in settings_of(record):
+            if step["op"] == "grid_assign" and step["settings"] not in found:
+                found.append(step["settings"])
+    return found
+
+
+def add_grid(store: MyIcechunkStore, branch: str = "main") -> list[str]:
+    """Write the grids of a store whose data were assigned to grid cells.
+
+    For stores written before runs wrote the grid: for every
+    ``cell_id_<grid_name>`` variable of a data group that the store has no
+    grid for, the grid is built again from the settings in the group's
+    preprocessing record. Before it is written, the observations of the
+    group's first epochs are assigned to its cells again; the grid is
+    written only if they get the cells the store holds.
+
+    Parameters
+    ----------
+    store : MyIcechunkStore
+        GNSS or VOD store, opened with settings (it is written to).
+    branch : str, default "main"
+        Branch to read and write.
+
+    Returns
+    -------
+    list[str]
+        The names of the grids written.
+
+    Raises
+    ------
+    ValueError
+        If no preprocessing record names the settings of a grid, they
+        name several, or the grid built from them assigns the stored
+        observations to other cells.
+    """
+    written: list[str] = []
+    for group in store.list_data_groups(branch):
+        ds = store.read_group(group, branch=branch)
+        for variable in sorted(str(v) for v in ds.data_vars):
+            if not variable.startswith(CELL_ID_PREFIX):
+                continue
+            name = variable.removeprefix(CELL_ID_PREFIX)
+            if name in written or grid_stored(store, name, branch):
+                continue
+            candidates = [
+                s
+                for s in _grid_settings(store, group, branch)
+                if grid_name(s["grid_type"], s["angular_resolution"]) == name
+            ]
+            if len(candidates) != 1:
+                msg = (
+                    f"Group '{group}' has {variable}, but its preprocessing "
+                    f"records name {len(candidates)} grid assignments with "
+                    "these settings, not one: the grid can't be built again"
+                )
+                raise ValueError(msg)
+            settings = candidates[0]
+            grid = create_hemigrid(
+                settings["grid_type"],
+                angular_resolution=settings["angular_resolution"],
+            )
+            _check_cells(ds, variable, grid, group)
+            store_grid(grid, store, name, branch=branch)
+            written.append(name)
+    return written
+
+
+def _check_cells(ds: xr.Dataset, variable: str, grid: GridData, group: str) -> None:
+    """Refuse a grid that assigns the first stored epochs to other cells."""
+    head = (
+        ds[["phi", "theta", variable]]
+        .isel(epoch=slice(0, _CHECKED_EPOCHS))
+        .transpose("epoch", "sid")
+    )
+    phi = np.asarray(head["phi"].values, dtype=float).ravel()
+    theta = np.asarray(head["theta"].values, dtype=float).ravel()
+    stored = np.asarray(head[variable].values, dtype=float).ravel()
+    valid = np.isfinite(phi) & np.isfinite(theta)
+    again = np.full(len(phi), np.nan)
+    again[valid] = cell_lookup(grid)(phi[valid], theta[valid])
+    differ = ~((again == stored) | (np.isnan(again) & np.isnan(stored)))
+    if differ.any():
+        msg = (
+            f"The grid built again for {variable} of group '{group}' assigns "
+            f"{int(differ.sum())} of {len(phi)} stored observations to other "
+            "cells: it is not the grid the data were assigned to, so it is "
+            "not written"
+        )
+        raise ValueError(msg)
+
+
+def _legacy_grid(ds_grid: xr.Dataset, grid_name: str, group_path: str) -> GridData:
+    """The grid from a group written before canvod-store 2.0.0.
+
+    Such a group holds the cell centers and vertices only: the grid finds
+    cells for the ring grids only.
+    """
     import polars as pl
-
-    group_path = f"grids/{grid_name}"
-
-    # Load from store
-    with store.readonly_session() as session:
-        ds_grid = xr.open_zarr(session.store, group=group_path, consolidated=False)
 
     # Extract metadata (support both old and new attr names)
     grid_type = ds_grid.attrs.get("grid_type")
@@ -136,7 +364,7 @@ def load_grid(
     n_cells = len(cell_phi)
 
     # Build basic grid DataFrame
-    grid_data = {
+    grid_data: dict[str, Any] = {
         "cell_id": np.arange(n_cells),
         "phi": cell_phi,
         "theta": cell_theta,

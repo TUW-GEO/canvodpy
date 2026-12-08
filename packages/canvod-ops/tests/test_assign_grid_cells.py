@@ -17,7 +17,7 @@ from canvod.config.models import (
 )
 from canvod.grids import add_cell_ids_to_ds_fast, create_hemigrid
 from canvod.ops import assign_grid_cells_in_store, preprocess_files
-from canvod.store import open_gnss_store
+from canvod.store import add_grid, grid_storage, load_grid, open_gnss_store
 from canvod.store.prepare import GroupVariablesMismatchError
 from canvod.store_metadata.testing import create_test_store, give_test_metadata
 
@@ -112,3 +112,41 @@ def test_store_dataset_with_cell_ids_keeps_log_book(store) -> None:
 
     assert store.metadata_row_count(_GROUP) == rows_before + 1
     assert "cell_id_x" in store.read_group(_GROUP)
+
+
+def _drop_grids(store) -> None:
+    """The store as one written before stores held their grid."""
+    import zarr
+
+    from canvod.store_metadata.io import commit_with_rebase
+
+    with store.writable_session() as session:
+        del zarr.open_group(session.store, mode="a")["grids"]
+        commit_with_rebase(session, "drop the grids", store_path=store.store_path)
+
+
+def test_assignment_writes_the_grid(store) -> None:
+    assign_grid_cells_in_store(store, _GROUP, "equal_area", 10.0)
+
+    grid = load_grid(store, _CELLS.removeprefix("cell_id_"))
+    assert grid.ncells == create_hemigrid("equal_area", angular_resolution=10.0).ncells
+
+
+def test_add_grid_writes_the_grid_of_an_older_store(store) -> None:
+    assign_grid_cells_in_store(store, _GROUP, "equal_area", 10.0)
+    _drop_grids(store)
+
+    assert add_grid(store) == ["equal_area_10.0deg"]
+    assert add_grid(store) == []
+    assert load_grid(store, "equal_area_10.0deg").grid_type == "equal_area"
+
+
+def test_add_grid_refuses_a_grid_that_assigns_other_cells(store, monkeypatch) -> None:
+    assign_grid_cells_in_store(store, _GROUP, "equal_area", 10.0)
+    _drop_grids(store)
+    other = create_hemigrid("equal_angle", angular_resolution=10.0)
+    monkeypatch.setattr(grid_storage, "create_hemigrid", lambda *a, **k: other)
+
+    with pytest.raises(ValueError, match="other cells"):
+        add_grid(store)
+    assert "grids" not in store.list_groups()

@@ -184,15 +184,19 @@ bounding boxes, not the true (curved or triangular) cell boundaries.
     outside the grid get NaN (see the table in [Grid types](#grid-types)). The nearest cell
     center is not used: near a cell's corner it often belongs to a
     neighboring cell. `canvodpy run` uses the same function when grid
-    assignment is set. The lookup needs the grid's full geometry, so use
-    a grid built with `create_hemigrid`; a grid read back with
-    `canvod.store.load_grid` works for the ring grids only.
+    assignment is set. The lookup needs the grid's full geometry: a grid
+    built with `create_hemigrid`, or read back with
+    `canvod.store.load_grid` (a grid stored before canVODpy 2.0.0 works for
+    the ring grids only).
 
 -   :fontawesome-solid-floppy-disk: &nbsp; **Grid Persistence**
 
     ---
 
-    `grid_to_dataset` converts `GridData` to an xarray Dataset.
+    `grid_to_dataset` converts `GridData` to an xarray Dataset: the cell
+    centers, vertices and solid angles, and everything else the grid
+    holds. `dataset_to_grid` gives the same grid back, for every grid
+    type. `grid_name` gives a grid's name, e.g. `equal_area_2.0deg`.
 
     To save a grid in a store and read it back, use `store_grid` and
     `load_grid` from [canvod-store](../store/overview.md#grids-and-analysis-results).

@@ -22,7 +22,8 @@ files each group was written from are compared from the log books.
 The report lists, per group and variable, the kind of difference, the
 number of differing values, the largest absolute difference and xarray's
 message. It also lists groups, variables and coordinates present in one
-store and not the other.
+store and not the other. The grids a store holds (``grids/<name>``) are
+compared too, exactly.
 
 Tolerances are absolute and derive from the finest resolution any format
 records. Every float tolerance follows from half the RINEX F14.3
@@ -38,8 +39,11 @@ from typing import Any
 import numpy as np
 import polars as pl
 import xarray as xr
+import zarr
 from pydantic import BaseModel, Field, computed_field
+from zarr.errors import GroupNotFoundError
 
+from canvod.store.grid_storage import GRIDS_GROUP
 from canvod.store.prepare import FILE_ATTRS
 from canvod.store.store import MyIcechunkStore, written_rows
 
@@ -254,12 +258,16 @@ def compare_stores(reference: MyIcechunkStore, new: MyIcechunkStore) -> StoreCom
     """
     ref_groups = reference.list_data_groups()
     new_groups = new.list_data_groups()
+    ref_grids = _grid_groups(reference)
+    new_grids = _grid_groups(new)
 
     result = StoreComparison(
         groups_in_reference=len(ref_groups),
         groups_in_new=len(new_groups),
-        groups_only_in_reference=[g for g in ref_groups if g not in new_groups],
-        groups_only_in_new=[g for g in new_groups if g not in ref_groups],
+        groups_only_in_reference=[g for g in ref_groups if g not in new_groups]
+        + [g for g in ref_grids if g not in new_grids],
+        groups_only_in_new=[g for g in new_groups if g not in ref_groups]
+        + [g for g in new_grids if g not in ref_grids],
     )
     _compare_attributes(
         "", None, reference.get_root_attrs(), new.get_root_attrs(), result
@@ -271,7 +279,30 @@ def compare_stores(reference: MyIcechunkStore, new: MyIcechunkStore) -> StoreCom
             )
             if reference.store_type == "gnss_store":
                 _compare_files(group, reference, new, result)
+    for group in ref_grids:
+        if group in new_grids:
+            _compare_datasets(
+                group, _read_grid(reference, group), _read_grid(new, group), result
+            )
     return result
+
+
+def _grid_groups(store: MyIcechunkStore) -> list[str]:
+    """The grids the store holds, as ``grids/<name>`` (#717)."""
+    with store.readonly_session() as session:
+        try:
+            root = zarr.open_group(session.store, mode="r")
+        except FileNotFoundError, GroupNotFoundError:
+            return []
+        grids = root.get(GRIDS_GROUP)
+        if not isinstance(grids, zarr.Group):
+            return []
+        return sorted(f"{GRIDS_GROUP}/{name}" for name, _ in grids.groups())
+
+
+def _read_grid(store: MyIcechunkStore, group: str) -> xr.Dataset:
+    with store.readonly_session() as session:
+        return xr.open_zarr(session.store, group=group, consolidated=False).load()
 
 
 def _file_hashes(store: MyIcechunkStore, group: str) -> set[str] | None:

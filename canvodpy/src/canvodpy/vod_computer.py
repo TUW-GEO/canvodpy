@@ -128,20 +128,24 @@ def ensure_vod_store_metadata(
         listed in it (names the amend command).
     """
     from canvod.config import load_config
+    from canvod.store import write_settings_grid
     from canvod.store_metadata import (
         ensure_store_metadata,
         read_repository_metadata,
     )
 
+    config = load_config()
     ensure_store_metadata(
         site.vod_store_path,
-        config=load_config(),
+        config=config,
         site_name=site.name,
         store_type="vod_store",
         source_format=calculator_name,
         names=analyses,
         gnss_repository=read_repository_metadata(site._site.gnss_store.store_path),
     )
+    # The VOD of a gridded run carries the cell IDs of its GNSS data (#717)
+    write_settings_grid(site._site.vod_store, config)
 
 
 def _vod_pool(params: ProcessingParams) -> Executor:

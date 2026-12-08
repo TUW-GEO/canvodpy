@@ -1209,6 +1209,7 @@ class RinexDataProcessor:
             command), or a receiver is not listed in it (names the amend
             command).
         """
+        from canvod.store import write_settings_grid
         from canvod.store_metadata import ensure_store_metadata
 
         resources = self._config.processing.params.resolve_resources()
@@ -1222,6 +1223,9 @@ class RinexDataProcessor:
             dask_workers=resources.get("n_workers"),
             dask_threads_per_worker=resources.get("threads_per_worker"),
         )
+        # Before any data: the writes of the data, in forked sessions,
+        # never touch the grid (#717)
+        write_settings_grid(self.site.gnss_store, self._config)
 
     def _set_store_source_format(
         self, source_format: str | None, branch: str = "main"
@@ -3043,7 +3047,8 @@ class RinexDataProcessor:
         if not store_exists(self.site.gnss_store_path):
             return True
         store = self.site.gnss_store
-        groups = store.list_groups() or []
+        # Data groups only: the store's grids (grids/<name>) are no day blocks
+        groups = store.list_data_groups()
         if not groups:
             return True
         with store.readonly_session("main") as session:

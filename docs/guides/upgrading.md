@@ -279,6 +279,19 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
 ---
 
+## New in v2.0.0
+
+- **A gridded store holds its grid**: a run with grid assignment writes
+  the grid into the GNSS store and the VOD store, at
+  `grids/<grid_name>` next to the `cell_id_<grid_name>` it assigned, and
+  `canvod.store.load_grid` reads it back whole, for every grid type
+  ([Grids and analysis results](../packages/store/overview.md#grids-and-analysis-results)).
+  A gridded store written before gets its grid with the next gridded run,
+  or with `canvod.store.add_grid`. Nothing changes for stores without grid
+  assignment.
+
+---
+
 ## New in v1.1.0
 
 - **Broadcast ephemeris from RINEX navigation files**: with

@@ -502,20 +502,48 @@ a due store without changing it. See
 
 ## Grids and analysis results
 
-`store_grid()` writes a hemispherical grid to the `grids/{grid_name}` group
-of a store, and `load_grid()` reads it back. A grid read back works for
-cell assignment only if it's an equal-area, equal-angle, or equirectangular
-grid; for the other grid types, build the grid again with
-`create_hemigrid()`.
+A store whose data were assigned to grid cells holds the grid itself. A
+run with grid assignment (`processing.preprocessing.grid_assignment`)
+writes the grid of its settings into the GNSS store and the VOD store,
+before their data, in a commit of its own and only if the store doesn't
+have it yet: the parallel writes of the data never touch it. The grid's
+group is named after the variable it belongs to: the cell IDs in
+`cell_id_equal_area_2.0deg` belong to the grid in
+`grids/equal_area_2.0deg`. `assign_grid_cells_in_store()` (canvod-ops)
+writes the grid too.
+
+`load_grid()` reads a grid back. It gives the whole grid, whatever its
+type: the grid read back finds the same cell for every direction as the
+grid the run built, so a store can be analysed per cell without building
+the grid again.
 
 ```python
-from canvod.grids import create_hemigrid
-from canvod.store import load_grid, store_grid
+from canvod.store import load_grid, open_gnss_store
 
-grid = create_hemigrid("equal_area", angular_resolution=4.0)
-store_grid(grid, store, "equal_area_4deg")
-grid = load_grid(store, "equal_area_4deg")
+store = open_gnss_store("/path/to/gnss_store")
+grid = load_grid(store, "equal_area_2.0deg")
 ```
+
+A grid written before canVODpy 2.0.0 holds only the cell centers and
+vertices: read back, it finds cells for the equal-area, equal-angle and
+equirectangular grids only. A store whose data were assigned to cells
+before 2.0.0 holds no grid at all. `add_grid()` writes the missing grids,
+built again from the settings in each group's preprocessing record; it
+first assigns the group's first epochs again and writes a grid only if
+they get the cells the store holds. A run with grid assignment on such a
+store writes its grid as well.
+
+```python
+from canvod.store import add_grid, open_gnss_store
+
+add_grid(open_gnss_store("/path/to/gnss_store"))  # ['equal_area_2.0deg']
+```
+
+`store_grid()` writes any grid under a name of your choice, replacing a
+grid of that name; `write_grid_once()` writes it only if the store
+doesn't have it. Name a grid with `canvod.grids.grid_name()`
+(`grid_name("equal_area", 2.0)` is `equal_area_2.0deg`), so that it
+matches the cell IDs assigned with it.
 
 `AnalysisStorage` stores the results of an analysis on a grid in a VOD
 store: weights, masks, statistics, and time series per cell. The time

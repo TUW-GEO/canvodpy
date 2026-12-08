@@ -15,7 +15,13 @@ from canvod.store.comparison import (
     StoreComparison,
     compare_stores,
 )
-from canvod.store.grid_storage import load_grid, store_grid
+from canvod.store.grid_storage import (
+    add_grid,
+    load_grid,
+    store_grid,
+    write_grid_once,
+    write_settings_grid,
+)
 from canvod.store.manager import GnssResearchSite
 from canvod.store.reader import IcechunkDataReader
 from canvod.store.store import (
@@ -40,6 +46,7 @@ __all__ = [
     "MaintenanceOnS3Error",
     "MyIcechunkStore",
     "StoreComparison",
+    "add_grid",
     "compare_stores",
     "create_gnss_store",
     "create_vod_store",
@@ -48,4 +55,6 @@ __all__ = [
     "open_vod_store",
     "scoped_zarr_concurrency",
     "store_grid",
+    "write_grid_once",
+    "write_settings_grid",
 ]
