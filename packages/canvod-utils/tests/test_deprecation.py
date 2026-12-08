@@ -4,7 +4,13 @@ import warnings
 
 import pytest
 
-from canvod.utils.tools import deprecated, deprecated_argument
+from canvod.utils.tools import (
+    RemovedError,
+    deprecated,
+    deprecated_argument,
+    removed,
+    removed_argument,
+)
 
 
 def test_function_warns_and_returns_result():
@@ -90,3 +96,61 @@ def test_argument_must_exist():
 def test_argument_needs_a_function():
     with pytest.raises(TypeError, match="decorates functions"):
         deprecated_argument("exact", "old")(staticmethod(lambda exact=None: None))
+
+
+def test_removed_function_raises_with_its_message():
+    @removed("`old_add` was removed in v2.0.0. Use `new_add` instead.")
+    def old_add(*args, **kwargs):
+        """Add two numbers."""
+
+    with pytest.raises(RemovedError, match=r"Use `new_add` instead\."):
+        old_add(1, 2)
+    assert old_add.__name__ == "old_add"
+
+
+def test_removed_class_raises_on_instantiation():
+    @removed("Use NewThing instead.")
+    class OldThing:
+        pass
+
+    with pytest.raises(RemovedError, match=r"Use NewThing instead\."):
+        OldThing()
+
+
+@pytest.mark.parametrize(
+    ("args", "kwargs"), [((1, 2, True), {}), ((1, 2), {"exact": True})]
+)
+def test_removed_argument_raises_when_passed(args, kwargs):
+    @removed_argument("exact", "Remove the exact argument.")
+    def add(a, b, exact=None):
+        return a + b
+
+    with pytest.raises(RemovedError, match=r"Remove the exact argument\."):
+        add(*args, **kwargs)
+    assert add(1, 2) == 3
+
+
+def test_removed_argument_must_exist():
+    with pytest.raises(TypeError, match="no argument 'exact'"):
+
+        @removed_argument("exact", "old")
+        def add(a, b):
+            return a + b
+
+
+def test_a_removed_class_keeps_only_its_name() -> None:
+    from pydantic import BaseModel
+
+    with pytest.raises(TypeError, match="keeps only its name"):
+
+        @removed("gone")
+        class Model(BaseModel):
+            x: int = 1
+
+    with pytest.raises(TypeError, match="keeps only its name"):
+
+        @removed("gone")
+        class Factory:
+            @classmethod
+            def from_file(cls) -> Factory:
+                return cls()

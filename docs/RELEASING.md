@@ -101,7 +101,9 @@ Each item is a pull request of its own, merged before the release commit.
       What's new.
 - [ ] **Upgrade guide** (major releases), linked as described under
       [Release types](#release-types).
-- [ ] **Deprecations** stay in every 1.x release; v2.0.0 removes them.
+- [ ] **Deprecations** keep working in every minor and patch release. A major
+      release removes their logic and keeps each name as a `removed` stub,
+      and deletes the stubs of the previous major release (ADR 0027).
 - [ ] **Checks.** `just check`, `just test` and `just test-network` pass;
       CI passed on `main`.
 - [ ] **Release files clean.** The `pyproject.toml` files, `uv.lock`, the
