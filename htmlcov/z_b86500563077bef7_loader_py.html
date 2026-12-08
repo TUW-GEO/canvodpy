@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_ba058af754c03588___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 14:03 +0000
+            created at 2026-12-08 14:49 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -487,8 +487,8 @@
     <p class="pln"><span class="n"><a id="t405" href="#t405">405</a></span><span class="t"><span class="com"># some tests/callers reach for `load_config.cache_clear()`/`.cache_info()`</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t406" href="#t406">406</a></span><span class="t"><span class="com"># directly (the function used to be the lru_cache-wrapped one itself). ty</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t407" href="#t407">407</a></span><span class="t"><span class="com"># can&#x27;t model attributes bolted onto a plain function.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t408" href="#t408">408</a></span><span class="t"><span class="nam">load_config</span><span class="op">.</span><span class="nam">cache_clear</span> <span class="op">=</span> <span class="nam">_load_config_cached</span><span class="op">.</span><span class="nam">cache_clear</span>  <span class="com"># ty: ignore[unresolved-attribute]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t409" href="#t409">409</a></span><span class="t"><span class="nam">load_config</span><span class="op">.</span><span class="nam">cache_info</span> <span class="op">=</span> <span class="nam">_load_config_cached</span><span class="op">.</span><span class="nam">cache_info</span>  <span class="com"># ty: ignore[unresolved-attribute]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t408" href="#t408">408</a></span><span class="t"><span class="nam">load_config</span><span class="op">.</span><span class="nam">cache_clear</span> <span class="op">=</span> <span class="nam">_load_config_cached</span><span class="op">.</span><span class="nam">cache_clear</span>  <span class="com"># ty: ignore[missing-attribute]</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t409" href="#t409">409</a></span><span class="t"><span class="nam">load_config</span><span class="op">.</span><span class="nam">cache_info</span> <span class="op">=</span> <span class="nam">_load_config_cached</span><span class="op">.</span><span class="nam">cache_info</span>  <span class="com"># ty: ignore[missing-attribute]</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -498,7 +498,7 @@
             <a class="nav" href="z_ba058af754c03588___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 14:03 +0000
+            created at 2026-12-08 14:49 +0000
         </p>
     </div>
 </footer>

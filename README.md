@@ -9,7 +9,7 @@
 | canvodpy/src/canvodpy/cli/\_\_init\_\_.py                                       |        0 |        0 |    100% |           |
 | canvodpy/src/canvodpy/cli/app.py                                                |      104 |       10 |     90% |146-152, 237-240, 244 |
 | canvodpy/src/canvodpy/cli/banner.py                                             |      132 |        7 |     95% |140, 163-164, 168-169, 213-214 |
-| canvodpy/src/canvodpy/cli/config.py                                             |      425 |      159 |     63% |219-224, 347-351, 366, 439-455, 459, 461-463, 465-467, 476, 616-620, 636-638, 646-647, 655-659, 707-732, 752-761, 776-853, 868-952, 967-975 |
+| canvodpy/src/canvodpy/cli/config.py                                             |      425 |      159 |     63% |219-224, 347-351, 366, 439-455, 459, 461-463, 465-467, 476, 617-621, 637-639, 647-648, 656-660, 708-733, 753-762, 777-854, 869-953, 968-976 |
 | canvodpy/src/canvodpy/cli/dashboard.py                                          |      114 |       45 |     61% |74, 84, 123-153, 159-167, 174-175, 178-186, 189-190, 193, 196-200, 205-206, 213-216, 219, 224, 227, 232-233, 261 |
 | canvodpy/src/canvodpy/cli/dashboards/\_\_init\_\_.py                            |        0 |        0 |    100% |           |
 | canvodpy/src/canvodpy/cli/dashboards/charts.py                                  |      112 |        7 |     94% |35, 172, 202, 219-220, 229-230 |
@@ -21,7 +21,7 @@
 | canvodpy/src/canvodpy/cli/logs.py                                               |      118 |        7 |     94% |41, 56-58, 125-126, 203 |
 | canvodpy/src/canvodpy/cli/options.py                                            |       44 |        0 |    100% |           |
 | canvodpy/src/canvodpy/cli/perf\_dashboard.py                                    |       28 |       19 |     32% |     53-81 |
-| canvodpy/src/canvodpy/cli/run.py                                                |      291 |       39 |     87% |94-96, 151-152, 252, 308-314, 318-323, 330-332, 463-492, 507, 544, 602, 607, 827-832, 855-856, 886 |
+| canvodpy/src/canvodpy/cli/run.py                                                |      291 |       39 |     87% |94-96, 151-152, 252, 308-314, 318-323, 330-332, 463-492, 507, 544, 602, 607, 828-833, 856-857, 887 |
 | canvodpy/src/canvodpy/cli/stac.py                                               |       36 |        0 |    100% |           |
 | canvodpy/src/canvodpy/cli/store.py                                              |      786 |       87 |     89% |49-52, 100-101, 201, 217-218, 226-229, 373-375, 478-481, 496, 514, 523, 533, 607, 642, 687-693, 710-713, 715-723, 739-742, 744-745, 841-845, 880-884, 930, 933-935, 1150-1155, 1158-1162, 1174, 1230-1233, 1255, 1263-1267, 1271, 1278-1284, 1343-1345, 1393, 1519-1522, 1637-1638, 1716-1719, 1733-1734, 1763-1764, 1769-1771, 1795-1800, 1818, 1857, 1921, 1927-1928, 1979, 1985-1986 |
 | canvodpy/src/canvodpy/cli/store\_interact.py                                    |       62 |        2 |     97% |  119, 181 |
@@ -180,7 +180,7 @@
 | packages/canvod-readers/src/canvod/readers/nmea/\_\_init\_\_.py                 |        2 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/exceptions.py                   |       10 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/v4\_00.py                       |      389 |       48 |     88% |74-75, 186, 194, 199, 206, 260-261, 271, 319, 327-328, 417-418, 422-424, 428-429, 499-500, 527, 531, 535, 539-543, 547, 551-555, 561, 595-596, 649-651, 745, 750-751, 806-807, 832-833 |
-| packages/canvod-readers/src/canvod/readers/preprocessing.py                     |      163 |        7 |     96% |164, 168-176, 182, 250, 331 |
+| packages/canvod-readers/src/canvod/readers/preprocessing.py                     |      163 |        8 |     95% |164, 168-176, 182, 250, 319, 331 |
 | packages/canvod-readers/src/canvod/readers/rinex/\_\_init\_\_.py                |        4 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/rinex/nav.py                         |      105 |        3 |     97% |234, 241, 253 |
 | packages/canvod-readers/src/canvod/readers/rinex/v2\_11.py                      |      749 |      152 |     80% |188-191, 207, 221, 283-285, 343, 374-375, 392-396, 399, 422, 424-428, 434, 437-438, 446-448, 451, 467-468, 470-471, 487-490, 518, 521, 527-528, 590-591, 741, 744, 752, 780, 784-798, 802-804, 808, 812-816, 875-880, 951-952, 956, 993-994, 997-998, 1086-1091, 1096-1101, 1123-1137, 1140-1142, 1191, 1195-1213, 1291, 1298, 1300, 1308, 1373, 1375, 1384, 1394-1395, 1422, 1517, 1566, 1586, 1592, 1595-1602, 1614-1630, 1649-1692, 1724, 1728, 1736-1738, 1744, 1769-1774 |
@@ -245,7 +245,7 @@
 | packages/canvod-utils/src/canvod/utils/tools/version.py                         |       29 |       14 |     52% |     64-83 |
 | packages/canvod-utils/src/canvod/utils/tools/worker.py                          |       16 |       14 |     12% |     15-32 |
 | packages/canvod-viz/src/canvod/viz/\_\_init\_\_.py                              |        7 |        0 |    100% |           |
-| packages/canvod-viz/src/canvod/viz/hemisphere\_2d.py                            |      262 |      172 |     34% |37-39, 127-128, 136, 217, 228, 235-244, 271, 295-339, 349-386, 392-431, 437-475, 542, 588-589, 646-761 |
+| packages/canvod-viz/src/canvod/viz/hemisphere\_2d.py                            |      260 |      170 |     35% |37-39, 127-128, 136, 217, 228, 235-244, 271, 295-339, 349-386, 392-431, 437-475, 542, 588-589, 646-758 |
 | packages/canvod-viz/src/canvod/viz/hemisphere\_3d.py                            |      392 |      138 |     65% |60-82, 201, 208, 270, 301-302, 344, 360-361, 395, 408, 413, 427-428, 458-507, 543, 556, 561, 582-583, 609-631, 677, 696, 699-700, 709, 712, 715-716, 726-743, 752, 755, 758-759, 881, 901, 905, 929-932, 1016, 1048-1053, 1094-1159, 1217-1228 |
 | packages/canvod-viz/src/canvod/viz/styles.py                                    |      123 |        1 |     99% |       506 |
 | packages/canvod-viz/src/canvod/viz/visualizer.py                                |       52 |        3 |     94% |246, 351-352 |
@@ -253,7 +253,7 @@
 | packages/canvod-viz/src/canvod/viz/widgets/hemisphere\_widgets.py               |       27 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/\_\_init\_\_.py                              |        4 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/calculator.py                                |       76 |        8 |     89% |56, 78, 122, 129-136 |
-| **TOTAL**                                                                       | **30730** | **7219** | **77%** |           |
+| **TOTAL**                                                                       | **30728** | **7218** | **77%** |           |
 
 
 ## Setup coverage badge
