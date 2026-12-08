@@ -511,7 +511,7 @@ class GnssResearchSite:
         ``ds``'s epoch range (see ``MyIcechunkStore.source_file_hashes``), so a
         daily dataset built from many files lists all of them. When the log
         book has no matching rows, falls back to the group's ``File Hash``
-        attribute: stores written before v1.2.0 carry it (the group's first
+        attribute: stores written before v2.0.0 carry it (the group's first
         file only, #693); stores written since do not, and give
         ``"unknown"``.
         """
