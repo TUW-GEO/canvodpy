@@ -15,9 +15,9 @@ import os
 import shutil
 import sys
 import tempfile
-from importlib.metadata import metadata, version
+from importlib.metadata import distribution, metadata, version
 from pathlib import Path
-from subprocess import Popen
+from subprocess import Popen, TimeoutExpired
 
 from canvodpy.cli.theme import console
 
@@ -75,9 +75,53 @@ def interact_notebook(location: str, store_type: str) -> str:
         canvodpy=version("canvodpy"),
         marimo=version("marimo"),
         location=location,
-        location_md=location.replace("\\", "\\\\").replace('"', '\\"'),
+        location_md=_python_string_body(_code_span(location)),
         store_type=store_type,
     )
+
+
+def _code_span(text: str) -> str:
+    """``text`` as a Markdown code span, shown as it is.
+
+    A code span takes no escapes; its fence is one backtick longer than the
+    longest run of backticks in ``text`` (CommonMark 0.31.2, section 6.1,
+    https://spec.commonmark.org/0.31.2/#code-spans).
+    """
+    longest = run = 0
+    for char in text:
+        run = run + 1 if char == "`" else 0
+        longest = max(longest, run)
+    fence = "`" * (longest + 1)
+    return f"{fence} {text} {fence}"
+
+
+def _python_string_body(text: str) -> str:
+    """``text`` escaped for the inside of a triple-quoted Python string."""
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _checkout_warning() -> str | None:
+    """A warning when this canvodpy is a checkout, not a PyPI release.
+
+    The notebook installs canvodpy from PyPI at this version; a checkout may
+    carry a version PyPI doesn't have yet. An editable install records
+    ``"editable": true`` in its ``direct_url.json`` (PEP 610,
+    https://packaging.python.org/en/latest/specifications/direct-url-data-structure/).
+    """
+    import json
+
+    raw = distribution("canvodpy").read_text("direct_url.json")
+    if raw is None or not json.loads(raw).get("dir_info", {}).get("editable"):
+        return None
+    return (
+        f"This canvodpy is a checkout. The notebook installs canvodpy "
+        f"{version('canvodpy')} from PyPI, not this checkout; if PyPI doesn't "
+        "have that version yet, uv stops before marimo opens."
+    )
+
+
+#: Ctrl-C presses after which canvodpy stops marimo itself.
+_INTERRUPTS_BEFORE_STOP = 3
 
 
 def run_interact(location: str, store_type: str) -> int:
@@ -102,14 +146,43 @@ def run_interact(location: str, store_type: str) -> int:
             f"{version('canvodpy')} in an environment of its own. "
             "The first start installs it and takes a while. Ctrl-C stops marimo."
         )
+        warning = _checkout_warning()
+        if warning is not None:
+            console.print(f"[canvod.warning]⚠ {warning}[/canvod.warning]")
         process = Popen(
             [sys.executable, "-m", "marimo", "edit", "--sandbox", str(notebook)],
             env=env,
         )
-        # marimo handles Ctrl-C itself (it asks before it quits); wait for it
-        # instead of killing it, so it can shut its kernel down.
-        while True:
-            try:
-                return process.wait()
-            except KeyboardInterrupt:
+        return _wait_for(process)
+
+
+def _wait_for(process: Popen) -> int:
+    """Wait for marimo; its exit code.
+
+    marimo receives Ctrl-C itself and asks before it quits, so a press only
+    waits on, letting marimo shut its kernel down. After
+    ``_INTERRUPTS_BEFORE_STOP`` presses canvodpy stops a marimo that doesn't
+    respond: terminate, then kill after 10 s.
+
+    It waits in steps of 0.5 s: canvodpy's libraries run threads of their
+    own, and a signal one of them receives raises KeyboardInterrupt only
+    once the main thread runs Python again, never inside a blocking wait
+    (https://docs.python.org/3/library/signal.html#signals-and-threads).
+    """
+    presses = 0
+    while True:
+        try:
+            return process.wait(timeout=0.5)
+        except TimeoutExpired:
+            continue
+        except KeyboardInterrupt:
+            presses += 1
+            if presses < _INTERRUPTS_BEFORE_STOP:
                 continue
+            console.print("Stopping marimo.")
+            process.terminate()
+            try:
+                return process.wait(timeout=10)
+            except TimeoutExpired:
+                process.kill()
+                return process.wait()

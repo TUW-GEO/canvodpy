@@ -364,7 +364,7 @@ How the stores are written on disk: compression and chunks
 
 #### `processing.icechunk.compression_level` {#processing-icechunk-compression_level}
 
-Zstandard compression level, 0 to 22
+Zstandard level, 0 to 22, of Icechunk's own metadata files (snapshots, manifests); the data chunks keep their Zarr codec
 
 - Type: whole number
 - Limits: >= 0, <= 22
@@ -372,7 +372,7 @@ Zstandard compression level, 0 to 22
 
 #### `processing.icechunk.compression_algorithm` {#processing-icechunk-compression_algorithm}
 
-Compression algorithm; Icechunk 2 offers only `zstd`
+Compression algorithm of Icechunk's own metadata files; Icechunk 2 offers only `zstd`
 
 - Type: one of `zstd`
 - Default: `zstd`

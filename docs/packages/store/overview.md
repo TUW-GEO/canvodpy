@@ -476,10 +476,12 @@ canvodpy store migrate-layout ExampleSite           # move a store written by ap
 selects a branch other than `main`. `store interact` writes a notebook that opens
 the store and starts it with marimo's `--sandbox`: uv installs canvodpy
 from PyPI, at the version of the command, into an environment of the
-notebook's own (unreleased changes in a checkout aren't in it). The store
-is opened without settings, so canvodpy refuses commits, expiry, and
-garbage collection on it, and the notebook is deleted when marimo stops.
-It needs
+notebook's own. Unreleased changes in a checkout aren't in it, and from a
+checkout whose version isn't on PyPI yet the command warns and uv stops.
+The store is opened without settings, so canvodpy refuses commits, expiry,
+and garbage collection on it, and the notebook is deleted when marimo
+stops. Ctrl-C goes to marimo, which asks before it quits; a third Ctrl-C
+stops a marimo that doesn't respond. It needs
 [uv](https://docs.astral.sh/uv/) on the PATH. For every option, see the
 [command-line reference](../../api/cli.md).
 

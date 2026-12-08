@@ -376,8 +376,8 @@ Open a store without settings in a marimo notebook, in an environment of its own
 The notebook shows the store and is yours to work in. uv installs
 canvodpy from PyPI at the version of this command (marimo's
 --sandbox). The notebook opens the store without settings, so canvodpy
-refuses commits, expiry, and garbage collection on it, and is deleted
-when marimo stops (Ctrl-C).
+refuses commits, expiry, and garbage collection on it. The notebook is
+deleted when marimo stops (Ctrl-C).
 
 **Usage**:
 

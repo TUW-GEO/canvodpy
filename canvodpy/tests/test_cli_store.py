@@ -136,6 +136,8 @@ class TestStoreInfo:
         assert result.exit_code == 0, result.output
         assert "gnss store" in result.output
         assert "Groups:      1" in result.output
+        # Icechunk's compression covers its metadata files, not the data chunks
+        assert "Icechunk metadata compression: Zstd" in result.output
         assert "canopy_01" in result.output
         assert "Failed to get stats" not in result.output
 
@@ -1838,7 +1840,7 @@ class TestStoreInteract:
         def __init__(self, args, env):
             self.calls.append((args, env, Path(args[-1]).read_text()))
 
-        def wait(self):
+        def wait(self, timeout=None):
             return 0
 
     def _invoke(self, monkeypatch, args, env):
@@ -1915,6 +1917,66 @@ class TestStoreInteract:
         assert result.exit_code == 0, result.output
         [(_args, _env_used, notebook)] = self._FakePopen.calls
         assert repr(str((tmp_path / "copy" / "gnss").resolve())) in notebook
+
+    def test_the_header_shows_an_awkward_path_as_it_is(self):
+        """Markdown characters in a path are not read as emphasis or code."""
+        import ast
+
+        from canvodpy.cli.store_interact import interact_notebook
+
+        location = '/data/a_b*c*/``x`/q"\\'
+        notebook = interact_notebook(location, "gnss_store")
+
+        texts = [
+            node.value
+            for node in ast.walk(ast.parse(notebook))
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        ]
+        assert any(f"``` {location} ```" in text for text in texts)
+
+    def test_a_checkout_warns_that_pypi_is_used(self, tmp_path, monkeypatch):
+        import canvodpy.cli.store_interact as si
+
+        class _Editable:
+            def read_text(self, name):
+                return '{"url": "file:///src", "dir_info": {"editable": true}}'
+
+        monkeypatch.setattr(si, "distribution", lambda _: _Editable())
+        store_path = tmp_path / "copy" / "gnss"
+        _write_synthetic_store(store_path)
+
+        result = self._invoke(
+            monkeypatch, ["--path", str(store_path)], _env(tmp_path / "no-settings")
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "checkout" in result.output
+        assert "from PyPI" in result.output
+
+    def test_ctrl_c_waits_for_marimo_until_the_third_press(self):
+        import canvodpy.cli.store_interact as si
+
+        class _Marimo:
+            def __init__(self, interrupts):
+                self.interrupts = interrupts
+                self.terminated = False
+
+            def wait(self, timeout=None):
+                if self.interrupts:
+                    self.interrupts -= 1
+                    raise KeyboardInterrupt
+                return 0
+
+            def terminate(self):
+                self.terminated = True
+
+        patient = _Marimo(interrupts=2)
+        assert si._wait_for(patient) == 0
+        assert not patient.terminated
+
+        stuck = _Marimo(interrupts=3)
+        assert si._wait_for(stuck) == 0
+        assert stuck.terminated
 
     def test_without_uv_it_says_so(self, tmp_path, monkeypatch):
         import canvodpy.cli.store_interact as si

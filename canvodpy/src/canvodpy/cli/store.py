@@ -162,11 +162,8 @@ def info(
     config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
 ) -> None:
     """Show branches, groups, and stats for one site's store or the store at --path."""
-    from canvod.store import MyIcechunkStore
-
     location, store_type = _locate_site_or_path(site, store, path)
-    # Read only: the type only picks the chunking of writes (_open_site_or_path).
-    icestore = MyIcechunkStore(location, store_type=store_type or "gnss_store")
+    icestore = _open_for_reading(location, store_type)
     stats = icestore.get_store_stats()
 
     if site is not None:
@@ -177,7 +174,7 @@ def info(
     console.print(f"  Groups:      {stats['total_groups']}")
     algorithm, level = stats["compression_algorithm"], stats["compression_level"]
     console.print(
-        "  Compression: "
+        "  Icechunk metadata compression: "
         + ("not kept with the store" if algorithm is None else algorithm)
         + ("" if level is None else f" (level {level})")
     )
@@ -322,9 +319,14 @@ def _open_site_or_path(site: str | None, store: str | None, path: str | None):
     as a GNSS store, and the type only picks the chunking of writes. Don't
     reuse this for writing.
     """
+    location, store_type = _locate_site_or_path(site, store, path)
+    return _open_for_reading(location, store_type)
+
+
+def _open_for_reading(location: Path | str, store_type: str | None):
+    """The store at ``location``, opened for reading (see _open_site_or_path)."""
     from canvod.store import MyIcechunkStore
 
-    location, store_type = _locate_site_or_path(site, store, path)
     return MyIcechunkStore(location, store_type=store_type or "gnss_store")
 
 
@@ -411,8 +413,8 @@ def interact(
     The notebook shows the store and is yours to work in. uv installs
     canvodpy from PyPI at the version of this command (marimo's
     --sandbox). The notebook opens the store without settings, so canvodpy
-    refuses commits, expiry, and garbage collection on it, and is deleted
-    when marimo stops (Ctrl-C).
+    refuses commits, expiry, and garbage collection on it. The notebook is
+    deleted when marimo stops (Ctrl-C).
     """
     from canvod.store_metadata.location import store_location
     from canvodpy.cli.store_interact import run_interact
