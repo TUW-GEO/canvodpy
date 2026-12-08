@@ -71,12 +71,13 @@ class TestSameValuesEverywhere:
         assert glonass_freq_hz(8, freq_nr) == glonass_fdma_frequency_hz("G1", channel)
         assert glonass_freq_hz(11, freq_nr) == glonass_fdma_frequency_hz("G2", channel)
 
-    def test_aggregated_bands_unchanged(self):
+    def test_aggregated_bands_cover_the_p_code(self):
+        # 13 channel spacings plus 10.22 MHz, twice the P code chip rate
         props = GLONASS.AGGR_G1_G2_BAND_PROPERTIES
         assert props["G1"]["freq"].to("MHz").magnitude == 1601.71875
-        assert props["G1"]["bandwidth"].to("MHz").magnitude == pytest.approx(8.3345)
+        assert props["G1"]["bandwidth"].to("MHz").magnitude == pytest.approx(17.5325)
         assert props["G2"]["freq"].to("MHz").magnitude == 1245.78125
-        assert props["G2"]["bandwidth"].to("MHz").magnitude == pytest.approx(6.7095)
+        assert props["G2"]["bandwidth"].to("MHz").magnitude == pytest.approx(15.9075)
 
     def test_fdma_placeholders_unchanged(self):
         props = GLONASS(aggregate_fdma=False).BAND_PROPERTIES

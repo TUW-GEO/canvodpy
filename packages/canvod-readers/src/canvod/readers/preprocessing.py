@@ -401,9 +401,10 @@ def _fill_sid_coords_from_sid_strings(
         band_arr.append(bnd)
         code_arr.append(cod)
 
-        props = mapper.BAND_PROPERTIES.get(bnd, {})
-        fc = props.get("freq", np.nan)
-        bw = props.get("bandwidth", 0.0)
+        fc = mapper.get_band_frequency(bnd, system=sv[0] if sv else None)
+        bw = mapper.get_band_bandwidth(bnd, system=sv[0] if sv else None)
+        fc = np.nan if fc is None else fc
+        bw = 0.0 if bw is None else (bw[0] if isinstance(bw, list) else bw)
         fc_val = float(fc) if fc is not None else np.nan
         bw_val = float(bw) if bw is not None else 0.0
         freq_center_arr.append(fc_val)

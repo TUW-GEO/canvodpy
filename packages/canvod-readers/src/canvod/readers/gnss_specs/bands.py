@@ -37,6 +37,11 @@ class Bands(BaseModel):
     ----------
     BAND_PROPERTIES : dict
         Combined dictionary of all GNSS systems and their band properties.
+        Keyed by band name alone: where two systems share a name, the last
+        one wins. Use ``SYSTEM_BAND_PROPERTIES`` when the system is known.
+    SYSTEM_BAND_PROPERTIES : dict
+        Band properties per system, e.g. ``["I"]["L1"]`` (NavIC L1, 24 MHz)
+        next to ``["G"]["L1"]`` (GPS L1, 30.69 MHz).
     SYSTEM_BANDS : dict
         Mapping of GNSS system abbreviations → bands.
     OVERLAPPING_GROUPS : dict
@@ -45,6 +50,7 @@ class Bands(BaseModel):
     """
 
     BAND_PROPERTIES: dict[str, dict[str, float | str | bool]]
+    SYSTEM_BAND_PROPERTIES: dict[str, dict[str, dict[str, float | str | bool]]]
     SYSTEM_BANDS: dict[str, dict[str, str]]
     OVERLAPPING_GROUPS: dict[str, list[str]]
 
@@ -56,24 +62,33 @@ class Bands(BaseModel):
         **kwargs: object,
     ) -> None:
         """Initialize bands registry."""
-        # Combine all BAND_PROPERTIES from constellations
+        glonass = GLONASS(aggregate_fdma=aggregate_glonass_fdma)
+        # Order matters for the merged table: the last system wins
+        per_system = {
+            "C": BEIDOU.BAND_PROPERTIES,
+            "G": GPS.BAND_PROPERTIES,
+            "E": GALILEO.BAND_PROPERTIES,
+            "R": glonass.BAND_PROPERTIES,
+            "I": IRNSS.BAND_PROPERTIES,
+            "S": SBAS.BAND_PROPERTIES,
+            "J": QZSS.BAND_PROPERTIES,
+        }
         combined_band_properties = {
-            **BEIDOU.BAND_PROPERTIES,
-            **GPS.BAND_PROPERTIES,
-            **GALILEO.BAND_PROPERTIES,
-            **GLONASS(aggregate_fdma=aggregate_glonass_fdma).BAND_PROPERTIES,
-            **IRNSS.BAND_PROPERTIES,
-            **SBAS.BAND_PROPERTIES,
-            **QZSS.BAND_PROPERTIES,
+            band: props
+            for system_props in per_system.values()
+            for band, props in system_props.items()
         }
 
         super().__init__(
             BAND_PROPERTIES=self.strip_units(combined_band_properties),
+            SYSTEM_BAND_PROPERTIES={
+                system: self.strip_units(props) for system, props in per_system.items()
+            },
             SYSTEM_BANDS={
                 "C": BEIDOU.BANDS,
                 "G": GPS.BANDS,
                 "E": GALILEO.BANDS,
-                "R": GLONASS(aggregate_fdma=aggregate_glonass_fdma).BANDS,
+                "R": glonass.BANDS,
                 "I": IRNSS.BANDS,
                 "S": SBAS.BANDS,
                 "J": QZSS.BANDS,
@@ -114,8 +129,8 @@ class Bands(BaseModel):
     def _make_groups(aggregate_fdma: bool) -> dict[str, list[str]]:
         """Build overlapping groups depending on FDMA aggregation.
 
-        Band names carry no system: ``"L1"`` stands for GPS, SBAS and QZSS
-        L1, ``"L5"`` for GPS, SBAS, QZSS and IRNSS L5. Every name is a key
+        Band names carry no system: ``"L1"`` stands for GPS, SBAS, QZSS and
+        NavIC L1, ``"L5"`` for GPS, SBAS, QZSS and IRNSS L5. Every name is a key
         of ``BAND_PROPERTIES`` (tested).
         """
         if aggregate_fdma:

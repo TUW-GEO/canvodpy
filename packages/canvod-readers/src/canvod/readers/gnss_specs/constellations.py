@@ -380,8 +380,9 @@ _STATIC_CHANNELS_DEPRECATED = (
     "which reads the IGS satellite metadata."
 )
 
-#: Subband bandwidth of a GLONASS FDMA channel: twice the C/A chip rate.
-_FDMA_SUBBAND_BANDWIDTH_HZ = 1.022e6
+#: Subband bandwidth of a GLONASS FDMA channel: twice the P code (HA signal)
+#: chip rate of 5.11 MHz, so that G1 and G2 hold the P code as well as C/A.
+_FDMA_SUBBAND_BANDWIDTH_HZ = 10.22e6
 #: Channel range of the in-force FDMA plan (ICD 5.1, SVs after 2005).
 _FDMA_CHANNELS_IN_FORCE = (-7, 6)
 
@@ -427,6 +428,11 @@ class GLONASS(ConstellationBase):
         main lobe as 2 f_t:
         https://www.itu.int/dms_pubrec/itu-r/rec/m/
         R-REC-M.1787-1-201201-S!!PDF-E.pdf
+      - P code (high-accuracy signal, RINEX code ``P``) per-channel bandwidth
+        10.22 MHz, from the same ITU-R M.1787-1: section 4 gives the chip
+        rate 5.11 MHz in L1 and L2, Table 1-2 the transmit bandwidth
+        10.2 MHz (emission class 10M2G7X). The FDMA ICD does not describe
+        the P code; geodetic receivers track it (SBF signals 9 and 10).
       - CDMA band bandwidths. The CDMA ICDs, Edition 1.0 (2016), state chip
         rates, not bandwidths; the bandwidth here is the main lobe of the
         modulation, as for Galileo and BeiDou:
@@ -459,8 +465,10 @@ class GLONASS(ConstellationBase):
         center    = (freq(n_min) + freq(n_max)) / 2
         bandwidth = freq(n_max) - freq(n_min) + subband_bandwidth
 
-    where ``subband_bandwidth`` is 1.022 MHz (twice the GLONASS C/A chip
-    rate) for both G1 and G2. So the aggregate center frequency differs
+    where ``subband_bandwidth`` is 10.22 MHz (twice the P code chip rate)
+    for both G1 and G2. As for GPS L1/L2 and Galileo E1, the band covers
+    its widest signal, here the P code; the C/A code (1.022 MHz per
+    channel) lies inside it. So the aggregate center frequency differs
     slightly from the FDMA base value.
 
     Attributes
@@ -519,8 +527,8 @@ class GLONASS(ConstellationBase):
     }
 
     # n_min=-7, n_max=6 (see Note on G1 & G2 above):
-    #   G1: center=1601.71875 MHz, bandwidth=8.3345 MHz
-    #   G2: center=1245.78125 MHz, bandwidth=6.7095 MHz
+    #   G1: center=1601.71875 MHz, bandwidth=17.5325 MHz
+    #   G2: center=1245.78125 MHz, bandwidth=15.9075 MHz
     AGGR_G1_G2_BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {
         band: _fdma_aggregate_band_properties(band) for band in ("G1", "G2")
     }
@@ -567,13 +575,14 @@ class GLONASS(ConstellationBase):
                 **self.BAND_PROPERTIES,
                 "G1_FDMA": {
                     "freq": fdma_base_and_spacing_hz("G1")[0] / 1e6 * UREG.MHz,
-                    "bandwidth": 9.0 * UREG.MHz,  # FDMA range
+                    # FDMA range, the same as the aggregate G1
+                    "bandwidth": self.AGGR_G1_G2_BAND_PROPERTIES["G1"]["bandwidth"],
                     "system": "R",
                     "fdma": True,  # Flag for SV-dependent frequency
                 },
                 "G2_FDMA": {
                     "freq": fdma_base_and_spacing_hz("G2")[0] / 1e6 * UREG.MHz,
-                    "bandwidth": 7.0 * UREG.MHz,  # FDMA range
+                    "bandwidth": self.AGGR_G1_G2_BAND_PROPERTIES["G2"]["bandwidth"],
                     "system": "R",
                     "fdma": True,  # Flag for SV-dependent frequency
                 },
@@ -701,17 +710,31 @@ class IRNSS(ConstellationBase):
       IRNSS Signal-in-Space ICD for SPS, Version 1.1 (ISRO, 2017):
       https://www.isro.gov.in/media_isro/pdf/SateliteNavigation/irnss_sps_icd_version1.1-2017.pdf
       (Table 1: Carrier Frequencies and bandwidths).
+    - L1 band number and codes D, P, X from RINEX 4.02:
+      https://files.igs.org/pub/data/format/rinex_4.02.pdf (Table 16).
+      Frequency 1575.42 MHz and bandwidth 24 MHz (1563.42-1587.42 MHz) from
+      the NavIC SPS ICD for the L1 band, Version 1.0 (ISRO, August 2023),
+      ISRO-NAVIC-ICD-SPS-L1-1.0, Table 1.
+
+    Note
+    ----
+    RINEX names the band ``L1``, as for GPS, QZSS and SBAS, so the SID is
+    ``I01|L1|D``. Its bandwidth differs from GPS L1 (24 vs 30.69 MHz), so
+    band properties are looked up per system
+    (``SignalIDMapper.get_band_bandwidth(band, system)``).
 
     """
 
     SYSTEM_PREFIX: ClassVar[str] = "I"
 
-    BANDS: ClassVar[dict[str, str]] = {"5": "L5", "9": "S"}
+    BANDS: ClassVar[dict[str, str]] = {"1": "L1", "5": "L5", "9": "S"}
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
+        "L1": ["D", "P", "X"],
         "L5": ["A", "B", "C", "X"],
         "S": ["A", "B", "C", "X"],
     }
     BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {
+        "L1": {"freq": 1575.42 * UREG.MHz, "bandwidth": 24.0 * UREG.MHz, "system": "I"},
         "L5": {"freq": 1176.45 * UREG.MHz, "bandwidth": 24.0 * UREG.MHz, "system": "I"},
         "S": {"freq": 2492.028 * UREG.MHz, "bandwidth": 16.5 * UREG.MHz, "system": "I"},
     }

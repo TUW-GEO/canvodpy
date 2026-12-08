@@ -28,6 +28,7 @@ from canvod.readers.gnss_specs.satellite_catalog import (
     _FALLBACK_SNX,
     SatelliteCatalog,
 )
+from canvod.readers.gnss_specs.signals import SignalIDMapper
 from canvod.readers.gnss_specs.validation_constants import VALID_OBS_CODES
 from canvod.readers.nmea.v4_00 import DEFAULT_NMEA_BAND_MAP, UBLOX_SIGNAL_ID_MAP
 from canvod.readers.preprocessing import DroppedSignalsWarning, pad_to_global_sid
@@ -232,3 +233,30 @@ def test_historical_glonass_channels_are_accepted() -> None:
 )
 def test_rinex_4_02_code_is_in_the_global_list(system, band, code) -> None:
     assert _in_global_list(system, band, code)
+
+
+def test_navic_l1_keeps_its_own_bandwidth() -> None:
+    # RINEX 4.02 Table 16 names it L1, like GPS L1; NavIC L1 ICD v1.0 Table 1
+    ds = _dataset(np.full((1, 2), 40.0), ["G01|L1|C", "I01|L1|D"])
+    ds = ds.assign_coords(
+        freq_center=("sid", [np.nan, np.nan]),
+        freq_min=("sid", [np.nan, np.nan]),
+        freq_max=("sid", [np.nan, np.nan]),
+    )
+    padded = pad_to_global_sid(ds)
+    width = padded.freq_max - padded.freq_min
+    assert width.sel(sid="I01|L1|D").item() == pytest.approx(24.0)
+    assert width.sel(sid="G01|L1|C").item() == pytest.approx(30.69)
+    assert padded.freq_center.sel(sid="I01|L1|D").item() == pytest.approx(1575.42)
+
+
+def test_glonass_bands_cover_the_p_code() -> None:
+    # ITU-R M.1787-1: P code chip rate 5.11 MHz, 10.2 MHz per channel
+    mapper = SignalIDMapper()
+    for band in ("G1", "G2"):  # channels -7 ... +6 in force
+        low = float(glonass_fdma_frequency_hz(band, -7)) / 1e6 - 5.11
+        high = float(glonass_fdma_frequency_hz(band, 6)) / 1e6 + 5.11
+        center = mapper.get_band_frequency(band, "R")
+        half = mapper.get_band_bandwidth(band, "R") / 2
+        assert center - half == pytest.approx(low)
+        assert center + half == pytest.approx(high)
