@@ -76,6 +76,13 @@ store's first commit. A setting that commit doesn't record is not
 guessed: the command stops and lists it. Runs refuse such a store until
 then.
 
+*Amended 2026-12-08 (#444, ADR 0026), from v2.0.0.* A commit of data no
+longer writes the root group, so commits of runs writing different
+groups no longer conflict. A refused commit rebases first and plans its
+unit again only when the rebase fails. Network mounts stay unsupported
+and local stores keep the commit lock; the reason holds in Icechunk
+2.4.1 (concurrent commits on a file system can be lost).
+
 ## Considered options
 
 - **Record the settings per file and allow differences** (each log-book
