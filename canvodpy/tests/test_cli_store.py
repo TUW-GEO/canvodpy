@@ -138,6 +138,8 @@ class TestStoreInfo:
         assert "Groups:      1" in result.output
         # Icechunk's compression covers its metadata files, not the data chunks
         assert "Icechunk metadata compression: Zstd" in result.output
+        assert "canopy_01" in result.output
+        assert "Failed to get stats" not in result.output
 
     def test_shows_the_figures_the_reader_and_the_catalog_give(self, tmp_path):
         from canvod.store_metadata import read_metadata
@@ -162,8 +164,6 @@ class TestStoreInfo:
             item.common_metadata.start_datetime.isoformat().replace("+00:00", "Z")
             == temporal.time_coverage_start
         )
-        assert "canopy_01" in result.output
-        assert "Failed to get stats" not in result.output
 
     def test_group_drilldown_shows_dataset_content(self, tmp_path):
         config_dir = tmp_path / "config"

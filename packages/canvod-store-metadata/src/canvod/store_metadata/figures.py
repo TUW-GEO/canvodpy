@@ -1,24 +1,34 @@
 """The store-wide figures, computed from what each group says it holds.
 
 ADR 0026: each data group carries its own summary in its attributes
-(:data:`GROUP_SUMMARY_ATTR`, written by :func:`summarize_group` in the same
-commit as the group's data), and the store-wide figures (time coverage,
-totals, cadences, receivers) are combined from them when read
-(:func:`store_updates`), so a commit of data need not touch the root group.
+(:data:`GROUP_SUMMARY_ATTR`, made by :func:`summarize_group`), and the
+store-wide figures (time coverage, totals, cadences, receivers) are
+combined from them when read (:func:`store_updates`), so a commit of data
+need not touch the root group. Until the commit writes the group summaries
+(#737), every snapshot keeps its summary in the root group and these
+functions are not used when reading a store.
 
-The figures are the ones a full recompute from the data gives
-(:func:`~canvod.store_metadata.summary.summarize_root`), with one rule for
-the epoch count: a full recompute counts a file stored in several groups
-once, by its hash, while a group summary keeps only counts per day. A
-receiver's epochs on a day are therefore those of its group with the most
-epochs that day; the store's are the sum over its receivers. Both agree with
-a full recompute whenever a reference receiver's groups (one per canopy it
-is paired with) hold the same files on a day; if one of them holds only
-part of a day, the count is that of the fuller group. Groups written by
-appending count their epochs once however many groups hold them, as in a
-full recompute, here as the largest count of any of them on each day. The
-receiver position is the median of its groups' median header positions,
-which equals the median over its files when its groups hold the same files.
+The figures are those a full recompute from the data gives
+(:func:`~canvod.store_metadata.summary.summarize_root`), except for the
+epoch count. A full recompute counts the union of the epochs, by file
+hash for day-block groups; a group summary keeps only counts per day, so
+the count takes the largest group per day instead:
+
+- Day-block groups: a receiver's epochs on a day are those of its group
+  with the most epochs that day; the store's are the sum over receivers.
+  A reference receiver has one group per canopy it is paired with. When
+  these hold the same files on a day, the count equals a full recompute;
+  when they hold different files (one the morning, the other the
+  afternoon), it is that of the fuller group, less than a full recompute.
+- Groups written by appending: per day, the largest count of any of them.
+  This equals a full recompute when, on each day, one group's epochs
+  contain the others'; when they cover different hours, it is less.
+- Groups of no receiver of the repository metadata each count on their
+  own, so files held by several of them count several times.
+
+The receiver position is the median of its groups' median header
+positions, which equals the median over its files when its groups hold
+the same files.
 """
 
 from __future__ import annotations
@@ -106,8 +116,7 @@ def group_summaries(root: zarr.Group) -> dict[str, dict[str, Any] | None]:
     Raises
     ------
     ValueError
-        If a data group keeps none: the snapshot was written before group
-        summaries, and its summary is in the root group.
+        If a data group keeps none; partial figures are never given.
     """
     groups = _observation_groups(root)
     missing = sorted(
@@ -115,9 +124,8 @@ def group_summaries(root: zarr.Group) -> dict[str, dict[str, Any] | None]:
     )
     if missing:
         msg = (
-            f"The data groups {', '.join(missing)} keep no group summary, and "
-            "the root group holds no snapshot summary: the store was written "
-            "by another canvodpy or edited by hand."
+            f"The data groups {', '.join(missing)} keep no group summary: "
+            "they were written before group summaries or by hand."
         )
         raise ValueError(msg)
     summaries: dict[str, dict[str, Any] | None] = {}

@@ -37,7 +37,7 @@ from .collectors import (
     records_machine,
 )
 from .content import replay_content_changes
-from .figures import group_summaries, store_updates
+from .figures import GROUP_SUMMARY_ATTR, group_summaries, store_updates
 from .location import SITE_MIGRATE_COMMAND, StoreLocation, store_location
 from .schema import (
     _METADATA_KEY,
@@ -50,7 +50,7 @@ from .schema import (
     _set_field,
     validate_existing,
 )
-from .summary import _array, summarize_root
+from .summary import _array, _observation_groups, summarize_root
 
 #: The conventions the root group follows. CF 1.11 is the newest version
 #: IOOS compliance-checker 6.1.0 checks.
@@ -154,27 +154,38 @@ def store_summary(
     root: zarr.Group,
     repository: dict[str, Any],
     committed_at: str,
-    store_size_mb: float | None = None,
+    store_size_mb: Callable[[], float | None] | None = None,
 ) -> dict[str, Any]:
     """The snapshot summary of a snapshot, as read.
 
-    A snapshot that keeps its summary in the root group (every snapshot
-    before ADR 0026) is read as it is. Otherwise the summary is combined
-    from the group summaries (:mod:`~canvod.store_metadata.figures`), with
-    ``committed_at`` (the snapshot's commit time) as its time and
-    ``store_size_mb`` as the store's size, when known.
+    When every data group keeps a group summary (ADR 0026), the summary is
+    combined from them (:mod:`~canvod.store_metadata.figures`), with
+    ``committed_at`` (the snapshot's commit time) as its time and the
+    result of ``store_size_mb`` as the store's size; ``store_size_mb`` is
+    called only then. A summary still in the root group is then out of
+    date and ignored. Otherwise the summary in the root group (every
+    snapshot written before ADR 0026) is read as it is.
 
     Raises
     ------
     ValueError
-        If neither the root group nor every data group holds a summary.
+        If a data group keeps no group summary and the root group holds no
+        snapshot summary either.
     """
     kept = root.attrs.get(SNAPSHOT_SUMMARY_ATTR)
-    if isinstance(kept, dict):
+    groups = _observation_groups(root)
+    complete = all(GROUP_SUMMARY_ATTR in g.attrs for g in groups.values())
+    if isinstance(kept, dict) and not (groups and complete):
         return kept
-    updates = store_updates(group_summaries(root), _receivers(repository))
-    if updates and store_size_mb is not None:
-        updates["summaries.store_size_mb"] = store_size_mb
+    try:
+        summaries = group_summaries(root)
+    except ValueError as error:
+        msg = f"{error} The root group holds no snapshot summary either."
+        raise ValueError(msg) from error
+    updates = store_updates(summaries, _receivers(repository))
+    size = store_size_mb() if updates and store_size_mb is not None else None
+    if size is not None:
+        updates["summaries.store_size_mb"] = size
     return _summary_from_updates(updates, repository, committed_at)
 
 
@@ -501,13 +512,14 @@ def combined_metadata(
     root: zarr.Group,
     commit_metadata: dict[str, Any],
     committed_at: str,
-    store_size_mb: float | None = None,
+    store_size_mb: Callable[[], float | None] | None = None,
 ) -> StoreMetadata:
     """One :class:`StoreMetadata` for a snapshot.
 
     From its root copy, its snapshot summary (:func:`store_summary`), its
     commit metadata, and the lockfile text stored for the commit's lockfile
-    hash.
+    hash. ``store_size_mb`` gives the store's size when the summary is
+    combined from the group summaries (see :func:`store_summary`).
     """
     repository = root.attrs[REPOSITORY_METADATA_ATTR]
     assert isinstance(repository, dict)

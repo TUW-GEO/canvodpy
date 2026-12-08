@@ -703,11 +703,12 @@ def read_metadata(
     if REPOSITORY_METADATA_ATTR not in root.attrs:
         return StoreMetadata._from_old_root_attrs(dict(root.attrs))
     snapshot = next(iter(repo.ancestry(snapshot_id=session.snapshot_id)))
-    # The size on disk now describes only the tip; a store on S3 has no
-    # directory to measure.
+    # The directory holds every branch and snapshot, so its size is the
+    # repository's, given only at a branch tip; a store on S3 has no
+    # directory to measure. It is measured only when the summary needs it.
     local_path = store_location(store_path).local_path
     size = (
-        _store_size_mb(local_path)
+        (lambda: _store_size_mb(local_path))
         if snapshot_id is None and local_path is not None
         else None
     )

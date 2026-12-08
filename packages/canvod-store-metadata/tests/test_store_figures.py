@@ -20,6 +20,10 @@ _RECEIVERS = {
     "canopy_02": "canopy",
     "reference_01": "reference",
 }
+_REPOSITORY = {
+    "instruments": {"receivers": {n: {"type": t} for n, t in _RECEIVERS.items()}},
+    "spatial": {},
+}
 
 
 def _repo(path) -> icechunk.Repository:
@@ -84,13 +88,16 @@ def test_appended_figures_equal_a_full_recompute(tmp_path):
 
 
 def test_a_reference_day_counts_its_fullest_group(tmp_path):
-    # The reference's second pairing group holds only part of the day.
-    partial = ({0: 5, 1: 5}, [("r-part", "initial", 0, 445, 90)])
-    path = _two_canopies_one_reference(tmp_path, reference_02=partial)
+    # The reference's second pairing group holds another file on the same
+    # day: a full recompute counts both files, the figures the fuller group.
+    other = ({0: 5, 1: 5}, [("r-other", "initial", 0, 445, 90)])
+    path = _two_canopies_one_reference(tmp_path, reference_02=other)
 
     figures = _figures(path, _RECEIVERS)
+    full = summarize_root(_root(path), _RECEIVERS)
 
     assert figures["instruments.receivers.reference_01.epochs"] == 180
+    assert full["instruments.receivers.reference_01.epochs"] == 180 + 90
     assert figures["summaries.total_epochs"] == 170 + 115 + 25 + 180
 
 
@@ -121,6 +128,33 @@ def test_a_snapshot_with_a_root_summary_is_read_as_it_is(tmp_path):
     assert store_summary(_root(path), {}, "2026-01-01T00:00:00+00:00") == kept
 
 
+def test_complete_group_summaries_replace_an_old_root_summary(tmp_path):
+    path = _two_canopies_one_reference(tmp_path)
+    _give_group_summaries(path)
+    stale = {"temporal": {"updated": "2025-06-01T00:00:00+00:00"}, "summaries": {}}
+    session = _repo(path).writable_session("main")
+    zarr.open_group(session.store, mode="a").attrs[SNAPSHOT_SUMMARY_ATTR] = stale
+    session.commit("root summary left from before")
+
+    summary = store_summary(_root(path), _REPOSITORY, "2026-01-01T00:00:00+00:00")
+
+    assert summary["temporal"]["updated"] == "2026-01-01T00:00:00+00:00"
+    assert summary["summaries"]["total_epochs"] == 170 + 115 + 25 + 180
+
+
+def test_a_kept_root_summary_does_not_measure_the_store(tmp_path):
+    path = _two_canopies_one_reference(tmp_path)
+    kept = {"temporal": {}, "summaries": {}}
+    session = _repo(path).writable_session("main")
+    zarr.open_group(session.store, mode="a").attrs[SNAPSHOT_SUMMARY_ATTR] = kept
+    session.commit("root summary")
+
+    def size() -> float:
+        raise AssertionError("measured")
+
+    assert store_summary(_root(path), {}, "2026-01-01T00:00:00+00:00", size) == kept
+
+
 def test_a_data_group_without_a_summary_is_refused(tmp_path):
     path = _two_canopies_one_reference(tmp_path)
 
@@ -131,13 +165,8 @@ def test_a_data_group_without_a_summary_is_refused(tmp_path):
 def test_the_summary_from_groups_has_the_commit_time_and_size(tmp_path):
     path = _two_canopies_one_reference(tmp_path)
     _give_group_summaries(path)
-    repository = {
-        "instruments": {"receivers": {n: {"type": t} for n, t in _RECEIVERS.items()}},
-        "spatial": {},
-    }
-
     summary = store_summary(
-        _root(path), repository, "2026-01-01T00:00:00+00:00", store_size_mb=1.5
+        _root(path), _REPOSITORY, "2026-01-01T00:00:00+00:00", store_size_mb=lambda: 1.5
     )
 
     assert summary["temporal"]["updated"] == "2026-01-01T00:00:00+00:00"
