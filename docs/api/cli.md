@@ -272,7 +272,7 @@ $ canvodpy config explain [OPTIONS] {setting}
 
 **Arguments**:
 
-* `setting`: The setting's path in canvod-settings.yaml, or the end of it (for example gnss_store.epoch).  [required]
+* `setting <str>`: The setting's path in canvod-settings.yaml, or the end of it (for example gnss_store.epoch).  [required]
 
 **Options**:
 
@@ -332,7 +332,7 @@ $ canvodpy store info [OPTIONS] [site]
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
 
 **Options**:
 
@@ -355,7 +355,7 @@ $ canvodpy store log [OPTIONS] [site]
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
 
 **Options**:
 
@@ -387,7 +387,7 @@ $ canvodpy store interact [OPTIONS] [site]
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
 
 **Options**:
 
@@ -420,7 +420,7 @@ $ canvodpy store maintain [OPTIONS] {site}
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml  [required]
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml  [required]
 
 **Options**:
 
@@ -471,7 +471,7 @@ $ canvodpy store maintain-due [OPTIONS] [site]
 
 **Arguments**:
 
-* `site`: Site name. Omit when using --all-sites.
+* `site <str>`: Site name. Omit when using --all-sites.
 
 **Options**:
 
@@ -525,7 +525,7 @@ $ canvodpy store migrate-metadata [OPTIONS] {site}
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml  [required]
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml  [required]
 
 **Options**:
 
@@ -560,7 +560,7 @@ $ canvodpy store migrate-layout [OPTIONS] {site}
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml  [required]
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml  [required]
 
 **Options**:
 
@@ -587,7 +587,7 @@ $ canvodpy store amend [OPTIONS] {site}
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml  [required]
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml  [required]
 
 **Options**:
 
@@ -632,7 +632,7 @@ $ canvodpy store migrate [OPTIONS] {site}
 
 **Arguments**:
 
-* `site`: Site name, as defined under sites: in canvod-settings.yaml  [required]
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml  [required]
 
 **Options**:
 
@@ -701,7 +701,7 @@ $ canvodpy stac release [OPTIONS] {tag}
 
 **Arguments**:
 
-* `tag`: Release tag, for example v2026.1; no '/'.  [required]
+* `tag <str>`: Release tag, for example v2026.1; no '/'.  [required]
 
 **Options**:
 
@@ -750,7 +750,7 @@ $ canvodpy logs collect [OPTIONS] {dest}
 
 **Arguments**:
 
-* `dest`: New or empty folder for the copy.  [required]
+* `dest <path>`: New or empty folder for the copy.  [required]
 
 **Options**:
 

@@ -6,7 +6,7 @@ MAX_DIAGNOSTICS="${TY_MAX_DIAGNOSTICS:-0}"
 echo "Running ty with project suppressions and Phase 2 exclusions..."
 OUTPUT="$(
     uv run ty check \
-        --ignore unresolved-import \
+        --ignore import-not-found \
         --exclude "**/tests/**" \
         --exclude "demo/**" \
         --exclude "dags/**" \

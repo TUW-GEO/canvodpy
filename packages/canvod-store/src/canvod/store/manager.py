@@ -387,7 +387,7 @@ class GnssResearchSite:
                     f"{model}/{analysis}"
                     for model in models
                     if model in root
-                    for analysis in root[model].group_keys()  # ty: ignore[unresolved-attribute]
+                    for analysis in root[model].group_keys()  # ty: ignore[missing-union-attribute]
                 ]
         except Exception:
             return []

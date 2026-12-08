@@ -122,11 +122,11 @@ code is correct and a limitation of ty is the real issue (for example, a runtime
 third-party stub that's too strict for a legitimately partial dict):
 
 ```python
-_excepthook._logger_holder = logger_holder  # ty: ignore[unresolved-attribute]
+_excepthook._logger_holder = logger_holder  # ty: ignore[missing-attribute]
 ```
 
 Always include the specific rule name in brackets (`uv run ty check` prints
-it in the diagnostic, for example `error[invalid-return-type]`). A bare `# type:
+it in the diagnostic, for example `error[invalid-explicit-return]`). A bare `# type:
 ignore` (mypy syntax) does not suppress ty diagnostics, since ty matches on
 its own rule codes.
 

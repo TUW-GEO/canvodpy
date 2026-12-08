@@ -114,7 +114,7 @@ def timed_stage(stage: str, **context: Any) -> Callable[[_F], _F]:
             with stage_timer(stage, **context):
                 return func(*args, **kwargs)
 
-        return wrapper  # ty: ignore[invalid-return-type]
+        return wrapper  # ty: ignore[invalid-explicit-return]
 
     return decorator
 

@@ -35,7 +35,7 @@ import io
 import re
 from pathlib import Path
 
-import resvg_py  # ty: ignore[unresolved-import]  # only in this script's environment
+import resvg_py  # only in this script's environment
 from PIL import Image, ImageChops
 
 #: Quadrant blocks by their pixels: top left + 2 top right + 4 bottom left + 8 bottom right.

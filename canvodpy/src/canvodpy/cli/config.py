@@ -525,6 +525,7 @@ def validate(
         list[str] | None,
         typer.Option(
             "--site",
+            metavar="<str>",
             help="Check the data of this site only. Repeat for several sites. "
             "Default: all sites.",
             show_default=False,

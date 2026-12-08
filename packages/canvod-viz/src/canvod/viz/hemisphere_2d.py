@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from matplotlib.figure import Figure
     from matplotlib.projections.polar import PolarAxes
 
-    from canvod.grids import HemiGrid
+    from canvod.grids import GridData
 
 
 def _theta_to_rho(theta: np.ndarray, projection: str) -> np.ndarray:
@@ -49,7 +49,7 @@ class HemisphereVisualizer2D:
 
     Parameters
     ----------
-    grid : HemiGrid
+    grid : GridData
         Hemisphere grid to visualize
 
     Examples
@@ -64,12 +64,12 @@ class HemisphereVisualizer2D:
 
     """
 
-    def __init__(self, grid: HemiGrid) -> None:
+    def __init__(self, grid: GridData) -> None:
         """Initialize 2D hemisphere visualizer.
 
         Parameters
         ----------
-        grid : HemiGrid
+        grid : GridData
             Hemisphere grid to visualize
 
         """
@@ -548,7 +548,7 @@ class HemisphereVisualizer2D:
 
 
 def visualize_grid(
-    grid: HemiGrid,
+    grid: GridData,
     data: np.ndarray | None = None,
     style: PolarPlotStyle | None = None,
     **kwargs: Any,
@@ -559,7 +559,7 @@ def visualize_grid(
 
     Parameters
     ----------
-    grid : HemiGrid
+    grid : GridData
         Grid to visualize
     data : np.ndarray, optional
         Data values per cell. If None, plots uniform grid.
@@ -591,7 +591,7 @@ def visualize_grid(
 
 def add_tissot_indicatrix(
     ax: Axes,
-    grid: HemiGrid,
+    grid: GridData,
     radius_deg: float | None = None,
     n_sample: int | None = None,
     facecolor: str = "gold",
@@ -609,7 +609,7 @@ def add_tissot_indicatrix(
     ----------
     ax : matplotlib.axes.Axes
         Existing polar axis to add circles to
-    grid : HemiGrid
+    grid : GridData
         Grid instance
     radius_deg : float, optional
         Angular radius of circles in degrees. If None, auto-calculated
@@ -644,12 +644,9 @@ def add_tissot_indicatrix(
     """
     # Auto-calculate radius if not provided
     if radius_deg is None:
-        if hasattr(grid, "angular_resolution"):
-            radius_deg = grid.angular_resolution / 8
-        else:
-            theta_vals = grid.grid["theta"].to_numpy()
-            theta_spacing = np.median(np.diff(np.sort(np.unique(theta_vals))))
-            radius_deg = np.rad2deg(theta_spacing) / 8
+        theta_vals = grid.grid["theta"].to_numpy()
+        theta_spacing = np.median(np.diff(np.sort(np.unique(theta_vals))))
+        radius_deg = np.rad2deg(theta_spacing) / 8
 
     radius_rad = np.deg2rad(radius_deg)
 

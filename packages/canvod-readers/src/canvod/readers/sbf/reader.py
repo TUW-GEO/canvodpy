@@ -1727,7 +1727,7 @@ class SbfReader(GNSSDataReader):
     # Datasets
     # ------------------------------------------------------------------
 
-    def to_ds(  # ty: ignore[invalid-method-override] -- intentional SBF-specific kwargs, not a substitutability bug: callers going through the base GNSSDataReader.to_ds contract never pass pad_global_sid/strip_fillval by name
+    def to_ds(  # ty: ignore[incompatible-method-override] -- intentional SBF-specific kwargs, not a substitutability bug: callers going through the base GNSSDataReader.to_ds contract never pass pad_global_sid/strip_fillval by name
         self,
         keep_data_vars: list[str] | None = None,
         pad_global_sid: bool = True,
@@ -1773,7 +1773,7 @@ class SbfReader(GNSSDataReader):
         )
         return obs_ds
 
-    def to_ds_and_auxiliary(  # ty: ignore[invalid-method-override] -- intentional SBF-specific kwargs, not a substitutability bug: see to_ds() above
+    def to_ds_and_auxiliary(  # ty: ignore[incompatible-method-override] -- intentional SBF-specific kwargs, not a substitutability bug: see to_ds() above
         self,
         keep_data_vars: list[str] | None = None,
         pad_global_sid: bool = True,

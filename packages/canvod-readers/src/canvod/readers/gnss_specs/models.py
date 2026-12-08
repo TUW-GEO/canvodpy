@@ -44,7 +44,7 @@ RINEX_VERSION_MAX = 4
 @dataclass(
     kw_only=True,
     frozen=True,
-    config=ConfigDict(arbitrary_types_allowed=True, slots=True),  # ty: ignore[invalid-key]
+    config=ConfigDict(arbitrary_types_allowed=True, slots=True),  # ty: ignore[unknown-typed-dict-constructor-key]
 )
 class Observation:
     """Represents a single GNSS observation.
@@ -123,7 +123,7 @@ class Observation:
         return v
 
 
-@dataclass(kw_only=True, frozen=True, config=ConfigDict(slots=True))  # ty: ignore[invalid-key]
+@dataclass(kw_only=True, frozen=True, config=ConfigDict(slots=True))  # ty: ignore[unknown-typed-dict-constructor-key]
 class Satellite:
     """Represents a GNSS satellite with its observations.
 
@@ -190,7 +190,7 @@ class Satellite:
         self.observations.append(observation)
 
 
-@dataclass(kw_only=True, frozen=True, config=ConfigDict(slots=True))  # ty: ignore[invalid-key]
+@dataclass(kw_only=True, frozen=True, config=ConfigDict(slots=True))  # ty: ignore[unknown-typed-dict-constructor-key]
 class Epoch:
     """Represents a GNSS epoch with its timestamp and satellites.
 
@@ -443,7 +443,7 @@ class Rnxv3ObsEpochRecordCompletenessModel(BaseModel):
                 value,
                 [str(v) for v in IGS_RNX_DUMP_INTERVALS],
             )
-        return value  # ty: ignore[invalid-return-type]
+        return value  # ty: ignore[invalid-explicit-return]
 
     @field_validator("sampling_interval")
     @classmethod
@@ -472,13 +472,13 @@ class Rnxv3ObsEpochRecordCompletenessModel(BaseModel):
         """
         if not isinstance(value, pint.Quantity):
             value = UREG.Quantity(value).to(UREG.seconds)  # ty: ignore[invalid-assignment]
-        if value.magnitude <= 0:  # ty: ignore[unresolved-attribute]
+        if value.magnitude <= 0:  # ty: ignore[missing-union-attribute]
             msg = (
-                f"sampling_interval={value.magnitude} {value.units}, "  # ty: ignore[unresolved-attribute]
+                f"sampling_interval={value.magnitude} {value.units}, "  # ty: ignore[missing-union-attribute]
                 "but must be positive"
             )
             _raise_value_error(msg)
-        return value  # ty: ignore[invalid-return-type]
+        return value  # ty: ignore[invalid-explicit-return]
 
     @model_validator(mode="after")
     def check_intervals(self) -> Self:
@@ -497,8 +497,8 @@ class Rnxv3ObsEpochRecordCompletenessModel(BaseModel):
 
         """
         n_found = len(self.epoch_records_indeces)
-        dump_s = self.rnx_file_dump_interval.to(UREG.seconds).magnitude  # ty: ignore[unresolved-attribute]
-        sampling_s = self.sampling_interval.to(UREG.seconds).magnitude  # ty: ignore[unresolved-attribute]
+        dump_s = self.rnx_file_dump_interval.to(UREG.seconds).magnitude  # ty: ignore[missing-union-attribute]
+        sampling_s = self.sampling_interval.to(UREG.seconds).magnitude  # ty: ignore[missing-union-attribute]
         n_expected = round(dump_s / sampling_s)
         if n_found != n_expected:
             missing = (
