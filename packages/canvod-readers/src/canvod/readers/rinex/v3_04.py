@@ -393,7 +393,7 @@ class Rnxv3Header(BaseModel):
         except AttributeError as e:
             # georinex reads a version 2 header with its own parser, which
             # passes every number of APPROX POSITION XYZ to the coordinate
-            # conversion: a fourth number fails there (canvodpy #716)
+            # conversion: a fourth (and fifth) number fails there (canvodpy #716)
             msg = f"{fpath}: the RINEX header can't be read ({e})"
             raise CorruptedFileError(msg) from e
 

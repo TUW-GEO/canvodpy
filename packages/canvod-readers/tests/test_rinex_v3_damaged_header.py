@@ -14,12 +14,22 @@ def _line(body: str, label: str) -> str:
     return f"{body:<60}{label}\n"
 
 
-def test_a_version_2_header_with_four_position_numbers(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "position",
+    [
+        "  4027881.8  306998.2  4919499.0  1.0",
+        "  4027881.8  306998.2  4919499.0  1.0  1.0",
+    ],
+    ids=["four-numbers", "five-numbers"],
+)
+def test_a_version_2_header_with_extra_position_numbers(
+    tmp_path: Path, position: str
+) -> None:
     # georinex passes the fourth number on as the ellipsoid (canvodpy #716)
     path = tmp_path / NAME
     path.write_text(
         _line("     2.11           OBSERVATION DATA    G (GPS)", "RINEX VERSION / TYPE")
-        + _line("  4027881.8  306998.2  4919499.0  1.0", "APPROX POSITION XYZ")
+        + _line(position, "APPROX POSITION XYZ")
         + _line("     1    C1", "# / TYPES OF OBSERV")
         + _line("", "END OF HEADER")
     )
