@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for packages/canvod-readers/src/canvod/readers/sbf/reader.py: 63%</title>
+    <title>Coverage for packages/canvod-readers/src/canvod/readers/sbf/reader.py: 62%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>packages<span class="sep">/</span>canvod-readers<span class="sep">/</span>src<span class="sep">/</span>canvod<span class="sep">/</span>readers<span class="sep">/</span>sbf<span class="sep">/</span>reader.py</b>:
-            <span class="pc_cov">63%</span>
+            <span class="pc_cov">62%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">528 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">332<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">196<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">329<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">199<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_6d37236cfcdf52b4___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 13:57 +0000
+            created at 2026-12-08 14:03 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -418,8 +418,8 @@
     <p class="run"><span class="n"><a id="t336" href="#t336">336</a></span><span class="t">    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t337" href="#t337">337</a></span><span class="t">        <span class="nam">bw</span> <span class="op">=</span> <span class="nam">const</span><span class="op">.</span><span class="nam">BAND_PROPERTIES</span><span class="op">[</span><span class="nam">band</span><span class="op">]</span><span class="op">[</span><span class="str">&quot;bandwidth&quot;</span><span class="op">]</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t338" href="#t338">338</a></span><span class="t">        <span class="key">return</span> <span class="nam">float</span><span class="op">(</span><span class="nam">bw</span><span class="op">.</span><span class="nam">to</span><span class="op">(</span><span class="nam">UREG</span><span class="op">.</span><span class="nam">MHz</span><span class="op">)</span><span class="op">.</span><span class="nam">magnitude</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t339" href="#t339">339</a></span><span class="t">    <span class="key">except</span> <span class="nam">KeyError</span><span class="op">,</span> <span class="nam">AttributeError</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t340" href="#t340">340</a></span><span class="t">        <span class="key">return</span> <span class="nam">float</span><span class="op">(</span><span class="str">&quot;nan&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t339" href="#t339">339</a></span><span class="t">    <span class="key">except</span> <span class="nam">KeyError</span><span class="op">,</span> <span class="nam">AttributeError</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t340" href="#t340">340</a></span><span class="t">        <span class="key">return</span> <span class="nam">float</span><span class="op">(</span><span class="str">&quot;nan&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t341" href="#t341">341</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t342" href="#t342">342</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t343" href="#t343">343</a></span><span class="t"><span class="com"># ---------------------------------------------------------------------------</span>&nbsp;</span><span class="r"></span></p>
@@ -1239,7 +1239,7 @@
     <p class="pln"><span class="n"><a id="t1157" href="#t1157">1157</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1158" href="#t1158">1158</a></span><span class="t">    <span class="nam">bw_mhz</span> <span class="op">=</span> <span class="nam">_get_bandwidth_mhz</span><span class="op">(</span><span class="nam">system</span><span class="op">,</span> <span class="nam">band</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1159" href="#t1159">1159</a></span><span class="t">    <span class="key">if</span> <span class="nam">np</span><span class="op">.</span><span class="nam">isnan</span><span class="op">(</span><span class="nam">freq_center_mhz</span><span class="op">)</span> <span class="key">or</span> <span class="nam">np</span><span class="op">.</span><span class="nam">isnan</span><span class="op">(</span><span class="nam">bw_mhz</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1160" href="#t1160">1160</a></span><span class="t">        <span class="nam">freq_min_mhz</span> <span class="op">=</span> <span class="nam">freq_max_mhz</span> <span class="op">=</span> <span class="nam">float</span><span class="op">(</span><span class="str">&quot;nan&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t1160" href="#t1160">1160</a></span><span class="t">        <span class="nam">freq_min_mhz</span> <span class="op">=</span> <span class="nam">freq_max_mhz</span> <span class="op">=</span> <span class="nam">float</span><span class="op">(</span><span class="str">&quot;nan&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1161" href="#t1161">1161</a></span><span class="t">    <span class="key">else</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1162" href="#t1162">1162</a></span><span class="t">        <span class="nam">freq_min_mhz</span> <span class="op">=</span> <span class="nam">freq_center_mhz</span> <span class="op">-</span> <span class="nam">bw_mhz</span> <span class="op">/</span> <span class="num">2.0</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t1163" href="#t1163">1163</a></span><span class="t">        <span class="nam">freq_max_mhz</span> <span class="op">=</span> <span class="nam">freq_center_mhz</span> <span class="op">+</span> <span class="nam">bw_mhz</span> <span class="op">/</span> <span class="num">2.0</span>&nbsp;</span><span class="r"></span></p>
@@ -2355,7 +2355,7 @@
             <a class="nav" href="z_6d37236cfcdf52b4___init___py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-08 13:57 +0000
+            created at 2026-12-08 14:03 +0000
         </p>
     </div>
 </footer>
