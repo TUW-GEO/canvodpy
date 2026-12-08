@@ -368,7 +368,8 @@ except ValueError as e:
 ```
 
 A damaged header raises `CorruptedFileError` naming the file: a header
-line too short for its fixed columns, a missing `PGM / RUN BY / DATE`
+line too short for its fixed columns, a version 2 header whose
+`APPROX POSITION XYZ` holds four or five numbers, a missing `PGM / RUN BY / DATE`
 record, or a date there that can't be read. The date is
 `yyyymmdd hhmmss zone` (RINEX 3.04, Table A2). The zone `LCL`, local time
 with the zone unknown, gives a date without a time zone; any other zone
