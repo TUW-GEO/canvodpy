@@ -29,7 +29,11 @@ recipes run these from the command line (`just metadata-show <store>`,
 - The import is `canvod.store_metadata`, not `canvod.store.metadata`.
 - Repository metadata is written once, when the store gets its metadata;
   every commit through `commit_with_rebase` then writes the root copy and
-  the snapshot summary and checks the root copy (ADR 0014). Only the
+  the snapshot summary and checks the root copy (ADR 0014). The root
+  group's attributes go through `write_root_attributes` (`snapshot.py`):
+  sorted keys at every level, and no write when they are unchanged,
+  since Icechunk compares them as written and two sessions that both
+  change the root group can't be rebased onto each other (ADR 0026). Only the
   day-block growth passes `keep_summary=True` (it writes no data); the
   commit then refuses any change but new epoch-axis blocks and new
   block-index entries in day-block groups.
