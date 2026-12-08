@@ -99,10 +99,20 @@ class IcechunkConfig(_StrictModel):
     """
 
     compression_level: int = Field(
-        3, ge=0, le=22, description="Zstandard compression level, 0 to 22"
+        3,
+        ge=0,
+        le=22,
+        description=(
+            "Zstandard level, 0 to 22, of Icechunk's own metadata files "
+            "(snapshots, manifests); the data chunks keep their Zarr codec"
+        ),
     )
     compression_algorithm: Literal["zstd"] = Field(
-        "zstd", description="Compression algorithm; Icechunk 2 offers only 'zstd'"
+        "zstd",
+        description=(
+            "Compression algorithm of Icechunk's own metadata files; "
+            "Icechunk 2 offers only 'zstd'"
+        ),
     )
     inline_chunk_threshold_bytes: int = Field(
         512,

@@ -126,7 +126,11 @@ Integer and flag variables, coordinates, groups, and every attribute
 except the ones that change with every run (times, ids, the software
 version; `VOLATILE_ATTRIBUTES`) must match exactly. The receiver
 positions are the one exception: they match within 5e-5 m
-(`ATTRIBUTE_TOLERANCES`). Float variables are compared within one
+(`ATTRIBUTE_TOLERANCES`). The per-file attributes stores written before
+v1.2.0 carry on each group (`File Hash`, `canonical_name`,
+`physical_path`; `FORMER_GROUP_ATTRIBUTES`) are left out, so these
+stores still match; which files each GNSS group was written from is
+compared from the log books instead. Float variables are compared within one
 absolute tolerance per variable, derived from the finest resolution any
 format records. The table, with the derivation and its sources, is in
 the [store overview](../packages/store/overview.md); the code holds it

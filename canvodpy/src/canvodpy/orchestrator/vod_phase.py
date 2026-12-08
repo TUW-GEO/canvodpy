@@ -548,7 +548,7 @@ def _yyyydoy(day: np.datetime64) -> str:
     import pandas as pd
 
     stamp = pd.Timestamp(day)
-    return f"{stamp.year}{stamp.dayofyear:03d}"
+    return f"{stamp.year}{stamp.day_of_year:03d}"
 
 
 def units(days: Sequence[np.datetime64], unit_days: int) -> list[list[np.datetime64]]:

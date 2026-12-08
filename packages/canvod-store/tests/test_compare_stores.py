@@ -375,20 +375,117 @@ def test_changed_software_version_is_ignored(tmp_path) -> None:
     assert result.matches
 
 
-def test_changed_file_hash_is_reported(tmp_path) -> None:
-    # A different input file is a different store, unlike a new version.
+def _log_file(
+    store,
+    ds: xr.Dataset,
+    rinex_hash: str,
+    group: str = _GROUP,
+    action: str = "write",
+) -> None:
+    """A log-book row for one file of ``ds``."""
+    store.append_metadata(
+        group_name=group,
+        rinex_hash=rinex_hash,
+        start=ds.epoch.values[0],
+        end=ds.epoch.values[-1],
+        snapshot_id="s",
+        action=action,
+        commit_msg="test",
+        dataset_attrs={},
+    )
+
+
+def test_changed_input_file_is_reported(tmp_path) -> None:
+    # A different input file is a different store, unlike a new version. The
+    # log book names every file; a group attribute named the first file only.
     ds = _gnss_ds(seed=0)
-    ds.attrs["File Hash"] = "a4d029a0c1d7925b"
-    ds2 = ds.copy(deep=True)
-    ds2.attrs["File Hash"] = "0000000000000000"
     ref = _gnss_store(tmp_path / "ref", ds)
-    new = _gnss_store(tmp_path / "new", ds2)
+    new = _gnss_store(tmp_path / "new", ds)
+    _log_file(ref, ds, "a4d029a0c1d7925b")
+    _log_file(new, ds, "0000000000000000")
 
     result = compare_stores(ref, new)
 
-    attr_diffs = [d for d in result.differences if d.kind == DiffKind.ATTRIBUTE]
-    assert [d.variable for d in attr_diffs] == ["File Hash"]
+    [diff] = result.differences
+    assert diff.kind == DiffKind.FILES
+    assert "a4d029a0c1d7925b" in diff.detail
+    assert "0000000000000000" in diff.detail
     assert not result.matches
+
+
+def test_the_same_input_files_match(tmp_path) -> None:
+    ds = _gnss_ds(seed=0)
+    ref = _gnss_store(tmp_path / "ref", ds)
+    new = _gnss_store(tmp_path / "new", ds)
+    for store in (ref, new):
+        _log_file(store, ds, "a4d029a0c1d7925b")
+
+    assert compare_stores(ref, new).matches
+
+
+def test_skipped_files_do_not_count(tmp_path) -> None:
+    # A file skipped as already ingested wrote nothing into the group.
+    ds = _gnss_ds(seed=0)
+    ref = _gnss_store(tmp_path / "ref", ds)
+    new = _gnss_store(tmp_path / "new", ds)
+    for store in (ref, new):
+        _log_file(store, ds, "a4d029a0c1d7925b")
+    _log_file(new, ds, "0000000000000000", action="skipped")
+
+    assert compare_stores(ref, new).matches
+
+
+def test_unreadable_log_books_are_reported(tmp_path, monkeypatch) -> None:
+    # Two unreadable log books are not two empty, matching sets of files.
+    ds = _gnss_ds(seed=0)
+    ref = _gnss_store(tmp_path / "ref", ds)
+    new = _gnss_store(tmp_path / "new", ds)
+    for store in (ref, new):
+        _log_file(store, ds, "a4d029a0c1d7925b")
+
+        def broken(session, group):
+            raise OSError("chunk missing")
+
+        monkeypatch.setattr(store.log_books, "rows", broken)
+
+    result = compare_stores(ref, new)
+
+    [diff] = result.differences
+    assert diff.kind == DiffKind.FILES
+    assert "not readable in reference: OSError: chunk missing" in diff.detail
+    assert "not readable in new: OSError: chunk missing" in diff.detail
+    assert not result.matches
+
+
+def test_log_book_in_one_store_only_is_reported(tmp_path) -> None:
+    ds = _gnss_ds(seed=0)
+    ref = _gnss_store(tmp_path / "ref", ds)
+    new = _gnss_store(tmp_path / "new", ds)
+    _log_file(ref, ds, "a4d029a0c1d7925b")
+
+    # The commit also changes the store's summary; only the files matter here.
+    result = compare_stores(ref, new)
+    [diff] = [d for d in result.differences if d.kind == DiffKind.FILES]
+    assert diff.detail == "no log book in new"
+    assert not result.matches
+
+
+def test_former_per_file_group_attributes_are_ignored(tmp_path) -> None:
+    # Stores written before v1.2.0 carry the first file's hash, name and
+    # path on the group; stores written since do not (#693).
+    ds = _gnss_ds(seed=0)
+    old = ds.copy(deep=True)
+    old.attrs.update(
+        {
+            "File Hash": "a4d029a0c1d7925b",
+            "canonical_name": "FANG00AUT_R_20250010000_01D_05S_AA.rnx",
+            "physical_path": "/data/fangorn/2025001/a.rnx",
+        }
+    )
+    ref = _gnss_store(tmp_path / "ref", old)
+    new = _gnss_store(tmp_path / "new", ds)
+
+    assert compare_stores(ref, new).matches
 
 
 def test_nested_store_attribute_names_the_inner_key(tmp_path) -> None:

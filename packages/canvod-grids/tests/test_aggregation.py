@@ -298,6 +298,83 @@ class TestComputePercellTimeseries:
         np.testing.assert_allclose(result["cell_theta"], [30.0, 50.0])
         np.testing.assert_allclose(result["cell_phi"], [90.0, 180.0])
 
+    @pytest.mark.parametrize(
+        ("periods", "freq", "resolution", "per_bin", "chunk_days"),
+        [
+            (24 * 12, "5min", "1h", 12, 21),  # one day of hourly bins
+            (3 * 24, "h", "1D", 24, 21),  # three daily bins
+            (5 * 24, "h", "1D", 24, 2),  # daily bins over several chunks
+        ],
+    )
+    def test_last_bin_keeps_all_its_epochs(
+        self, grid, periods, freq, resolution, per_bin, chunk_days
+    ):
+        """The last time bin counts every epoch in it, like the others (#720)."""
+        epochs = pd.date_range("2025-01-01", periods=periods, freq=freq)
+        ds = xr.Dataset(
+            {
+                "VOD": (("epoch", "sid"), np.ones((periods, 1))),
+                "cell": (("epoch", "sid"), np.zeros((periods, 1))),
+            },
+            coords={"epoch": epochs, "sid": ["G01|L1|C"]},
+        )
+        result = compute_percell_timeseries(
+            ds,
+            grid,
+            cell_var="cell",
+            temporal_resolution=resolution,
+            chunk_days=chunk_days,
+        )
+        counts = result["cell_counts"].isel(cell=0).values
+        assert counts.tolist() == [per_bin] * (periods // per_bin)
+
+    @pytest.mark.parametrize(
+        ("start", "resolution", "chunk_days"),
+        [
+            ("2025-01-01", "3D", 2),  # bins longer than a chunk
+            ("2025-01-01", "7D", 2),
+            ("2025-01-02 07:13", "7D", 3),  # start mid-bin
+            ("2025-01-01", "1D", 1),  # chunk boundaries on bin boundaries
+        ],
+    )
+    def test_every_epoch_counted_once(self, grid, start, resolution, chunk_days):
+        """No epoch is lost or counted twice at chunk boundaries (#720)."""
+        epochs = pd.date_range(start, periods=14 * 24, freq="h")
+        ds = xr.Dataset(
+            {
+                "VOD": (("epoch", "sid"), np.ones((len(epochs), 1))),
+                "cell": (("epoch", "sid"), np.zeros((len(epochs), 1))),
+            },
+            coords={"epoch": epochs, "sid": ["G01|L1|C"]},
+        )
+        result = compute_percell_timeseries(
+            ds,
+            grid,
+            cell_var="cell",
+            temporal_resolution=resolution,
+            chunk_days=chunk_days,
+        )
+        counts = result["cell_counts"].isel(cell=0).values
+        expected = pd.Series(epochs).dt.floor(resolution).value_counts().sort_index()
+        assert counts.tolist() == expected.tolist()
+
+    def test_unsorted_epochs(self, grid):
+        """Epochs out of order give the same result as sorted ones."""
+        epochs = pd.date_range("2025-01-01", periods=5 * 24, freq="h")
+        rng = np.random.default_rng(0)
+        order = rng.permutation(len(epochs))
+        ds = xr.Dataset(
+            {
+                "VOD": (("epoch", "sid"), np.ones((len(epochs), 1))),
+                "cell": (("epoch", "sid"), np.zeros((len(epochs), 1))),
+            },
+            coords={"epoch": epochs[order], "sid": ["G01|L1|C"]},
+        )
+        result = compute_percell_timeseries(
+            ds, grid, cell_var="cell", temporal_resolution="1D", chunk_days=2
+        )
+        assert result["cell_counts"].isel(cell=0).values.tolist() == [24] * 5
+
     def test_runs_without_pyarrow(self, grid, monkeypatch):
         monkeypatch.setitem(sys.modules, "pyarrow", None)
         result = compute_percell_timeseries(_make_vod_dataset(), grid)

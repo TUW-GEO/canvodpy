@@ -399,8 +399,7 @@ attributes that change with every run or release: the creation and
 modification times, the store ids, the canvodpy version and the
 `Software` attribute, and the content hash of the GNSS store a VOD
 store was computed from (its values are compared themselves). The list
-is `VOLATILE_ATTRIBUTES` in the same module. A changed input file
-therefore shows as a changed `File Hash`.
+is `VOLATILE_ATTRIBUTES` in the same module.
 A new or changed setting shows under
 `canvod:repository_metadata.content_settings`, by name and in its hash:
 it changes what the store records about how it was built, so it counts
@@ -414,10 +413,19 @@ Table A1). A position computed from NMEA latitude, longitude and height
 differs in the last bits between platforms. The table is
 `ATTRIBUTE_TOLERANCES` in the same module.
 
-The log books (`metadata/table`) are not compared. They record how a
-run wrote each file (write times, snapshot ids, run ids, paths); what
-the files hold is compared through the groups, and which files were
-read through `File Hash`.
+Of the log books (`metadata/table`), only the file hashes of each GNSS
+group (`rinex_hash`) are compared, for the files whose data were
+written (files skipped as already ingested do not count, and a file
+written twice counts once): a changed input file shows as a `files`
+difference naming the hashes found in one store only. A log book that
+cannot be read, or that only one store has, is a `files` difference
+too. Stores written before v1.2.0 also carry the first file's
+`File Hash`, `canonical_name` and `physical_path` on each group; these
+attributes are left out of the comparison (`FORMER_GROUP_ATTRIBUTES`),
+so such a store and a newer one still match. The rest
+of a log book records how a run wrote each file (write times, snapshot
+ids, run ids, paths), and what the files hold is compared through the
+groups.
 
 Float variables are compared within one absolute tolerance per
 variable, derived from the finest resolution any format records. A
@@ -455,7 +463,7 @@ store.compare_snapshots(snapshot_id_1, snapshot_id_2)
 
 ## Command line
 
-`canvodpy store` shows the stores of a configured site; `store log --path` also shows a store outside the settings:
+`canvodpy store` shows the stores of a configured site; with `--path`, `store info`, `store log` and `store interact` also open a store outside the settings, without a settings file:
 
 ```bash
 canvodpy store list                                 # GNSS and VOD store paths of every site
@@ -464,6 +472,8 @@ canvodpy store info ExampleSite --group canopy_01   # the dataset and log book o
 canvodpy store log ExampleSite                      # commit graph
 canvodpy store log ExampleSite --ops                # operations on the store
 canvodpy store log --path /data/copy/gnss           # commit graph of a store outside the settings
+canvodpy store info --path /data/copy/gnss          # branches, groups, and statistics of a store outside the settings
+canvodpy store interact --path /data/copy/gnss      # the store, without settings, in a marimo notebook of its own
 canvodpy store log ExampleSite --svg history.svg    # commit graph as an SVG file
 canvodpy store log ExampleSite --plain              # commit graph without colors, for files and CI logs
 canvodpy store maintain ExampleSite                 # what expiry and garbage collection would delete
@@ -471,7 +481,17 @@ canvodpy store migrate-layout ExampleSite           # move a store written by ap
 ```
 
 `--store vod` opens the VOD store instead of the GNSS store, and `--branch`
-selects a branch other than `main`. For every option, see the
+selects a branch other than `main`. `store interact` writes a notebook that opens
+the store and starts it with marimo's `--sandbox`: uv installs canvodpy
+from PyPI, at the version of the command, into an environment of the
+notebook's own. Unreleased changes in a checkout aren't in it: from an
+editable checkout the command warns, and if PyPI doesn't have that
+version yet, uv stops.
+The store is opened without settings, so canvodpy refuses commits, expiry,
+and garbage collection on it, and the notebook is deleted when marimo
+stops. Ctrl-C goes to marimo, which asks before it quits; a third Ctrl-C
+stops a marimo that doesn't respond. It needs
+[uv](https://docs.astral.sh/uv/) on the PATH. For every option, see the
 [command-line reference](../../api/cli.md).
 
 On a store on S3, maintenance is a dry run only: another machine may be

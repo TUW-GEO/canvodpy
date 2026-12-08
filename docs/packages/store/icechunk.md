@@ -69,8 +69,8 @@ lists the same settings with their types and limits.
 
 | Setting | Default | Description |
 |---|---|---|
-| `compression_algorithm` | `zstd` | The only algorithm Icechunk 2 offers. |
-| `compression_level` | `3` | Zstandard level, 0 to 22. |
+| `compression_algorithm` | `zstd` | Compression of Icechunk's own metadata files (snapshots, manifests), not of the data chunks. The only algorithm Icechunk 2 offers. |
+| `compression_level` | `3` | Zstandard level, 0 to 22, of the same metadata files. |
 | `inline_chunk_threshold_bytes` | `512` | Chunks up to this size are stored in the manifest instead of in `chunks/`. |
 | `get_partial_values_concurrency` | `1` | Concurrent requests when reading part of a chunk. |
 | `max_concurrent_requests` | `null` | Limit on concurrent storage requests. |
@@ -130,6 +130,8 @@ reports what it would delete.
 
 ## File hash
 
-The `File Hash` attribute of a stored file, and the hash in the log book,
-come from the reader's `file_hash`: the first 16 characters of the SHA-256
-hex digest of the file.
+The `File Hash` attribute of a file's dataset, and the hash in the log book
+(`rinex_hash`), come from the reader's `file_hash`: the first 16 characters
+of the SHA-256 hex digest of the file. For every file of a group, the log
+book holds its hash, canonical name, and path. The group itself holds
+none of them (since v1.2.0; before, it held those of its first file).
