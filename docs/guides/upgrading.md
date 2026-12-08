@@ -192,8 +192,9 @@ compare the settings.
 
 ## Removed in v2.0.0
 
-Using a name removed in v2.0.0 raises `RemovedError`, with a message that
-names its replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
+Removed functions and classes can still be imported; calling them raises
+`RemovedError`. Importing a removed module or passing a removed argument
+raises it too. The message names the replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
 
 | Removed | Use instead |
 |---|---|
