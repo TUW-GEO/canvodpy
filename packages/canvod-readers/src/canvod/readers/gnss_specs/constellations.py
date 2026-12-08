@@ -9,6 +9,11 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import structlog
 
 from canvod.readers.gnss_specs.constants import UREG
+from canvod.readers.gnss_specs.glonass_fdma import (
+    fdma_base_and_spacing_hz,
+    glonass_fdma_frequency_hz,
+)
+from canvod.utils.tools import removed, removed_argument
 
 _log = structlog.get_logger(__name__)
 
@@ -205,6 +210,8 @@ class GPS(ConstellationBase):
 
     - Band numbers and codes from RINEX v3.04 Guide:
       http://acc.igs.org/misc/rinex304.pdf (Table 4).
+    - Code ``R`` on L1 and L2 (M code, RMP antenna) from RINEX 4.02,
+      Table 10.
     - L1/L2 frequencies and bandwidths from GPS L1/L2 ICD:
       https://www.gps.gov/sites/default/files/2025-07/IS-GPS-200N.pdf
       (3.3.1.1 Frequency Plan).
@@ -225,8 +232,8 @@ class GPS(ConstellationBase):
     BANDS: ClassVar[dict[str, str]] = {"1": "L1", "2": "L2", "5": "L5"}
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
         # Trailing lowercase entries: RINEX 2 markers (see V2_CODE_*).
-        "L1": ["C", "S", "L", "X", "P", "W", "Y", "M", "N", "p", "u"],
-        "L2": ["C", "D", "S", "L", "X", "P", "W", "Y", "M", "N", "l", "p", "u"],
+        "L1": ["C", "S", "L", "X", "P", "W", "Y", "M", "N", "R", "p", "u"],
+        "L2": ["C", "D", "S", "L", "X", "P", "W", "Y", "M", "N", "R", "l", "p", "u"],
         "L5": ["I", "Q", "X", "u"],
     }
     BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {
@@ -285,6 +292,15 @@ class BEIDOU(ConstellationBase):
 
     Note 2:
     -------
+    B1A (band 1) and B3A (band 6) are BDS-3 authorised signals without a
+    public ICD. RINEX 4.02, Table 15 codes them ``1S``/``1L``/``1Z`` and
+    ``6D``/``6P``/``6Z``; RINEX 3.04, Table 9 coded them ``1A`` and ``6A``
+    (and the codeless ``1N``). Both sets are kept so that files of either
+    version are read. They are stored under the bands ``B1C`` and ``B3I``,
+    whose bandwidths stay those of the open signals.
+
+    Note 3:
+    -------
     No ICD for the combined B2 band was found. The center frequency is taken
     from the Rinex v3.04 Guide, perfectly centered between B2a and B2b. The
     bandwidth is speculative, assumed to cover both B2a and B2b signals and
@@ -306,10 +322,10 @@ class BEIDOU(ConstellationBase):
     }
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
         "B1I": ["I", "Q", "X"],
-        "B1C": ["D", "P", "X", "A", "N"],
+        "B1C": ["D", "P", "X", "S", "L", "Z", "A", "N"],
         "B2a": ["D", "P", "X"],
         "B2b": ["I", "Q", "X", "D", "P", "Z"],
-        "B3I": ["I", "Q", "X", "A"],
+        "B3I": ["I", "Q", "X", "D", "P", "Z", "A"],
         "B2": ["D", "P", "X"],
     }
     BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {
@@ -355,6 +371,33 @@ class BEIDOU(ConstellationBase):
         )
 
 
+_STATIC_CHANNELS_REMOVED = (
+    "`GLONASS.get_channel_used_by_SV`, `GLONASS.glonass_slots_channels` and "
+    "the argument `glonass_channel_pth` read a GLONASS channel table without "
+    "dates and were removed in v2.0.0. Use "
+    "`canvod.readers.gnss_specs.glonass_fdma.glonass_channel(sv, on_date)` "
+    "instead, which reads the IGS satellite metadata."
+)
+
+#: Subband bandwidth of a GLONASS FDMA channel: twice the P code (HA signal)
+#: chip rate of 5.11 MHz, so that G1 and G2 hold the P code as well as C/A.
+_FDMA_SUBBAND_BANDWIDTH_HZ = 10.22e6
+#: Channel range of the in-force FDMA plan (ICD 5.1, SVs after 2005).
+_FDMA_CHANNELS_IN_FORCE = (-7, 6)
+
+
+def _fdma_aggregate_band_properties(band: str) -> dict[str, Any]:
+    """Center and bandwidth of the aggregated G1 or G2 band."""
+    low, high = (
+        float(glonass_fdma_frequency_hz(band, k)) for k in _FDMA_CHANNELS_IN_FORCE
+    )
+    return {
+        "freq": (low + high) / 2 / 1e6 * UREG.MHz,
+        "bandwidth": (high - low + _FDMA_SUBBAND_BANDWIDTH_HZ) / 1e6 * UREG.MHz,
+        "system": "R",
+    }
+
+
 class GLONASS(ConstellationBase):
     """GLONASS constellation model (uses FDMA for L1/L2).
 
@@ -365,10 +408,12 @@ class GLONASS(ConstellationBase):
 
     References
     ----------
-      - Band numbers, codes and CDMA band (G1a, G2a, G3) center frequencies
-        from RINEX v3.04: http://acc.igs.org/misc/rinex304.pdf (Table 5).
-        Note that Table 5 lists k = -7...+12; the channel range used here
-        is the FDMA ICD's.
+      - Band numbers and codes from RINEX v3.04:
+        http://acc.igs.org/misc/rinex304.pdf (Table 5). Note that Table 5
+        lists k = -7...+12; the channel range used here is the FDMA ICD's.
+      - CDMA band (G1a, G2a, G3) center frequencies 1600.995, 1248.06 and
+        1202.025 MHz from the CDMA ICDs L1, L2 and L3, Edition 1.0 (2016),
+        2.1 (signal generation; carrier frequency, nominal value).
       - FDMA equations, channel range K = -7...+6 ("All GLONASS SVs
         launched after 2005") and per-channel bandwidth (+/-0.511 MHz, i.e.
         1.022 MHz) from the GLONASS FDMA ICD, Edition 5.1 (2008):
@@ -382,6 +427,11 @@ class GLONASS(ConstellationBase):
         main lobe as 2 f_t:
         https://www.itu.int/dms_pubrec/itu-r/rec/m/
         R-REC-M.1787-1-201201-S!!PDF-E.pdf
+      - P code (high-accuracy signal, RINEX code ``P``) per-channel bandwidth
+        10.22 MHz, from the same ITU-R M.1787-1: section 4 gives the chip
+        rate 5.11 MHz in L1 and L2, Table 1-2 the transmit bandwidth
+        10.2 MHz (emission class 10M2G7X). The FDMA ICD does not describe
+        the P code; geodetic receivers track it (SBF signals 9 and 10).
       - CDMA band bandwidths. The CDMA ICDs, Edition 1.0 (2016), state chip
         rates, not bandwidths; the bandwidth here is the main lobe of the
         modulation, as for Galileo and BeiDou:
@@ -398,34 +448,33 @@ class GLONASS(ConstellationBase):
         ICD-GLONASS-CDMA-L1/L2/L3, Edition 1.0, 2016, published at
         http://russianspacesystems.ru/wp-content/uploads/2016/08/ (archived
         copies at web.archive.org).
-      - GLONASS channel assignment from: see included channel file.
+      - Frequency channel of each satellite on a date: IGS satellite
+        metadata, see :func:`~canvod.readers.gnss_specs.glonass_fdma.glonass_channel`.
+      - Slots: R01-R24 are the 24 orbital slots; the IGS satellite metadata
+        (SATELLITE/PRN) also assigns R25-R29 to satellites outside them, and
+        Septentrio SBF decodes R25-R30 (RefGuide-4.14.0, Table 4.1.9). The
+        static list therefore holds R01-R30.
 
     G1/G2 is treated as a single band here, although it consists of sub-bands
     according to FDMA. The aggregate center frequency and bandwidth are
     derived from the current in-force GLONASS FDMA channel plan, channel
-    numbers ``n`` in ``[-7, 6]`` (see channel file):
+    numbers ``n`` in ``[-7, 6]``:
 
-        freq(n)   = base_freq + n * spacing
+        freq(n)   = base_freq + n * spacing  (glonass_fdma_frequency_hz)
         center    = (freq(n_min) + freq(n_max)) / 2
         bandwidth = freq(n_max) - freq(n_min) + subband_bandwidth
 
-    where ``subband_bandwidth`` is 1.022 MHz (twice the GLONASS C/A chip
-    rate) for both G1 and G2. So the aggregate center frequency differs
+    where ``subband_bandwidth`` is 10.22 MHz (twice the P code chip rate)
+    for both G1 and G2. As for GPS L1/L2 and Galileo E1, the band covers
+    its widest signal, here the P code; the C/A code (1.022 MHz per
+    channel) lies inside it. So the aggregate center frequency differs
     slightly from the FDMA base value.
 
     Attributes
     ----------
-    glonass_channel_pth : Path, optional
-        Path to GLONASS channel assignment file (default:
-        "GLONASS_channels.txt" in the same directory as this file).
     aggregate_fdma : bool, default True
         If True, aggregate FDMA sub-bands into single G1/G2 bands.
         If False, maintain individual FDMA channel frequencies.
-
-    Raises
-    ------
-    FileNotFoundError
-        If GLONASS channel file does not exist.
 
     """
 
@@ -472,37 +521,24 @@ class GLONASS(ConstellationBase):
     }
 
     # n_min=-7, n_max=6 (see Note on G1 & G2 above):
-    #   G1: freq(n) = 1602 + n*9/16   -> center=1601.71875, bandwidth=8.3345
-    #   G2: freq(n) = 1246 + n*7/16   -> center=1245.78125, bandwidth=6.7095
+    #   G1: center=1601.71875 MHz, bandwidth=17.5325 MHz
+    #   G2: center=1245.78125 MHz, bandwidth=15.9075 MHz
     AGGR_G1_G2_BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {
-        "G1": {
-            "freq": 1601.71875 * UREG.MHz,  # see Note on G1 & G2
-            "bandwidth": 8.3345 * UREG.MHz,  # see Note on G1 & G2
-            "system": "R",
-        },
-        "G2": {
-            "freq": 1245.78125 * UREG.MHz,  # see Note on G1 & G2
-            "bandwidth": 6.7095 * UREG.MHz,  # see Note on G1 & G2
-            "system": "R",
-        },
+        band: _fdma_aggregate_band_properties(band) for band in ("G1", "G2")
     }
 
+    @removed_argument("glonass_channel_pth", _STATIC_CHANNELS_REMOVED)
     def __init__(
         self,
-        glonass_channel_pth: Path | None = Path(__file__).parent
-        / "GLONASS_channels.txt",
+        glonass_channel_pth: Path | None = None,
         aggregate_fdma: bool = True,
     ) -> None:
         """Initialize GLONASS constellation with FDMA channel assignments."""
         super().__init__(
             constellation="GLONASS",
-            static_svs=[f"R{i:02d}" for i in range(1, 25)],
+            static_svs=[f"R{i:02d}" for i in range(1, 31)],
             aggregate_fdma=aggregate_fdma,
         )
-        if glonass_channel_pth is None or not glonass_channel_pth.exists():
-            msg = f"{glonass_channel_pth} does not exist"
-            raise FileNotFoundError(msg)
-        self.pth = glonass_channel_pth
 
         if self.aggregate_fdma:
             # Aggregate mode: G1 and G2 are single bands.
@@ -528,60 +564,36 @@ class GLONASS(ConstellationBase):
             self.__dict__["BAND_PROPERTIES"] = {
                 **self.BAND_PROPERTIES,
                 "G1_FDMA": {
-                    "freq": 1602.0 * UREG.MHz,  # Nominal center
-                    "bandwidth": 9.0 * UREG.MHz,  # FDMA range
+                    "freq": fdma_base_and_spacing_hz("G1")[0] / 1e6 * UREG.MHz,
+                    # FDMA range, the same as the aggregate G1
+                    "bandwidth": self.AGGR_G1_G2_BAND_PROPERTIES["G1"]["bandwidth"],
                     "system": "R",
                     "fdma": True,  # Flag for SV-dependent frequency
                 },
                 "G2_FDMA": {
-                    "freq": 1246.0 * UREG.MHz,  # Nominal center
-                    "bandwidth": 7.0 * UREG.MHz,  # FDMA range
+                    "freq": fdma_base_and_spacing_hz("G2")[0] / 1e6 * UREG.MHz,
+                    "bandwidth": self.AGGR_G1_G2_BAND_PROPERTIES["G2"]["bandwidth"],
                     "system": "R",
                     "fdma": True,  # Flag for SV-dependent frequency
                 },
             }
 
+    @removed(_STATIC_CHANNELS_REMOVED)
     def get_channel_used_by_SV(self, sv: str) -> int:
-        """Return the GLONASS channel number for a satellite.
+        """Removed in v2.0.0; raises ``RemovedError``.
 
-        Parameters
-        ----------
-        sv : str
-            GLONASS satellite identifier (e.g., "R01").
-
-        Returns
-        -------
-        int
-            Channel number for this satellite.
-
+        Use :func:`~canvod.readers.gnss_specs.glonass_fdma.glonass_channel`.
         """
-        slot = int(sv[1:3])
-        return self.glonass_slots_channels[slot]
+        raise NotImplementedError
 
     @property
+    @removed(_STATIC_CHANNELS_REMOVED)
     def glonass_slots_channels(self) -> dict[int, int]:
-        """Parse GLONASS channel file.
+        """Removed in v2.0.0; raises ``RemovedError``.
 
-        Returns
-        -------
-        dict
-            Mapping slot → channel.
-
+        Use :func:`~canvod.readers.gnss_specs.glonass_fdma.glonass_channel`.
         """
-        slot_channel_dict: dict[int, int] = {}
-        with self.pth.open() as file:
-            lines = file.readlines()
-            for i in range(len(lines)):
-                if "slot" in lines[i] and "Channel" in lines[i + 1]:
-                    slots_line = lines[i].strip().split("|")[1:-1]
-                    channels_line = lines[i + 1].strip().split("|")[1:-1]
-                    for slot, channel in zip(slots_line, channels_line, strict=False):
-                        if (
-                            slot.strip().isdigit()
-                            and channel.strip().lstrip("-").isdigit()
-                        ):
-                            slot_channel_dict[int(slot.strip())] = int(channel.strip())
-        return slot_channel_dict
+        raise NotImplementedError
 
 
 # ================================================================
@@ -648,22 +660,35 @@ class IRNSS(ConstellationBase):
 
     - Band numbers and codes from RINEX v3.04 Guide:
       http://acc.igs.org/misc/rinex304.pdf (Table 10).
-    - L5 frequencies and bandwidths from NavIC ICD:
-      https://www.isro.gov.in/media_isro/pdf/Publications/Vispdf/Pdf2017/1a_messgingicd_receiver_incois_approved_ver_1.2.pdf
-      (Table 1).
-    - S band frequency and bandwidth from Navipedia:
-      https://gssc.esa.int/navipedia/index.php/IRNSS_Signal_Plan#cite_note-IRNSS_ICD-2
+    - L5 and S frequencies and bandwidths (24 MHz, 16.5 MHz) from the
+      IRNSS Signal-in-Space ICD for SPS, Version 1.1 (ISRO, 2017):
+      https://www.isro.gov.in/media_isro/pdf/SateliteNavigation/irnss_sps_icd_version1.1-2017.pdf
+      (Table 1: Carrier Frequencies and bandwidths).
+    - L1 band number and codes D, P, X from RINEX 4.02:
+      https://files.igs.org/pub/data/format/rinex_4.02.pdf (Table 16).
+      Frequency 1575.42 MHz and bandwidth 24 MHz (1563.42-1587.42 MHz) from
+      the NavIC SPS ICD for the L1 band, Version 1.0 (ISRO, August 2023),
+      ISRO-NAVIC-ICD-SPS-L1-1.0, Table 1.
+
+    Note
+    ----
+    RINEX names the band ``L1``, as for GPS, QZSS and SBAS, so the SID is
+    ``I01|L1|D``. Its bandwidth differs from GPS L1 (24 vs 30.69 MHz), so
+    band properties are looked up per system
+    (``SignalIDMapper.get_band_bandwidth(band, system)``).
 
     """
 
     SYSTEM_PREFIX: ClassVar[str] = "I"
 
-    BANDS: ClassVar[dict[str, str]] = {"5": "L5", "9": "S"}
+    BANDS: ClassVar[dict[str, str]] = {"1": "L1", "5": "L5", "9": "S"}
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
+        "L1": ["D", "P", "X"],
         "L5": ["A", "B", "C", "X"],
         "S": ["A", "B", "C", "X"],
     }
     BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {
+        "L1": {"freq": 1575.42 * UREG.MHz, "bandwidth": 24.0 * UREG.MHz, "system": "I"},
         "L5": {"freq": 1176.45 * UREG.MHz, "bandwidth": 24.0 * UREG.MHz, "system": "I"},
         "S": {"freq": 2492.028 * UREG.MHz, "bandwidth": 16.5 * UREG.MHz, "system": "I"},
     }
@@ -681,11 +706,15 @@ class QZSS(ConstellationBase):
 
     - Band numbers and codes from RINEX v3.04 Guide:
       http://acc.igs.org/misc/rinex304.pdf (Table 8).
-    - L1, L2, L5 frequencies and bandwidths from QZSS ICD:
-      https://qzss.go.jp/en/technical/download/pdf/ps-is-qzss/is-qzss-pnt-006.pdf?t=1757949673838
-      (Table 3.1.2-1).
-    - L6 frequency and bandwidth from Navipedia:
-      https://gssc.esa.int/navipedia/index.php?title=QZSS_Signal_Plan
+    - L1, L2, L5 frequencies and bandwidths from IS-QZSS-PNT-006 (2024):
+      https://qzss.go.jp/en/technical/download/pdf/ps-is-qzss/is-qzss-pnt-006.pdf
+      (3.1.2, Table 3.1.2-1).
+    - L6 frequency and bandwidth (42.0 MHz, +/-21.0 MHz) from IS-QZSS-L6-008:
+      https://qzss.go.jp/en/technical/download/pdf/ps-is-qzss/is-qzss-l6-008.pdf
+      (3.1.2, Table 3.1.2-1).
+    - L1 code ``E`` (L1C/B, IS-QZSS-PNT-006 3.1.3) from RINEX 4.02:
+      https://files.igs.org/pub/data/format/rinex_4.02.pdf (Table 14); RINEX
+      3.04 has no code for it. Septentrio SBF signal 38 is L1C/B.
 
     Note:
     ----
@@ -703,7 +732,7 @@ class QZSS(ConstellationBase):
         "6": "L6",
     }
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
-        "L1": ["C", "S", "L", "X", "Z"],
+        "L1": ["C", "E", "S", "L", "X", "Z"],
         "L2": ["S", "L", "X"],
         "L5": ["I", "Q", "X", "D", "P", "Z"],
         "L6": ["S", "L", "X", "E", "Z"],

@@ -57,13 +57,33 @@ class SignalIDMapper:
         )
         self.OVERLAPPING_GROUPS: dict[str, list[str]] = self._bands.OVERLAPPING_GROUPS
 
-    def get_band_frequency(self, band_name: str) -> float | None:
+    def _band_properties(
+        self, band_name: str, system: str | None
+    ) -> dict[str, float | str | bool]:
+        """Properties of a band, of the given system where it is known.
+
+        Band names are shared between systems (``L1`` is GPS, QZSS, SBAS
+        and NavIC L1) and their bandwidths can differ, so the system decides
+        when it is given. Without it, the merged table is used.
+        """
+        if system is not None:
+            props = self._bands.SYSTEM_BAND_PROPERTIES.get(system, {}).get(band_name)
+            if props is not None:
+                return props
+        return self.BAND_PROPERTIES.get(band_name, {})
+
+    def get_band_frequency(
+        self, band_name: str, system: str | None = None
+    ) -> float | None:
         """Get central frequency for a band.
 
         Parameters
         ----------
         band_name : str
             Band identifier (e.g., "L1", "E5a", "B2b").
+        system : str, optional
+            System letter (e.g. ``"I"``). Recommended: band names are
+            shared between systems.
 
         Returns
         -------
@@ -80,16 +100,21 @@ class SignalIDMapper:
         1176.45
 
         """
-        freq = self.BAND_PROPERTIES.get(band_name, {}).get("freq")
+        freq = self._band_properties(band_name, system).get("freq")
         return float(freq) if isinstance(freq, (int, float)) else None
 
-    def get_band_bandwidth(self, band_name: str) -> float | list[float] | None:
+    def get_band_bandwidth(
+        self, band_name: str, system: str | None = None
+    ) -> float | list[float] | None:
         """Get bandwidth for a band.
 
         Parameters
         ----------
         band_name : str
             Band identifier (e.g., "L1", "E5a", "B2b").
+        system : str, optional
+            System letter (e.g. ``"I"``). Recommended: NavIC L1 is 24 MHz
+            wide, GPS L1 30.69 MHz.
 
         Returns
         -------
@@ -102,12 +127,14 @@ class SignalIDMapper:
         >>> mapper = SignalIDMapper()
         >>> mapper.get_band_bandwidth("L1")
         30.69
+        >>> mapper.get_band_bandwidth("L1", system="I")
+        24.0
 
-        >>> mapper.get_band_bandwidth("UnknownBand")
-        None
+        >>> mapper.get_band_bandwidth("UnknownBand") is None
+        True
 
         """
-        bandwidth = self.BAND_PROPERTIES.get(band_name, {}).get("bandwidth")
+        bandwidth = self._band_properties(band_name, system).get("bandwidth")
         if isinstance(bandwidth, (int, float)):
             return float(bandwidth)
         if isinstance(bandwidth, list):

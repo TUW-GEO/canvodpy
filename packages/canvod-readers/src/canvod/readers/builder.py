@@ -73,11 +73,11 @@ def sid_coords(
         Coordinates to pass to :class:`xarray.Dataset`.
     """
     freq_center = np.array(
-        [mapper.get_band_frequency(sig.band) or np.nan for sig in signals],
+        [mapper.get_band_frequency(sig.band, sig.system) or np.nan for sig in signals],
         dtype=np.float32,
     )
     bandwidths = np.array(
-        [mapper.get_band_bandwidth(sig.band) or 0.0 for sig in signals],
+        [mapper.get_band_bandwidth(sig.band, sig.system) or 0.0 for sig in signals],
         dtype=np.float32,
     )
 

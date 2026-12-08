@@ -1733,8 +1733,9 @@ class Rnxv3Obs(GNSSDataReader):
         signal_ids: set[str] = set()
         sid_properties: dict[str, dict[str, object]] = {}
 
-        # Pre-compute pint arithmetic once per unique band
-        band_freq_cache: dict[str, tuple[float, float, float, float]] = {}
+        # Pre-compute pint arithmetic once per (system, band): band names are
+        # shared between systems with different bandwidths (NavIC L1)
+        band_freq_cache: dict[tuple[str, str], tuple[float, float, float, float]] = {}
 
         for system, obs_codes in self.header.obs_codes_per_system.items():
             svs = _get_constellation_svs(system)
@@ -1750,29 +1751,31 @@ class Rnxv3Obs(GNSSDataReader):
                 )
 
                 # Cache frequency arithmetic per band
-                if band_name not in band_freq_cache:
-                    center_frequency = mapper.get_band_frequency(band_name)
-                    bandwidth = mapper.get_band_bandwidth(band_name)
+                if (system, band_name) not in band_freq_cache:
+                    center_frequency = mapper.get_band_frequency(band_name, system)
+                    bandwidth = mapper.get_band_bandwidth(band_name, system)
 
                     if center_frequency is not None and bandwidth is not None:
                         bw = bandwidth[0] if isinstance(bandwidth, list) else bandwidth
                         freq_min = center_frequency - (bw / 2.0)
                         freq_max = center_frequency + (bw / 2.0)
-                        band_freq_cache[band_name] = (
+                        band_freq_cache[(system, band_name)] = (
                             float(center_frequency),
                             float(freq_min),
                             float(freq_max),
                             float(bw),
                         )
                     else:
-                        band_freq_cache[band_name] = (
+                        band_freq_cache[(system, band_name)] = (
                             np.nan,
                             np.nan,
                             np.nan,
                             np.nan,
                         )
 
-                freq_center, freq_min, freq_max, bw = band_freq_cache[band_name]
+                freq_center, freq_min, freq_max, bw = band_freq_cache[
+                    (system, band_name)
+                ]
                 overlapping_group = mapper.get_overlapping_group(band_name)
 
                 sid_suffix = "|" + band_name + "|" + code_char

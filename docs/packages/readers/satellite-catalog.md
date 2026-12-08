@@ -180,6 +180,37 @@ channel = catalog.glonass_channel("R730", date(2025, 1, 1))  # → 1
 plane, slot = catalog.plane_and_slot("G063", date(2025, 1, 1))  # → ("4", "D2A")
 ```
 
+### GLONASS carrier frequencies
+
+GLONASS G1 and G2 are FDMA: each satellite transmits on its own frequency
+channel `k`, at `1602 + k * 9/16` MHz (G1) and `1246 + k * 7/16` MHz (G2).
+The channel belongs to the satellite, not the slot, so it can change when a
+slot gets another satellite. `glonass_channel` looks it up for a slot and a
+date; `glonass_carrier_frequency_hz` adds the frequency plan.
+This module-level `glonass_channel` takes a slot (`"R25"`), while
+`SatelliteCatalog.glonass_channel` above takes a satellite's SVN (`"R807"`).
+Channels `-7` to `+24` are accepted, every channel GLONASS has used: `0` to
+`24` until 1998, `0` to `12` until 2005, `-7` to `+6` since (IGS Satellite
+Metadata File Description 1.10, section 3.3). The metadata file holds
+channels up to 24 for satellites of the 1990s.
+
+```python
+from canvod.readers.gnss_specs import (
+    glonass_carrier_frequency_hz,
+    glonass_channel,
+    glonass_fdma_frequency_hz,
+)
+
+glonass_fdma_frequency_hz("G1", -5)  # → 1599187500.0 (Hz)
+glonass_channel("R25", date(2023, 1, 15), catalog)  # → -5
+glonass_carrier_frequency_hz("R25", "G2", date(2023, 1, 15), catalog)  # → 1243812500.0
+```
+
+Without `catalog`, both use `SatelliteCatalog.load()`, loaded once per
+process. That call may download the IGS satellite metadata file when no fresh
+local copy exists. For offline use, pass a catalog, for example
+`SatelliteCatalog.load(allow_download=False)`.
+
 ### Combined metadata lookup
 
 ```python

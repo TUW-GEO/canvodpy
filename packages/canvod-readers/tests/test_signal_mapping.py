@@ -220,7 +220,7 @@ class TestConstellations:
         glonass = GLONASS(aggregate_fdma=True)
 
         # GLONASS has custom __init__ and doesn't set constellation attribute
-        assert len(glonass.svs) == 24
+        assert len(glonass.svs) == 30
         assert glonass.svs[0].startswith("R")
         assert glonass.aggregate_fdma is True
 

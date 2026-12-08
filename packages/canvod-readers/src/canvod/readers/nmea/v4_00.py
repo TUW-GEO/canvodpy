@@ -637,8 +637,8 @@ class NmeaObs(GNSSDataReader, BaseModel):
             band_list.append(band)
             code_list.append(code)
 
-            center = mapper.get_band_frequency(band)
-            bw = mapper.get_band_bandwidth(band)
+            center = mapper.get_band_frequency(band, system)
+            bw = mapper.get_band_bandwidth(band, system)
 
             if center is not None and bw is not None:
                 bw_val = bw[0] if isinstance(bw, list) else bw
