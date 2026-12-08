@@ -282,8 +282,13 @@ def _data_cells(ds: xr.Dataset, sids: list[str]) -> dict[str, int]:
 
     A cell is one (epoch, sid) position, or one sid when there is no
     epoch axis. Missing values are NaN, or ``_FillValue`` for integers.
+    The sids are found by position, so that a NaN or repeated label in the
+    sid coordinate (a damaged file) is counted, not a ``KeyError``.
     """
-    sub = ds.sel(sid=sids)
+    labels = ds["sid"].values
+    wanted = {str(s) for s in sids}
+    sub = ds.isel(sid=[i for i, s in enumerate(labels) if str(s) in wanted])
+    n_sid = sub.sizes["sid"]
     held: np.ndarray | None = None
     for var in sub.data_vars.values():
         if "sid" not in var.dims:
@@ -296,12 +301,15 @@ def _data_cells(ds: xr.Dataset, sids: list[str]) -> dict[str, int]:
             has = values != fill
         else:
             has = np.ones(values.shape, dtype=bool)
-        has = has.reshape(-1, len(sids)) if has.ndim > 1 else has[None, :]
+        has = has.reshape(-1, n_sid) if has.ndim > 1 else has[None, :]
         held = has if held is None else (held | has)
     if held is None:
         return {}
-    counts = held.sum(axis=0)
-    return {s: int(c) for s, c in zip(sids, counts, strict=True) if c}
+    cells: dict[str, int] = {}
+    for label, count in zip(sub["sid"].values, held.sum(axis=0), strict=True):
+        if count:
+            cells[str(label)] = cells.get(str(label), 0) + int(count)
+    return cells
 
 
 def _warn_dropped_sids(ds: xr.Dataset, unknown_sids: list[str]) -> None:

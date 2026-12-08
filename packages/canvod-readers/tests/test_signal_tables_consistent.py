@@ -197,6 +197,15 @@ def test_padding_warns_with_signal_names_and_cell_counts() -> None:
     assert "C31" not in message  # no data, nothing lost
 
 
+def test_padding_counts_a_nan_sid_label() -> None:
+    # A damaged file found by the fuzzer: a NaN label in the sid coordinate.
+    sids = np.array(["G01|L1|C", np.nan], dtype=object)
+    ds = _dataset(np.full((2, 2), 40.0), sids)  # ty: ignore[invalid-argument-type]
+    with pytest.warns(DroppedSignalsWarning, match=r"nan \(2\)"):
+        padded = pad_to_global_sid(ds)
+    assert padded["SNR"].sel(sid="G01|L1|C").values.tolist() == [40.0, 40.0]
+
+
 def test_padding_is_silent_when_nothing_is_dropped(recwarn) -> None:
     pad_to_global_sid(_dataset(np.full((2, 1), 40.0), ["G01|L1|C"]))
     assert not [w for w in recwarn if w.category is DroppedSignalsWarning]
