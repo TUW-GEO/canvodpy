@@ -991,8 +991,8 @@ class VodComputer:
             return "empty"
         first = pd.Timestamp(vod_ds.epoch.values.min())
         last = pd.Timestamp(vod_ds.epoch.values.max())
-        start = f"{first.year}{first.dayofyear:03d}"
-        end = f"{last.year}{last.dayofyear:03d}"
+        start = f"{first.year}{first.day_of_year:03d}"
+        end = f"{last.year}{last.day_of_year:03d}"
         return start if start == end else f"{start}-{end}"
 
     # ------------------------------------------------------------------
