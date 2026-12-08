@@ -210,6 +210,8 @@ class GPS(ConstellationBase):
 
     - Band numbers and codes from RINEX v3.04 Guide:
       http://acc.igs.org/misc/rinex304.pdf (Table 4).
+    - Code ``R`` on L1 and L2 (M code, RMP antenna) from RINEX 4.02,
+      Table 10.
     - L1/L2 frequencies and bandwidths from GPS L1/L2 ICD:
       https://www.gps.gov/sites/default/files/2025-07/IS-GPS-200N.pdf
       (3.3.1.1 Frequency Plan).
@@ -230,8 +232,8 @@ class GPS(ConstellationBase):
     BANDS: ClassVar[dict[str, str]] = {"1": "L1", "2": "L2", "5": "L5"}
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
         # Trailing lowercase entries: RINEX 2 markers (see V2_CODE_*).
-        "L1": ["C", "S", "L", "X", "P", "W", "Y", "M", "N", "p", "u"],
-        "L2": ["C", "D", "S", "L", "X", "P", "W", "Y", "M", "N", "l", "p", "u"],
+        "L1": ["C", "S", "L", "X", "P", "W", "Y", "M", "N", "R", "p", "u"],
+        "L2": ["C", "D", "S", "L", "X", "P", "W", "Y", "M", "N", "R", "l", "p", "u"],
         "L5": ["I", "Q", "X", "u"],
     }
     BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {
@@ -290,6 +292,15 @@ class BEIDOU(ConstellationBase):
 
     Note 2:
     -------
+    B1A (band 1) and B3A (band 6) are BDS-3 authorised signals without a
+    public ICD. RINEX 4.02, Table 15 codes them ``1S``/``1L``/``1Z`` and
+    ``6D``/``6P``/``6Z``; RINEX 3.04, Table 9 coded them ``1A`` and ``6A``
+    (and the codeless ``1N``). Both sets are kept so that files of either
+    version are read. They are stored under the bands ``B1C`` and ``B3I``,
+    whose bandwidths stay those of the open signals.
+
+    Note 3:
+    -------
     No ICD for the combined B2 band was found. The center frequency is taken
     from the Rinex v3.04 Guide, perfectly centered between B2a and B2b. The
     bandwidth is speculative, assumed to cover both B2a and B2b signals and
@@ -311,10 +322,10 @@ class BEIDOU(ConstellationBase):
     }
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
         "B1I": ["I", "Q", "X"],
-        "B1C": ["D", "P", "X", "A", "N"],
+        "B1C": ["D", "P", "X", "S", "L", "Z", "A", "N"],
         "B2a": ["D", "P", "X"],
         "B2b": ["I", "Q", "X", "D", "P", "Z"],
-        "B3I": ["I", "Q", "X", "A"],
+        "B3I": ["I", "Q", "X", "D", "P", "Z", "A"],
         "B2": ["D", "P", "X"],
     }
     BAND_PROPERTIES: ClassVar[dict[str, dict[str, Any]]] = {

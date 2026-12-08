@@ -211,3 +211,24 @@ def test_historical_glonass_channels_are_accepted() -> None:
     # Channel 24 (1994-1999, R760) and 13 (R764), Metadata SINEX 1.10, 3.3
     assert float(glonass_fdma_frequency_hz("G1", 24)) == 1602.0e6 + 24 * 0.5625e6
     assert float(glonass_fdma_frequency_hz("G2", 13)) == 1246.0e6 + 13 * 0.4375e6
+
+
+# ---------------------------------------------------------------------------
+# RINEX 4.02 observation codes (Tables 10 to 16)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("system", "band", "code"),
+    [
+        ("G", "L1", "R"),  # M code, RMP antenna (Table 10)
+        ("G", "L2", "R"),
+        ("J", "L1", "E"),  # C/B (Table 14)
+        *[("C", "B1C", c) for c in "SLZ"],  # B1A (Table 15)
+        *[("C", "B3I", c) for c in "DPZ"],  # B3A (Table 15)
+        *[("C", "B1C", c) for c in "AN"],  # RINEX 3.04 B1A and codeless
+        ("C", "B3I", "A"),  # RINEX 3.04 B3A
+    ],
+)
+def test_rinex_4_02_code_is_in_the_global_list(system, band, code) -> None:
+    assert _in_global_list(system, band, code)
