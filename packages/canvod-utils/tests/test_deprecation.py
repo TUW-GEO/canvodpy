@@ -136,3 +136,21 @@ def test_removed_argument_must_exist():
         @removed_argument("exact", "old")
         def add(a, b):
             return a + b
+
+
+def test_a_removed_class_keeps_only_its_name() -> None:
+    from pydantic import BaseModel
+
+    with pytest.raises(TypeError, match="keeps only its name"):
+
+        @removed("gone")
+        class Model(BaseModel):
+            x: int = 1
+
+    with pytest.raises(TypeError, match="keeps only its name"):
+
+        @removed("gone")
+        class Factory:
+            @classmethod
+            def from_file(cls) -> Factory:
+                return cls()

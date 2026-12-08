@@ -94,6 +94,14 @@ def deprecated_argument(name: str, message: str) -> Callable[[Any], Any]:
     return decorator
 
 
+class _Empty:
+    """A class statement with nothing but a docstring."""
+
+
+#: What every class body has; a removed class may have nothing else.
+_EMPTY_CLASS_ATTRIBUTES = frozenset(vars(_Empty))
+
+
 def removed(message: str) -> Callable[[Any], Any]:
     """Raise ``RemovedError`` when the decorated stub is used.
 
@@ -103,11 +111,20 @@ def removed(message: str) -> Callable[[Any], Any]:
     with an ``AttributeError`` or ``ImportError`` that names nothing.
 
     Applied to a function, every call raises. Applied to a class,
-    instantiating it raises.
+    instantiating it raises. A removed class keeps only its name: a class
+    with a base class, methods or attributes raises ``TypeError`` here,
+    since those could still be used (a ``from_*`` classmethod, or
+    pydantic's ``model_validate``, which skips ``__init__``).
     """
 
     def decorator(obj: Any) -> Any:
         if inspect.isclass(obj):
+            kept = sorted(set(vars(obj)) - _EMPTY_CLASS_ATTRIBUTES)
+            if obj.__bases__ != (object,) or kept:
+                raise TypeError(
+                    f"removed: the stub {obj.__qualname__} keeps only its name "
+                    f"and docstring, but has bases {obj.__bases__} and {kept}"
+                )
 
             def new_init(self: Any, *args: Any, **kwargs: Any) -> None:
                 raise RemovedError(message)

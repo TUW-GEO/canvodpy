@@ -19,7 +19,7 @@ from typing import Any
 import griffe
 
 
-def _decorated_deprecated(node: Any) -> bool:
+def _hidden_by_decorator(node: Any) -> bool:
     # Read the decorators from the source: griffe turns a property into an
     # attribute and keeps no decorators for it.
     for decorator in getattr(node, "decorator_list", []):
@@ -32,7 +32,7 @@ def _decorated_deprecated(node: Any) -> bool:
     return False
 
 
-def _deprecated_arguments(node: Any) -> list[str]:
+def _arguments_hidden_by_decorator(node: Any) -> list[str]:
     # ``deprecated_argument("name", "message")`` or ``removed_argument``,
     # bare or as an attribute.
     names = []
@@ -65,7 +65,7 @@ class HideDeprecated(griffe.Extension):
         self._found: dict[str, griffe.Object] = {}
 
     def _check(self, node: Any, obj: griffe.Object) -> None:
-        if _decorated_deprecated(node):
+        if _hidden_by_decorator(node):
             self._found[obj.path] = obj
 
     def on_class_instance(self, *, node: Any, cls: griffe.Class, **kwargs: Any) -> None:
@@ -75,7 +75,7 @@ class HideDeprecated(griffe.Extension):
         self, *, node: Any, func: griffe.Function, **kwargs: Any
     ) -> None:
         self._check(node, func)
-        for name in _deprecated_arguments(node):
+        for name in _arguments_hidden_by_decorator(node):
             del func.parameters[name]
 
     def on_attribute_instance(

@@ -86,11 +86,23 @@ def check_rinex(*args, **kwargs): ...
 The message says when it was deprecated, that it was removed, and what to
 use instead. A removed argument gets `removed_argument(name, message)`: the
 argument stays in the signature with a default, the function ignores it,
-and passing it raises. A removed class keeps its name; instantiating it
-raises. Both raise `RemovedError` and are hidden from the API reference.
+and passing it raises. A removed class keeps only its name and
+docstring: no base class, methods or attributes, so that no classmethod
+constructor or pydantic `model_validate` still works (`removed` refuses
+such a class). Instantiating it raises. All of these raise `RemovedError`
+and are hidden from the API reference.
+
 A removed module keeps its file with only a docstring and
-`raise RemovedError("...")`, so importing it fails with the message. A
-removed command-line option is hidden from `--help` and exits with the
+`raise RemovedError("...")`, so importing it fails with the message.
+When a package `__init__` imports names from that module, the `__init__`
+stops importing it and defines `removed` stubs under those names itself;
+otherwise importing the package fails for everyone. Only a direct import
+of the module raises. Take the module out of the API reference pages
+(`docs/api/`), since the extension hides decorated code only. Where a
+module and a function share a name (`canvodpy.workflow`), say which of
+the two is removed.
+
+A removed command-line option is hidden from `--help` and exits with the
 message when given.
 
 In the same PR:

@@ -23,9 +23,13 @@ A removed argument stays in the signature and raises `RemovedError` when
 it is passed (`removed_argument`). The decorators `removed` and
 `removed_argument` live next to `deprecated` in canvod-utils, and the API
 reference hides what they mark, as it hides deprecated code. A removed
-module keeps its file, which raises `RemovedError` when imported, and a
-removed command-line option is hidden from the help and fails with the
-same kind of message.
+class keeps only its name: `removed` refuses a class with a base class,
+methods or attributes, which could still be used without instantiating
+it. A removed module keeps its file, which raises `RemovedError` when
+imported. A package `__init__` that imported names from it stops
+importing the module and defines stubs under those names, so that
+importing the package still works. A removed command-line option is
+hidden from the help and fails with the same kind of message.
 
 A stub raises; it does not warn and go on. Without its logic it cannot
 return a correct result, and a warning followed by `None` would be a
