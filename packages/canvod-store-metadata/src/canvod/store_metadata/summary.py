@@ -686,8 +686,8 @@ def _summary_updates(
     ``coverage`` that of all groups (:func:`_coverage`); ``receivers`` each
     receiver's group names, coverage and median header position; and
     ``file_counts`` the stored files of each GNSS group. Shared by the full
-    rebuild (:func:`summarize_root`) and the summary kept commit by commit
-    (:mod:`.summary_state`).
+    rebuild (:func:`summarize_root`) and the figures combined from group
+    summaries (:mod:`.figures`).
     """
     total, first, last, days = coverage
     start, end = _iso(first), _iso(last)

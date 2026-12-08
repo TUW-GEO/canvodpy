@@ -52,6 +52,8 @@ from .schema import (
 )
 from .snapshot import (
     REPOSITORY_METADATA_ATTR,
+    changed_groups,
+    check_store_format,
     combined_metadata,
     commit_metadata,
     lockfile_stored,
@@ -165,10 +167,12 @@ def commit_with_rebase(
     created the store or written first. A commit that changes the
     repository metadata (creation, amendment, migration) is not checked.
 
-    The commit also writes the root copy and the snapshot summary of the
-    rebased session (ADR 0014); the summary is updated from the log-book
-    rows added since this process's last commit to the branch, and rebuilt
-    from the whole store at its first (ADR 0021,
+    The commit also writes the group summary of each data group it
+    changed into that group, and the root copy, which changes only with
+    the repository metadata, so a commit of data leaves the root group
+    alone (ADR 0026). A group summary is updated from the log-book rows
+    added since this process's last commit to the branch, and read from
+    the whole log book at its first (ADR 0021,
     :mod:`~canvod.store_metadata.summary_state`). It records software, environment and
     settings as commit metadata, next to ``metadata``. The lockfile text is
     stored once per hash: before a commit of data, in a commit of its own
@@ -177,8 +181,9 @@ def commit_with_rebase(
     that changes the repository metadata carries it itself.
 
     It refuses a store without repository metadata, so no store holds data
-    without it, and a root group that differs from the repository
-    metadata.
+    without it, a store in an older form (``FORM_VERSION``; the message
+    names ``canvodpy store migrate``), and a root group that differs from
+    the repository metadata.
 
     Every commit in canVODpy goes through this function, except manifest
     compaction, which goes through :func:`rewrite_manifests`.
@@ -202,15 +207,12 @@ def commit_with_rebase(
         store uses it, so of two runs that create one store at the same
         time only one commit lands (:func:`write_metadata`).
     keep_summary
-        ``True`` keeps the snapshot summary of the snapshot before, with
-        only its time updated, instead of computing it from the data: for a
-        commit that writes no data, such as growing day blocks
-        (``MyIcechunkStore.grow_day_blocks``). It writes the same summary a
-        computation would (ADR 0014), without reading every group's log
-        book. The commit is refused unless its only changes are new day
-        blocks in day-block groups: epoch axes grown at the end, epoch
-        chunks and new block-index entries. It is also refused together
-        with ``repository``, and if the root group holds no summary.
+        ``True`` writes no group summary: for a commit that writes no data,
+        such as growing day blocks (``MyIcechunkStore.grow_day_blocks``),
+        whose group summaries stay what they were. The commit is refused
+        unless its only changes are new day blocks in day-block groups:
+        epoch axes grown at the end, epoch chunks and new block-index
+        entries. It is also refused together with ``repository``.
 
     Returns
     -------
@@ -222,8 +224,9 @@ def commit_with_rebase(
     ValueError
         If the store has no repository metadata and ``repository`` is not
         given, or the root group last committed differs from the repository
-        metadata (written by an older canvodpy or edited by hand), or
-        ``keep_summary`` is set and the commit is more than new day blocks.
+        metadata (written by an older canvodpy or edited by hand), or the
+        store is in an older form, or ``keep_summary`` is set and the
+        commit is more than new day blocks.
     ContentSettingsError
         If the run's content settings differ from the store's.
     """
@@ -231,9 +234,8 @@ def commit_with_rebase(
     if keep_summary and changes_repository:
         msg = (
             f"A commit to {store_path} that changes the repository metadata "
-            "cannot keep the snapshot summary: the summary's spatial extent "
-            "and receivers come from it. Commit it with a summary computed "
-            "from the data."
+            "cannot keep the group summaries: such a commit summarizes every "
+            "data group again. Commit it without keep_summary."
         )
         raise ValueError(msg)
     parts: dict[str, float] = {}
@@ -262,6 +264,7 @@ def commit_with_rebase(
                 f"  {SITE_MIGRATE_COMMAND} SITE"
             )
             raise ValueError(msg)
+        check_store_format(repository, store_path)
         if config is None:
             from canvod.config import load_config
 
@@ -286,11 +289,21 @@ def commit_with_rebase(
             session.rebase(icechunk.ConflictDetector())
         lap("rebase")
         root = zarr.open_group(session.store, mode="a")
-        # The summary is updated from the rows this commit adds (ADR 0021);
+        # Only the groups this commit changed get a new group summary (ADR
+        # 0026); a day-block growth writes no data, so it changes none. A
+        # commit of the repository metadata summarizes every group. The
+        # summaries are updated from the rows this commit adds (ADR 0021);
         # if the commit fails, the next one reads the store again.
+        groups = (
+            ()
+            if keep_summary
+            else None
+            if changes_repository
+            else changed_groups(session)
+        )
         state = (
             summary_state(store_path, branch)
-            if branch is not None and not keep_summary
+            if branch is not None and groups is not None and groups
             else None
         )
         try:
@@ -300,10 +313,10 @@ def commit_with_rebase(
                     repository,
                     store_path=store_path,
                     config=config,
+                    groups=groups,
                     write_environment=not stores_lockfile_first,
-                    keep_summary=keep_summary,
-                    summarize=(
-                        (lambda receivers: state.summarize(session, repo, receivers))
+                    summarize_groups=(
+                        (lambda names: state.group_summaries(session, repo, names))
                         if state is not None
                         else None
                     ),
@@ -311,13 +324,19 @@ def commit_with_rebase(
                 **(metadata or {}),
             }
             lap("summary")
+            # A commit that changes nothing still records its settings and
+            # environment; the root group no longer changes with every
+            # commit (ADR 0026), so it may be empty.
             if not rebase:
-                snapshot_id = session.commit(message, metadata=metadata)
+                snapshot_id = session.commit(
+                    message, metadata=metadata, allow_empty=True
+                )
             else:
                 snapshot_id = session.commit(
                     message,
                     metadata=metadata,
                     rebase_with=icechunk.ConflictDetector(),
+                    allow_empty=True,
                 )
         except BaseException:
             if state is not None and branch is not None:
@@ -494,7 +513,9 @@ def store_lockfile(
         return None
     session = repo.writable_session(branch)
     root = zarr.open_group(session.store, mode="a")
-    metadata = prepare_commit(root, repository, store_path=store_path, config=config)
+    metadata = prepare_commit(
+        root, repository, store_path=store_path, config=config, groups=()
+    )
     try:
         return session.commit(
             "Store the lockfile in use",
@@ -1057,7 +1078,7 @@ def ensure_store_metadata(
     ValueError
         If the site is not in the settings, the store is new and
         ``source_format`` is ``None``, the store predates repository
-        metadata (names the migrate command), a name is not listed in
+        metadata or is in an older form (both name the migrate command), a name is not listed in
         the metadata, or a GNSS store's naming recipe differs from the
         settings' (both name the amend command).
     ContentSettingsError
@@ -1101,6 +1122,7 @@ def ensure_store_metadata(
         store_type=store_type,
         config=repository_config(config.processing.icechunk),
     )
+    check_store_format(repository, store_path)
     if store_type == "vod_store":
         check_vod_analyses(repository, names, store_path=store_path)
     else:

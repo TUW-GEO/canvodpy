@@ -707,9 +707,11 @@ class Summaries(BaseModel):
 
 _METADATA_VERSION = "1.0.0"
 _METADATA_KEY = "canvod_metadata"
-#: Version of the metadata form of ADR 0014 (repository metadata, root
-#: copy, snapshot summary, commit metadata).
-FORM_VERSION = "2.0.0"
+#: Version of the store's form: the metadata form of ADR 0014 (repository
+#: metadata, root copy, snapshot summary, commit metadata) as amended by
+#: ADR 0026 (3.0.0: each data group keeps its own summary, the root group
+#: only the root copy). A run refuses a store in an older form.
+FORM_VERSION = "3.0.0"
 
 
 class Amendment(BaseModel):

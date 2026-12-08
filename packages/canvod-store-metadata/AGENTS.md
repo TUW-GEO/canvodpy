@@ -14,8 +14,9 @@ canvod-store (`{group}/metadata/table`).
 | `identity.py` | Store id, UUID, naming authority and catalog link of a new store |
 | `collectors.py` | `collect_metadata`: fills the model from settings, dataset and environment |
 | `io.py` | Write a new store's metadata, read a snapshot's; `commit_with_rebase`, the one commit function |
-| `snapshot.py` | What every commit writes: root copy, snapshot summary, commit metadata, lockfile text in the reserved group `canvod` |
-| `figures.py` | The group summary of one data group (`summarize_group`, ADR 0026) and the store-wide figures combined from group summaries (`store_updates`); `snapshot.store_summary` uses them when every data group keeps one, otherwise the summary in the root group. No commit writes group summaries yet (#737) |
+| `snapshot.py` | What every commit writes: group summaries of the groups it changed, root copy, commit metadata, lockfile text in the reserved group `canvod`; the snapshot summary as read (`store_summary`); the store-form check (`check_store_format`) |
+| `figures.py` | The group summary of one data group (`summarize_group`, ADR 0026), the attributes a commit writes into it (`group_attributes`), and the store-wide figures combined from group summaries (`store_updates`); `snapshot.store_summary` uses them when every data group keeps one, otherwise the summary in the root group (snapshots before v2.0.0) |
+| `summary_state.py` | The group summaries kept per process, store, and branch, updated from the log-book rows each commit adds (ADR 0021) |
 | `validate.py` | Checks against the schema and the standards |
 | `catalog.py` | The STAC catalog of all stores under a data root (ADR 0015), on pystac: `write_catalog`, `build_catalog`, `store_item`. The STAC functions in `inventory.py` are the older per-store form, deprecated and removed in v2.0.0 (#243); `validate_all(store_path=)` warns about a catalog link without its item |
 | `inventory.py`, `show.py`, `summary.py` | Several stores at once; reports |
@@ -29,15 +30,24 @@ recipes run these from the command line (`just metadata-show <store>`,
 
 - The import is `canvod.store_metadata`, not `canvod.store.metadata`.
 - Repository metadata is written once, when the store gets its metadata;
-  every commit through `commit_with_rebase` then writes the root copy and
-  the snapshot summary and checks the root copy (ADR 0014). The root
-  group's attributes go through `write_root_attributes` (`snapshot.py`):
-  sorted keys at every level, and no write when they are unchanged,
-  since Icechunk compares them as written and two sessions that both
-  change the root group can't be rebased onto each other (ADR 0026). Only the
-  day-block growth passes `keep_summary=True` (it writes no data); the
+  every commit through `commit_with_rebase` then writes the group summary
+  of each data group it changed (`changed_groups`) and the root copy, and
+  checks the root copy (ADR 0014, ADR 0026). No commit writes a
+  store-wide figure (time coverage, `date_modified`, totals) into the
+  root group: they are computed when read. Attributes go through
+  `write_attributes` (`snapshot.py`): sorted keys at every level, and no
+  write when they are unchanged, since Icechunk compares them as written
+  and two sessions that both change a group can't be rebased onto each
+  other. So a commit of data leaves the root group alone, and a commit
+  may change nothing (`allow_empty`). Only the day-block growth passes
+  `keep_summary=True` (it writes no data, so no group summary); the
   commit then refuses any change but new epoch-axis blocks and new
   block-index entries in day-block groups.
+- The store's form is `FORM_VERSION` (`schema.py`), kept as
+  `metadata_version` in the repository metadata. `ensure_store_metadata`
+  and `commit_with_rebase` refuse a store in another form and name
+  `canvodpy store migrate`. A change to what a commit writes where needs
+  a new `FORM_VERSION` and a migration step.
 - A GNSS store's content settings (ADR 0019) are a fixed field of its
   repository metadata, written when the store is created; only a receiver
   added by amendment adds its own entry. `ensure_store_metadata` (when a

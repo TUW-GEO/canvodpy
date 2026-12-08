@@ -214,7 +214,7 @@ and the duplicate entries it drops, and asks before it changes anything
 - A group keeps its attributes, its log book and its other metadata
   (`sbf_obs`). It gets the chunks of the settings
   (`processing.icechunk.chunk_strategies`).
-- The log book gets the `epochs` column, so the snapshot summary counts
+- The log book gets the `epochs` column, so the group summary counts
   each epoch once, for the latest write of its file.
 - Everything goes into one commit. Snapshots from before keep the old
   layout and stay readable.
@@ -251,7 +251,7 @@ For each receiver and day, a run does the following:
    [Duplicate checks](#duplicate-checks)).
 1. Writes the new data with one commit: the worker processes write the
    files into their slots, and one commit writes the day of all
-   receivers. The same commit writes the snapshot summary and
+   receivers. The same commit writes each written group's summary and
    records the commit metadata (see
    [canvod-store-metadata](../store-metadata/overview.md)).
 

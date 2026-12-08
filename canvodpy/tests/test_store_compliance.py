@@ -1,6 +1,7 @@
 """The stores meet CF 1.11 and ACDD 1.3 (#208), checked by IOOS compliance-checker.
 
-A day of the test data is exported to netCDF with the root attributes, and
+A day of the test data is exported to netCDF with the root attributes and
+the group's time coverage (ADR 0026: each group keeps its own), and
 compliance-checker runs on it offline. Pass rule: no failed check of high
 priority (CF mandatory, ACDD highly recommended) apart from the known
 exceptions in ``_known``.
@@ -97,6 +98,15 @@ def _store(config) -> tuple[Path, Any]:
     return store_path, session
 
 
+def _global_attrs(session: icechunk.Session, group: str) -> dict[str, Any]:
+    """The root attributes plus the time coverage ``group`` keeps."""
+    root = zarr.open_group(session.store, mode="r")
+    coverage = {
+        k: v for k, v in root[group].attrs.items() if k.startswith("time_coverage_")
+    }
+    return {**dict(root.attrs), **coverage}
+
+
 @pytest.mark.integration
 def test_a_new_store_has_no_validation_failures(rosalia_one_day):
     config, _ = rosalia_one_day
@@ -118,7 +128,7 @@ def test_a_new_store_has_no_validation_failures(rosalia_one_day):
 def test_a_gnss_store_day_meets_cf_and_acdd(rosalia_one_day, tmp_path):
     config, _ = rosalia_one_day
     _, session = _store(config)
-    attrs = dict(zarr.open_group(session.store, mode="r").attrs)
+    attrs = _global_attrs(session, "canopy_01")
     ds = load_group(session.store, "canopy_01", drop_empty=True)
 
     assert _failures(ds.load(), attrs, tmp_path) == []
@@ -128,7 +138,7 @@ def test_a_gnss_store_day_meets_cf_and_acdd(rosalia_one_day, tmp_path):
 def test_a_vod_day_meets_cf_and_acdd(rosalia_one_day, tmp_path):
     config, _ = rosalia_one_day
     _, session = _store(config)
-    attrs = dict(zarr.open_group(session.store, mode="r").attrs)
+    attrs = _global_attrs(session, "canopy_01")
     canopy, sky = (
         load_group(session.store, group, drop_empty=True).load()
         for group in ("canopy_01", "reference_01_canopy_01")

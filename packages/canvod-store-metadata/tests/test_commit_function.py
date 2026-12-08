@@ -1,4 +1,4 @@
-"""The one commit function: root copy, snapshot summary, commit metadata (ADR 0014)."""
+"""The one commit function: root copy, group summaries, commit metadata (ADR 0014, 0026)."""
 
 from pathlib import Path
 from typing import ClassVar
@@ -9,6 +9,7 @@ import pytest
 import zarr
 
 from canvod.store_metadata import commit_with_rebase, write_metadata
+from canvod.store_metadata.figures import GROUP_SUMMARY_ATTR, summarize_group
 from canvod.store_metadata.schema import (
     Creator,
     Instruments,
@@ -20,7 +21,7 @@ from canvod.store_metadata.schema import (
     StoreMetadata,
     TemporalExtent,
 )
-from canvod.store_metadata.snapshot import write_root_attributes
+from canvod.store_metadata.snapshot import store_summary, write_attributes
 from canvod.utils import testing
 
 _CONFIG = {"processing": {"batch_hours": 24}}
@@ -166,6 +167,12 @@ class TestRootCopy:
         assert "canvod_metadata" not in _root_attrs(path)
 
 
+def _summary(path) -> dict:
+    """The snapshot summary at the tip, as read (ADR 0026)."""
+    root = zarr.open_group(_repo(path).readonly_session(branch="main").store, mode="r")
+    return store_summary(root, _repo(path).get_metadata(), "2026-01-01T00:00:00Z")
+
+
 class TestSnapshotSummary:
     def test_summary_describes_the_committed_data(self, tmp_path):
         path = _store(tmp_path)
@@ -173,15 +180,41 @@ class TestSnapshotSummary:
             path, lambda s: _write_receiver(s, "canopy_01", "2025-01-01T00:00:00", 4)
         )
 
-        attrs = _root_attrs(path)
-        summary = attrs["canvod:snapshot_summary"]
+        summary = _summary(path)
         assert summary["temporal"]["time_coverage_start"] == "2025-01-01T00:00:00Z"
         assert summary["temporal"]["time_coverage_end"] == "2025-01-01T00:00:15Z"
         assert summary["summaries"]["total_epochs"] == 4
         assert summary["receivers"]["canopy_01"]["epochs"] == 4
         assert summary["receivers"]["canopy_01"]["sids"] == 2
-        assert attrs["time_coverage_start"] == "2025-01-01T00:00:00Z"
-        assert attrs["time_coverage_end"] == "2025-01-01T00:00:15Z"
+
+    def test_each_group_holds_its_summary_and_time_coverage(self, tmp_path):
+        path = _store(tmp_path)
+        _commit(
+            path, lambda s: _write_receiver(s, "canopy_01", "2025-01-01T00:00:00", 4)
+        )
+
+        root = zarr.open_group(
+            _repo(path).readonly_session(branch="main").store, mode="r"
+        )
+        group = root["canopy_01"]
+        assert group.attrs[GROUP_SUMMARY_ATTR] == summarize_group(group)
+        assert group.attrs["time_coverage_start"] == "2025-01-01T00:00:00Z"
+        assert group.attrs["time_coverage_end"] == "2025-01-01T00:00:15Z"
+        for name in ("canvod:snapshot_summary", "date_modified", "time_coverage_start"):
+            assert name not in root.attrs
+
+    def test_a_data_commit_leaves_the_root_group_alone(self, tmp_path):
+        path = _store(tmp_path)
+        _commit(path, lambda s: _write_receiver(s, "canopy_01", "2025-01-01", 4))
+        session = _repo(path).writable_session("main")
+        _write_receiver(session, "reference_01", "2025-01-01", 6)
+
+        commit_with_rebase(session, "reference", store_path=path, config=_CONFIG)
+
+        log = list(_repo(path).ancestry(branch="main"))
+        diff = _repo(path).diff(from_snapshot_id=log[1].id, to_snapshot_id=log[0].id)
+        assert "/" not in diff.updated_groups
+        assert "/reference_01" in diff.new_groups
 
     def test_concurrent_writers_of_two_receivers_both_commit(self, tmp_path):
         path = _store(tmp_path)
@@ -193,7 +226,7 @@ class TestSnapshotSummary:
         commit_with_rebase(first, "canopy", store_path=path, config=_CONFIG)
         commit_with_rebase(second, "reference", store_path=path, config=_CONFIG)
 
-        receivers = _root_attrs(path)["canvod:snapshot_summary"]["receivers"]
+        receivers = _summary(path)["receivers"]
         assert receivers["canopy_01"]["epochs"] == 4
         assert receivers["reference_01"]["epochs"] == 6
 
@@ -242,9 +275,7 @@ class TestReceiverPosition:
 
         _commit(path, write)
 
-        receiver = _root_attrs(path)["canvod:snapshot_summary"]["receivers"][
-            "canopy_01"
-        ]
+        receiver = _summary(path)["receivers"]["canopy_01"]
         assert receiver["position_ecef_m"] == [4100002.0, 1200002.0, 4700002.0]
 
     def test_rinex_approximate_position_text_is_read(self, tmp_path):
@@ -266,9 +297,7 @@ class TestReceiverPosition:
 
         _commit(path, write)
 
-        receiver = _root_attrs(path)["canvod:snapshot_summary"]["receivers"][
-            "canopy_01"
-        ]
+        receiver = _summary(path)["receivers"]["canopy_01"]
         assert receiver["position_ecef_m"] == [4100000.5, 1200000.25, 4700000.0]
 
 
@@ -532,7 +561,7 @@ class TestRootAttributesWrite:
     def _repo_with_root(attrs: dict) -> icechunk.Repository:
         repo = icechunk.Repository.create(icechunk.in_memory_storage())
         session = repo.writable_session("main")
-        write_root_attributes(zarr.open_group(session.store, mode="w"), attrs)
+        write_attributes(zarr.open_group(session.store, mode="w"), attrs)
         session.commit("init")
         return repo
 
@@ -544,7 +573,7 @@ class TestRootAttributesWrite:
         repo = self._repo_with_root(self.ATTRS)
         session = repo.writable_session("main")
 
-        written = write_root_attributes(
+        written = write_attributes(
             zarr.open_group(session.store, mode="a"),
             {
                 "nested": {"a": 1, "b": 2},
@@ -559,7 +588,7 @@ class TestRootAttributesWrite:
         repo = self._repo_with_root(self.ATTRS)
         session = repo.writable_session("main")
 
-        written = write_root_attributes(
+        written = write_attributes(
             zarr.open_group(session.store, mode="a"), {**self.ATTRS, "title": "Amended"}
         )
 
@@ -578,7 +607,7 @@ class TestRootAttributesWrite:
         first, second = repo.writable_session("main"), repo.writable_session("main")
         for session, group in ((first, "canopy_01"), (second, "reference_01")):
             root = zarr.open_group(session.store, mode="a")
-            write_root_attributes(root, dict(self.ATTRS))
+            write_attributes(root, dict(self.ATTRS))
             root.require_group(group)
 
         first.commit("canopy", rebase_with=icechunk.ConflictDetector())

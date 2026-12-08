@@ -1,27 +1,29 @@
-"""The snapshot summary of a store, kept up to date commit by commit.
+"""The group summaries of a store, kept up to date commit by commit.
 
-ADR 0021 (#418, #422): the summary written with each commit (ADR 0014)
-is updated from the log-book rows that commit adds, not rebuilt from the
-whole log book. A :class:`SummaryState` holds, for each day-block group
-of one branch of one store, what the summary needs of its log book: each
-stored file's epoch count and first and last epoch, the header positions,
-the block index and each day's span. At a commit it reads only the rows
-past those it knows, so a commit's summary costs the same on day 365 as
-on day 1. Rows another run added (a commit rebased onto that run's
-commits) are read the same way: the log book only grows at its end. The
-rows come from :class:`~canvod.store_metadata.log_book.LogBooks`, one per
-store and branch: the log books at the snapshot the commit builds on
-(kept), then the commit's own rows (read, not kept).
+ADR 0021 (#418, #422), amended by ADR 0026: the group summary a commit
+writes into each data group it changed is updated from the log-book rows
+that commit adds, not rebuilt from the whole log book. A
+:class:`SummaryState` holds, for each day-block group of one branch of
+one store, what the group summary needs of its log book: each stored
+file's epoch count and first and last epoch, the header positions, the
+block index and each day's span. At a commit it reads only the rows past
+those it knows, so a commit's summary costs the same on day 365 as on
+day 1. Rows another run added to the same group (a commit rebased onto
+that run's commits) are read the same way: the log book only grows at its
+end. Groups the commit does not change are not read at all. The rows come
+from :class:`~canvod.store_metadata.log_book.LogBooks`, one per store and
+branch: the log books at the snapshot the commit builds on (kept), then
+the commit's own rows (read, not kept).
 
-The state is rebuilt from the whole log book, as :func:`summarize_root`
-does, at a store's first commit in a process, and for a group whose log
-book no longer starts with the rows the state knows: its columns changed,
-it shrank, or its last known row differs (a table written again). It is
-dropped when a commit fails, so the next commit starts from the store.
+A group's state is rebuilt from its whole log book at the first commit
+in a process that changes it, and when its log book no longer starts with
+the rows the state knows: its columns changed, it shrank, or its last
+known row differs (a table written again). The whole state is dropped
+when a commit fails, so the next commit starts from the store.
 
-A store with a group written by appending (before day blocks), or with a
-log book without row numbers (``index``) or with a stored row without a
-first or last epoch, is summarized in full.
+A group written by appending (before day blocks), or with a log book
+without row numbers (``index``) or with a stored row without a first or
+last epoch, is summarized in full (:func:`~.figures.summarize_group`).
 """
 
 from __future__ import annotations
@@ -37,18 +39,11 @@ import numpy as np
 import polars as pl
 import zarr
 
+from .figures import DAY_BLOCKS, group_summary, summarize_group
 from .layout import DAY_BLOCK_INDEX_ATTR, is_day_block_group
 from .location import StoreLocation, store_location
 from .log_book import LogBooks
-from .summary import (
-    _array,
-    _groups_by_receiver,
-    _header_positions,
-    _key_array,
-    _observation_groups,
-    _summary_updates,
-    summarize_root,
-)
+from .summary import _array, _header_positions, _key_array
 
 _NS_PER_DAY = 86_400 * 10**9
 _NAT = np.iinfo(np.int64).min
@@ -99,6 +94,9 @@ class _Group:
         self.index: dict[int, tuple[int, int]] = {}
         self.day_keys: dict[int, set[str]] = defaultdict(set)
         self.days: dict[int, _Span] = {}
+        # Per day a file starts on: its files and their epochs.
+        self.day_counts: Counter[int] = Counter()
+        self.day_starts: Counter[int] = Counter()
 
     @property
     def file_count(self) -> int | None:
@@ -202,6 +200,14 @@ class _Group:
             new = (count, start, end)
             if old == new:
                 continue
+            for entry, sign in ((old, -1), (new, 1)):
+                if entry is None:
+                    continue
+                start_day = entry[1] // _NS_PER_DAY
+                self.day_counts[start_day] += sign * entry[0]
+                self.day_starts[start_day] += sign
+                if not self.day_starts[start_day]:
+                    del self.day_starts[start_day], self.day_counts[start_day]
             for entry, add in ((old, False), (new, True)):
                 if entry is None or entry[0] == 0:
                     continue
@@ -240,261 +246,76 @@ def _covered_days(entry: _Entry) -> range:
     return range(first, max(entry[2] // _NS_PER_DAY + 1, first))
 
 
-class _Extremes:
-    """A multiset of times with its least and greatest, kept as they change."""
-
-    def __init__(self) -> None:
-        self._count: Counter[int] = Counter()
-        self._low: int | None = None
-        self._high: int | None = None
-
-    def add(self, t: int) -> None:
-        self._count[t] += 1
-        if self._low is not None and t < self._low:
-            self._low = t
-        if self._high is not None and t > self._high:
-            self._high = t
-
-    def remove(self, t: int) -> None:
-        self._count[t] -= 1
-        if not self._count[t]:
-            del self._count[t]
-            # Only when the least or greatest goes is the whole set read.
-            if t == self._low:
-                self._low = None
-            if t == self._high:
-                self._high = None
-
-    def low(self) -> int:
-        if self._low is None:
-            self._low = min(self._count)
-        return self._low
-
-    def high(self) -> int:
-        if self._high is None:
-            self._high = max(self._count)
-        return self._high
-
-    def __bool__(self) -> bool:
-        return bool(self._count)
-
-
-class _Median:
-    """The per-axis median of header positions, by file hash (``np.median``)."""
-
-    def __init__(self) -> None:
-        self.by_hash: dict[str, tuple[float, float, float]] = {}
-        self._axes: tuple[Counter[float], ...] = (Counter(), Counter(), Counter())
-
-    def set(self, file_hash: str, xyz: tuple[float, float, float]) -> None:
-        old = self.by_hash.get(file_hash)
-        if old == xyz:
-            return
-        for axis, value in enumerate(xyz):
-            if old is not None:
-                self._axes[axis][old[axis]] -= 1
-                if not self._axes[axis][old[axis]]:
-                    del self._axes[axis][old[axis]]
-            self._axes[axis][value] += 1
-        self.by_hash[file_hash] = xyz
-
-    def value(self) -> list[float] | None:
-        n = len(self.by_hash)
-        if not n:
-            return None
-        return [_nth_mean(axis, (n - 1) // 2, n // 2) for axis in self._axes]
-
-
-def _nth_mean(counts: Counter[float], i: int, j: int) -> float:
-    """Mean of the i-th and j-th smallest values of a multiset."""
-    found: dict[int, float] = {}
-    seen = 0
-    for value in sorted(counts):
-        seen += counts[value]
-        for k in (i, j):
-            if k not in found and k < seen:
-                found[k] = value
-        if j in found:
-            break
-    return float(np.mean([found[i], found[j]]))
-
-
-class _Scope:
-    """Groups summarized together: the whole store, or one receiver's groups.
-
-    A file stored in several of them counts once, from the last group in
-    order that holds it (``_merged``).
-    """
-
-    def __init__(self, names: list[str]) -> None:
-        self.names = names
-        self.chosen: dict[str, _Entry] = {}
-        self.total = 0
-        self.times = _Extremes()
-        self.days: dict[int, _Span] = {}
-        self.positions = _Median()
-
-    def update_key(self, key: str, groups: Mapping[str, _Group]) -> None:
-        new = next(
-            (
-                groups[n].files[key]
-                for n in reversed(self.names)
-                if key in groups[n].files
-            ),
-            None,
-        )
-        old = self.chosen.get(key)
-        if old == new:
-            return
-        if old is not None:
-            self.total -= old[0]
-            self.times.remove(old[1])
-            self.times.remove(old[2])
-        if new is not None:
-            self.chosen[key] = new
-            self.total += new[0]
-            self.times.add(new[1])
-            self.times.add(new[2])
-        else:
-            del self.chosen[key]
-
-    def update_day(self, day: int, groups: Mapping[str, _Group]) -> None:
-        spans = [groups[n].days[day] for n in self.names if day in groups[n].days]
-        if not spans:
-            self.days.pop(day, None)
-            return
-        cadence, first, last = spans[0]
-        for c, f, la in spans[1:]:
-            cadence, first, last = min(cadence, c), min(first, f), max(last, la)
-        self.days[day] = (cadence, first, last)
-
-    def coverage(
-        self,
-    ) -> tuple[int, np.datetime64, np.datetime64, dict[np.datetime64, Any]] | None:
-        if not self.times:
-            return None
-        days = {
-            np.datetime64(day, "D"): (
-                cadence,
-                np.datetime64(first, "ns"),
-                np.datetime64(last, "ns"),
-            )
-            for day, (cadence, first, last) in self.days.items()
-        }
-        return (
-            self.total,
-            np.datetime64(self.times.low(), "ns"),
-            np.datetime64(self.times.high(), "ns"),
-            days,
-        )
-
-
 class SummaryState:
-    """The summary's view of one branch of one store, kept across commits."""
+    """The group summaries' view of one branch of one store, kept across commits."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._log_books = LogBooks()
         self._groups: dict[str, _Group] = {}
-        self._layout: tuple[Any, ...] | None = None
-        self._scopes: dict[str | None, _Scope] = {}
 
     def reset(self) -> None:
         self._log_books = LogBooks()
-        self._groups, self._layout, self._scopes = {}, None, {}
+        self._groups = {}
 
-    def summarize(
+    def group_summaries(
         self,
         session: icechunk.Session,
         repo: icechunk.Repository,
-        receivers: Mapping[str, str] | Collection[str] | None = None,
-    ) -> dict[str, Any]:
-        """The updates :func:`summarize_root` gives for ``session``'s data.
+        names: Collection[str],
+    ) -> dict[str, dict[str, Any] | None]:
+        """The group summary of each data group ``names`` for ``session``.
 
         ``session`` is the session about to be committed, rebased onto the
-        branch tip; ``repo`` its repository. Reads only the log-book rows
-        added since the last call; see the module docstring for when it
-        reads a group in full.
+        branch tip; ``repo`` its repository. Equal to
+        :func:`~.figures.summarize_group` of each group; reads only the
+        log-book rows added since the last call (see the module docstring).
         """
         root = zarr.open_group(session.store, mode="r")
         with self._lock:
             try:
-                return self._summarize(root, receivers, session, repo)
-            except _FullRebuildError:
-                self.reset()
-                return summarize_root(root, receivers)
+                return {
+                    name: self._summary(root[name], name, session, repo)
+                    for name in names
+                }
             except BaseException:
                 self.reset()
                 raise
 
-    def _summarize(
+    def _summary(
         self,
-        root: zarr.Group,
-        receivers: Mapping[str, str] | Collection[str] | None,
+        group: Any,
+        name: str,
         session: icechunk.Session,
         repo: icechunk.Repository,
-    ) -> dict[str, Any]:
-        data_groups = _observation_groups(root)
-        if not data_groups:
-            self.reset()
-            return {}
-        if not all(is_day_block_group(g.attrs) for g in data_groups.values()):
-            raise _FullRebuildError
-        by_receiver = _groups_by_receiver(receivers, list(data_groups))
-        layout = (
-            tuple(data_groups),
-            tuple(sorted((r, tuple(sorted(g))) for r, g in by_receiver.items())),
-        )
-        rebuild = layout != self._layout
-        for gone in set(self._groups) - set(data_groups):
-            del self._groups[gone]
+    ) -> dict[str, Any] | None:
+        assert isinstance(group, zarr.Group)
+        if not is_day_block_group(group.attrs):
+            self._groups.pop(name, None)
+            return summarize_group(group)
         # The log books at the snapshot this commit builds on are kept; the
         # commit's own rows are read on top and not kept (LogBooks).
         base = repo.readonly_session(snapshot_id=session.snapshot_id)
-        changes = []
-        for name, group in data_groups.items():
+        try:
             self._log_books.rows(base, name)
             frame = self._log_books.rows(session, name)
             state = self._groups.setdefault(name, _Group(group.path))
-            again, keys, days, positions = state.refresh(group, frame)
-            rebuild |= again
-            changes.append((name, keys, days, positions))
-
-        if rebuild:
-            self._layout = layout
-            self._scopes = {None: _Scope(list(data_groups))} | {
-                r: _Scope(sorted(g)) for r, g in sorted(by_receiver.items()) if g
-            }
-            changes = [
-                (name, set(g.files), set(g.days), g.positions)
-                for name, g in self._groups.items()
-            ]
-        for scope in self._scopes.values():
-            for name, keys, days, positions in changes:
-                if name not in scope.names:
-                    continue
-                for key in keys:
-                    scope.update_key(key, self._groups)
-                for day in days:
-                    scope.update_day(day, self._groups)
-                for file_hash, xyz in positions.items():
-                    scope.positions.set(file_hash, xyz)
-
-        coverage = self._scopes[None].coverage()
-        if coverage is None:
-            return {}
-        facts = {name: _group_facts(group) for name, group in data_groups.items()}
-        own = {}
-        for receiver, scope in self._scopes.items():
-            if receiver is None:
-                continue
-            r_coverage = scope.coverage()
-            if r_coverage is not None:
-                own[receiver] = (scope.names, r_coverage, scope.positions.value())
-        file_counts = [
-            n for n in (g.file_count for g in self._groups.values()) if n is not None
-        ]
-        return _summary_updates(facts, coverage, own, file_counts)
+            state.refresh(group, frame)
+        except _FullRebuildError:
+            self._groups.pop(name, None)
+            return summarize_group(group)
+        files = state.files.values()
+        return group_summary(
+            DAY_BLOCKS,
+            counts=state.day_counts,
+            spans=state.days,
+            times=(
+                (min(f[1] for f in files), max(f[2] for f in files)) if files else None
+            ),
+            facts=_group_facts(group),
+            file_count=state.file_count,
+            positions=list(state.positions.values()),
+        )
 
 
 def _group_facts(group: zarr.Group) -> dict[str, Any]:
