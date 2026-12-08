@@ -21,7 +21,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 import numpy as np
-from scipy.spatial import cKDTree  # type: ignore[unresolved-import]
+from scipy.spatial import cKDTree  # ty: ignore[missing-module-member]
 
 if TYPE_CHECKING:
     from canvod.grids.core import GridData

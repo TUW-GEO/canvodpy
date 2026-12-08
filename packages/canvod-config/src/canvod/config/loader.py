@@ -405,5 +405,5 @@ def load_config(
 # some tests/callers reach for `load_config.cache_clear()`/`.cache_info()`
 # directly (the function used to be the lru_cache-wrapped one itself). ty
 # can't model attributes bolted onto a plain function.
-load_config.cache_clear = _load_config_cached.cache_clear  # ty: ignore[unresolved-attribute]
-load_config.cache_info = _load_config_cached.cache_info  # ty: ignore[unresolved-attribute]
+load_config.cache_clear = _load_config_cached.cache_clear  # ty: ignore[missing-attribute]
+load_config.cache_info = _load_config_cached.cache_info  # ty: ignore[missing-attribute]

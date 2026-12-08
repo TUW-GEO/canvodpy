@@ -1790,10 +1790,10 @@ class PipelineOrchestrator:
                 # function and its arguments; the call is correct (#490).
                 return phase1_ahead.submit(
                     contextvars.copy_context().run,
-                    self._prepare_batch,  # ty: ignore[invalid-argument-type]
-                    batches[index],  # ty: ignore[invalid-argument-type]
-                    keep_vars,  # ty: ignore[invalid-argument-type]
-                    index + 1,  # ty: ignore[invalid-argument-type]
+                    self._prepare_batch,
+                    batches[index],
+                    keep_vars,
+                    index + 1,
                 )
 
             prepared = prepare(0)
@@ -1929,10 +1929,10 @@ class PipelineOrchestrator:
                     # function and its arguments; the call is correct (#490).
                     return _pool.submit(
                         run_measured,
-                        _input_bytes(ft[0] for ft in job.task.file_tasks),  # ty: ignore[invalid-argument-type]
-                        write_files_into_fork,  # ty: ignore[invalid-argument-type]
-                        job.fork,  # ty: ignore[invalid-argument-type]
-                        job.task,  # ty: ignore[invalid-argument-type]
+                        _input_bytes(ft[0] for ft in job.task.file_tasks),
+                        write_files_into_fork,
+                        job.fork,
+                        job.task,
                     )
 
                 def _submit_task(
@@ -1957,8 +1957,8 @@ class PipelineOrchestrator:
                     # function and its arguments; the call is correct (#490).
                     return _pool.submit(
                         run_measured,
-                        _input_bytes([task_args[0]]),  # ty: ignore[invalid-argument-type]
-                        func,  # ty: ignore[invalid-argument-type]
+                        _input_bytes([task_args[0]]),
+                        func,
                         *task_args[:-1],
                     )
 
@@ -2047,8 +2047,8 @@ class PipelineOrchestrator:
                                 # function and its arguments; the call is correct (#490).
                                 unit_write = day_writer.submit(
                                     contextvars.copy_context().run,
-                                    self._write_forked_unit,  # ty: ignore[invalid-argument-type]
-                                    [  # ty: ignore[invalid-argument-type]
+                                    self._write_forked_unit,
+                                    [
                                         _UnitDay(
                                             doy_contexts[dk][0],
                                             planned,
@@ -2057,8 +2057,8 @@ class PipelineOrchestrator:
                                         )
                                         for dk, planned in forked_days.items()
                                     ],
-                                    _submit_fork,  # ty: ignore[invalid-argument-type]
-                                    batch_idx + 1,  # ty: ignore[invalid-argument-type]
+                                    _submit_fork,
+                                    batch_idx + 1,
                                 )
                             continue
                         is_fanout = bool(task_args[-1])

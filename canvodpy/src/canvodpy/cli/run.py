@@ -613,6 +613,7 @@ def run(
         list[str],
         typer.Option(
             "--site",
+            metavar="<str>",
             help=(
                 "Site name, as defined under sites: in canvod-settings.yaml, "
                 "for example ExampleSite. One site per run: for several "

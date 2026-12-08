@@ -14,7 +14,7 @@ from plotly.colors import sample_colorscale
 from canvod.viz.styles import PlotStyle
 
 if TYPE_CHECKING:
-    from canvod.grids import HemiGrid
+    from canvod.grids import GridData
 
 
 #: Color of cells without data (NaN), like matplotlib's ``set_bad``.
@@ -90,7 +90,7 @@ class HemisphereVisualizer3D:
 
     Parameters
     ----------
-    grid : HemiGrid
+    grid : GridData
         Hemisphere grid to visualize
 
     Examples
@@ -105,12 +105,12 @@ class HemisphereVisualizer3D:
 
     """
 
-    def __init__(self, grid: HemiGrid) -> None:
+    def __init__(self, grid: GridData) -> None:
         """Initialize 3D hemisphere visualizer.
 
         Parameters
         ----------
-        grid : HemiGrid
+        grid : GridData
             Hemisphere grid to visualize
 
         """
@@ -1165,7 +1165,7 @@ class HemisphereVisualizer3D:
 
 
 def visualize_grid_3d(
-    grid: HemiGrid,
+    grid: GridData,
     data: np.ndarray | None = None,
     title: str | None = None,
     colorscale: str = "Viridis",
@@ -1179,7 +1179,7 @@ def visualize_grid_3d(
 
     Parameters
     ----------
-    grid : HemiGrid
+    grid : GridData
         Grid to visualize
     data : np.ndarray, optional
         Data values per cell

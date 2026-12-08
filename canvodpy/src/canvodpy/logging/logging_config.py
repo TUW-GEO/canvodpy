@@ -307,7 +307,7 @@ def _install_excepthook(logger: structlog.BoundLogger) -> None:
     silently no-op'ing against a hook that's no longer actually wired up.
     """
     if getattr(sys.excepthook, "_is_canvodpy_excepthook", False):
-        sys.excepthook._logger_holder[0] = logger  # ty: ignore[unresolved-attribute]
+        sys.excepthook._logger_holder[0] = logger  # ty: ignore[missing-attribute]
         return
 
     default_hook = sys.excepthook
@@ -330,8 +330,8 @@ def _install_excepthook(logger: structlog.BoundLogger) -> None:
                 pass
         default_hook(exc_type, exc_value, exc_tb)
 
-    _excepthook._is_canvodpy_excepthook = True  # ty: ignore[unresolved-attribute]
-    _excepthook._logger_holder = logger_holder  # ty: ignore[unresolved-attribute]
+    _excepthook._is_canvodpy_excepthook = True  # ty: ignore[missing-attribute]
+    _excepthook._logger_holder = logger_holder  # ty: ignore[missing-attribute]
     sys.excepthook = _excepthook
 
 

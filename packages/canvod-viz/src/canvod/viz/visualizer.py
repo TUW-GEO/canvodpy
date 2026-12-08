@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
-    from canvod.grids import HemiGrid
+    from canvod.grids import GridData
 
 
 class HemisphereVisualizer:
@@ -37,7 +37,7 @@ class HemisphereVisualizer:
 
     Parameters
     ----------
-    grid : HemiGrid
+    grid : GridData
         Hemisphere grid to visualize
 
     Examples
@@ -78,12 +78,12 @@ class HemisphereVisualizer:
 
     """
 
-    def __init__(self, grid: HemiGrid) -> None:
+    def __init__(self, grid: GridData) -> None:
         """Initialize unified visualizer.
 
         Parameters
         ----------
-        grid : HemiGrid
+        grid : GridData
             Hemisphere grid to visualize
 
         """

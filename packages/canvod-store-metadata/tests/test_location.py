@@ -154,7 +154,7 @@ class TestRepositoryConfig:
     def test_an_unset_cache_size_keeps_the_icechunk_default(self) -> None:
         config = repository_config(IcechunkConfig(cache_num_bytes_chunks=1024))
 
-        default = icechunk.CachingConfig.default()  # ty: ignore[unresolved-attribute]
+        default = icechunk.CachingConfig.default()  # ty: ignore[missing-attribute]
         assert config.caching.num_bytes_chunks == 1024
         assert config.caching.num_chunk_refs == default.num_chunk_refs
 
