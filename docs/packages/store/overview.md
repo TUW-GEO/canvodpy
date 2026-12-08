@@ -467,12 +467,12 @@ store.compare_snapshots(snapshot_id_1, snapshot_id_2)
 
 ```bash
 canvodpy store list                                 # GNSS and VOD store paths of every site
-canvodpy store info ExampleSite                     # branches, groups, and statistics
+canvodpy store info ExampleSite                     # time coverage, totals, branches, groups
 canvodpy store info ExampleSite --group canopy_01   # the dataset and log book of one group
 canvodpy store log ExampleSite                      # commit graph
 canvodpy store log ExampleSite --ops                # operations on the store
 canvodpy store log --path /data/copy/gnss           # commit graph of a store outside the settings
-canvodpy store info --path /data/copy/gnss          # branches, groups, and statistics of a store outside the settings
+canvodpy store info --path /data/copy/gnss          # the same for a store outside the settings
 canvodpy store interact --path /data/copy/gnss      # the store, without settings, in a marimo notebook of its own
 canvodpy store log ExampleSite --svg history.svg    # commit graph as an SVG file
 canvodpy store log ExampleSite --plain              # commit graph without colors, for files and CI logs

@@ -37,6 +37,7 @@ from .collectors import (
     records_machine,
 )
 from .content import replay_content_changes
+from .figures import group_summaries, store_updates
 from .location import SITE_MIGRATE_COMMAND, StoreLocation, store_location
 from .schema import (
     _METADATA_KEY,
@@ -144,13 +145,53 @@ def snapshot_summary(
     ``summarize`` computes the summary updates instead of a full rebuild
     from ``root`` (:func:`summarize_root`); it must give the same.
     """
-    receivers = {
+    receivers = _receivers(repository)
+    updates = summarize(receivers) if summarize else summarize_root(root, receivers)
+    return _summary_from_updates(updates, repository, committed_at)
+
+
+def store_summary(
+    root: zarr.Group,
+    repository: dict[str, Any],
+    committed_at: str,
+    store_size_mb: float | None = None,
+) -> dict[str, Any]:
+    """The snapshot summary of a snapshot, as read.
+
+    A snapshot that keeps its summary in the root group (every snapshot
+    before ADR 0026) is read as it is. Otherwise the summary is combined
+    from the group summaries (:mod:`~canvod.store_metadata.figures`), with
+    ``committed_at`` (the snapshot's commit time) as its time and
+    ``store_size_mb`` as the store's size, when known.
+
+    Raises
+    ------
+    ValueError
+        If neither the root group nor every data group holds a summary.
+    """
+    kept = root.attrs.get(SNAPSHOT_SUMMARY_ATTR)
+    if isinstance(kept, dict):
+        return kept
+    updates = store_updates(group_summaries(root), _receivers(repository))
+    if updates and store_size_mb is not None:
+        updates["summaries.store_size_mb"] = store_size_mb
+    return _summary_from_updates(updates, repository, committed_at)
+
+
+def _receivers(repository: dict[str, Any]) -> dict[str, str]:
+    """Each receiver of ``repository`` with its type."""
+    return {
         name: receiver["type"]
         for name, receiver in repository.get("instruments", {})
         .get("receivers", {})
         .items()
     }
-    updates = summarize(receivers) if summarize else summarize_root(root, receivers)
+
+
+def _summary_from_updates(
+    updates: Mapping[str, Any], repository: dict[str, Any], committed_at: str
+) -> dict[str, Any]:
+    """The snapshot summary from dotted-key ``updates``."""
     summary: dict[str, Any] = {
         "metadata_version": FORM_VERSION,
         "temporal": {"updated": committed_at},
@@ -457,18 +498,21 @@ def _environment_texts(root: zarr.Group, lock_hash: str | None) -> dict[str, str
 
 
 def combined_metadata(
-    root: zarr.Group, commit_metadata: dict[str, Any]
+    root: zarr.Group,
+    commit_metadata: dict[str, Any],
+    committed_at: str,
+    store_size_mb: float | None = None,
 ) -> StoreMetadata:
     """One :class:`StoreMetadata` for a snapshot.
 
-    From its root copy and snapshot summary (the attributes of ``root``), its
+    From its root copy, its snapshot summary (:func:`store_summary`), its
     commit metadata, and the lockfile text stored for the commit's lockfile
     hash.
     """
-    attrs: dict[str, Any] = dict(root.attrs)
-    data = _combine(
-        attrs[REPOSITORY_METADATA_ATTR], attrs[SNAPSHOT_SUMMARY_ATTR], commit_metadata
-    )
+    repository = root.attrs[REPOSITORY_METADATA_ATTR]
+    assert isinstance(repository, dict)
+    summary = store_summary(root, repository, committed_at, store_size_mb)
+    data = _combine(repository, summary, commit_metadata)
     if "environment" in data:
         data["environment"] = {
             **data["environment"],

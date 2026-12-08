@@ -57,7 +57,7 @@ from .snapshot import (
     lockfile_stored,
     prepare_commit,
 )
-from .summary import receiver_groups
+from .summary import _store_size_mb, receiver_groups
 from .summary_state import forget_summary_state, summary_state
 
 apply_icechunk_log_filter()
@@ -703,7 +703,20 @@ def read_metadata(
     if REPOSITORY_METADATA_ATTR not in root.attrs:
         return StoreMetadata._from_old_root_attrs(dict(root.attrs))
     snapshot = next(iter(repo.ancestry(snapshot_id=session.snapshot_id)))
-    return combined_metadata(root, snapshot.metadata)
+    # The size on disk now describes only the tip; a store on S3 has no
+    # directory to measure.
+    local_path = store_location(store_path).local_path
+    size = (
+        _store_size_mb(local_path)
+        if snapshot_id is None and local_path is not None
+        else None
+    )
+    return combined_metadata(
+        root,
+        snapshot.metadata,
+        committed_at=snapshot.written_at.isoformat(),
+        store_size_mb=size,
+    )
 
 
 def amendments_since(

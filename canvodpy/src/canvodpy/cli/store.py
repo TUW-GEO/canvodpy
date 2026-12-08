@@ -161,7 +161,7 @@ def info(
     ] = None,
     config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
 ) -> None:
-    """Show branches, groups, and stats for one site's store or the store at --path."""
+    """Show time coverage, totals, branches, and groups of one site's store or the store at --path."""
     location, store_type = _locate_site_or_path(site, store, path)
     icestore = _open_for_reading(location, store_type)
     stats = icestore.get_store_stats()
@@ -178,9 +178,10 @@ def info(
         + ("not kept with the store" if algorithm is None else algorithm)
         + ("" if level is None else f" (level {level})")
     )
-    console.print(
-        f"  Content settings: {_content_settings_line(icestore.store_path)}\n"
-    )
+    console.print(f"  Content settings: {_content_settings_line(icestore.store_path)}")
+    for line in _figure_lines(icestore.store_path, branch):
+        console.print(f"  {line}", soft_wrap=True)
+    console.print()
 
     if group is not None:
         _print_group_content(icestore, group, branch)
@@ -189,6 +190,32 @@ def info(
         console.print(
             "\n[dim]Use --group <name> to see a group's dataset and metadata table.[/dim]"
         )
+
+
+def _figure_lines(store_path, branch: str) -> list[str]:
+    """The store-wide figures of a branch's tip for ``store info`` (ADR 0026).
+
+    The same figures the metadata reader and the STAC catalog give; one
+    line saying why for a store whose metadata can't be read.
+    """
+    from canvod.store_metadata import read_metadata
+
+    try:
+        meta = read_metadata(store_path, branch)
+    except (KeyError, ValueError) as error:
+        return [f"Figures:       not available ({str(error).splitlines()[0]})"]
+    temporal, summaries = meta.temporal, meta.summaries
+    if temporal.time_coverage_start is None:
+        return ["Time coverage: no data yet", f"Modified:      {temporal.updated}"]
+    size = summaries.store_size_mb
+    return [
+        f"Time coverage: {temporal.time_coverage_start} to "
+        f"{temporal.time_coverage_end}",
+        f"Epochs:        {summaries.total_epochs}",
+        f"Files:         {summaries.file_count}",
+        f"Size:          {'unknown' if size is None else f'{size} MB'}",
+        f"Modified:      {temporal.updated}",
+    ]
 
 
 def _content_settings_line(store_path) -> str:
