@@ -51,9 +51,10 @@ class TestFdmaFrequency:
         with pytest.raises(ValueError, match="not a GLONASS FDMA band"):
             glonass_fdma_frequency_hz(band, 0)
 
-    @pytest.mark.parametrize("channel", [-8, 13, [0, 13]])
+    @pytest.mark.parametrize("channel", [-8, 25, [0, 25]])
     def test_refuses_channel_out_of_range(self, channel):
-        with pytest.raises(ValueError, match=r"outside -7\.\.\.12"):
+        # -7...+24: every channel GLONASS has used (Metadata SINEX 1.10, 3.3)
+        with pytest.raises(ValueError, match=r"outside -7\.\.\.24"):
             glonass_fdma_frequency_hz("G1", channel)
 
     def test_refuses_non_integer_channel(self):

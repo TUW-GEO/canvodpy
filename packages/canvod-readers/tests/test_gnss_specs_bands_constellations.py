@@ -119,7 +119,7 @@ class TestGLONASS:
 
     def test_static_svs(self):
         glo = GLONASS()
-        assert len(glo.svs) == 24
+        assert len(glo.svs) == 30  # R01-R30: slots 25+ in IGS metadata and SBF
         assert glo.svs[0] == "R01"
 
     def test_channel_lookup(self):

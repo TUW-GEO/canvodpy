@@ -156,49 +156,25 @@ def svid_to_sv(svid: int) -> str:
 # (their freq is slot-dependent and looked up via glonass_freq_hz()).
 # L-Band MSS ("LBd") has no fixed carrier and is intentionally absent.
 #
-# _X_BP aliases are typed as Any to work around pint's incomplete type stubs
-# (BAND_PROPERTIES ClassVars resolve to Quantity[Unknown] in Pylance).
-# Runtime values are pint.Quantity[float] in MHz.
+# Typed as Any to work around pint's incomplete type stubs (BAND_PROPERTIES
+# ClassVars resolve to Quantity[Unknown] in Pylance). Runtime values are
+# pint.Quantity[float] in MHz.
 # ---------------------------------------------------------------------------
 
-_GPS_BP: Any = GPS.BAND_PROPERTIES
-_QZSS_BP: Any = QZSS.BAND_PROPERTIES
-_GLONASS_BP: Any = GLONASS.BAND_PROPERTIES
-_BEIDOU_BP: Any = BEIDOU.BAND_PROPERTIES
-_IRNSS_BP: Any = IRNSS.BAND_PROPERTIES
-_GALILEO_BP: Any = GALILEO.BAND_PROPERTIES
-_SBAS_BP: Any = SBAS.BAND_PROPERTIES
-
-_BAND_FREQ: dict[tuple[str, str], Any] = {
-    # GPS
-    ("G", "L1"): _GPS_BP["L1"]["freq"],
-    ("G", "L2"): _GPS_BP["L2"]["freq"],
-    ("G", "L5"): _GPS_BP["L5"]["freq"],
-    # QZSS
-    ("J", "L1"): _QZSS_BP["L1"]["freq"],
-    ("J", "L2"): _QZSS_BP["L2"]["freq"],
-    ("J", "L5"): _QZSS_BP["L5"]["freq"],
-    ("J", "L6"): _QZSS_BP["L6"]["freq"],
-    # GLONASS — G3 CDMA only; FDMA (G1, G2) resolved via glonass_freq_hz()
-    ("R", "G3"): _GLONASS_BP["G3"]["freq"],
-    # BeiDou
-    ("C", "B1C"): _BEIDOU_BP["B1C"]["freq"],
-    ("C", "B2a"): _BEIDOU_BP["B2a"]["freq"],
-    ("C", "B2b"): _BEIDOU_BP["B2b"]["freq"],
-    ("C", "B1I"): _BEIDOU_BP["B1I"]["freq"],
-    ("C", "B3I"): _BEIDOU_BP["B3I"]["freq"],
-    # NavIC / IRNSS
-    ("I", "L5"): _IRNSS_BP["L5"]["freq"],
-    # Galileo
-    ("E", "E1"): _GALILEO_BP["E1"]["freq"],
-    ("E", "E5a"): _GALILEO_BP["E5a"]["freq"],
-    ("E", "E5b"): _GALILEO_BP["E5b"]["freq"],
-    ("E", "E6"): _GALILEO_BP["E6"]["freq"],
-    ("E", "E5"): _GALILEO_BP["E5"]["freq"],
-    # SBAS
-    ("S", "L1"): _SBAS_BP["L1"]["freq"],
-    ("S", "L5"): _SBAS_BP["L5"]["freq"],
+_SYSTEM_BAND_PROPERTIES: dict[str, Any] = {
+    "G": GPS.BAND_PROPERTIES,
+    "R": GLONASS.BAND_PROPERTIES,  # class level: G3, G1a, G2a; no G1/G2
+    "E": GALILEO.BAND_PROPERTIES,
+    "C": BEIDOU.BAND_PROPERTIES,
+    "J": QZSS.BAND_PROPERTIES,
+    "S": SBAS.BAND_PROPERTIES,
+    "I": IRNSS.BAND_PROPERTIES,
 }
+
+
+def _band_freq(system: str, band: str) -> Any:
+    """Carrier frequency of a band, or None (FDMA G1/G2, L-Band MSS)."""
+    return _SYSTEM_BAND_PROPERTIES.get(system, {}).get(band, {}).get("freq")
 
 
 # ---------------------------------------------------------------------------
@@ -255,7 +231,7 @@ class SignalDef:  # pylint: disable=too-many-instance-attributes
 
 # fmt: off
 # Raw signal definitions: (num, signal_type, system, band, rinex_obs, code, cn0_no_offset)
-# Frequencies are looked up from _BAND_FREQ at build time.
+# Frequencies are looked up with _band_freq() at build time.
 # Source: RefGuide-4.14.0, Table 4.1.10, p. 256.
 # Signals marked "Reserved" or "Tentative" are omitted unless observed in data.
 _RAW: tuple[tuple[Any, ...], ...] = (
@@ -318,7 +294,7 @@ _SIGNAL_DEFS: tuple[SignalDef, ...] = tuple(
         number=num,
         signal_type=sig_type,
         system=sys,
-        freq=_BAND_FREQ.get((sys, band)),  # None for FDMA G1/G2 and L-Band MSS
+        freq=_band_freq(sys, band),  # None for FDMA G1/G2 and L-Band MSS
         rinex_obs=rinex,
         band=band,
         code=code,

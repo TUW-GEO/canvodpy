@@ -3,17 +3,28 @@
 Observation codes, valid ranges, and system-specific constraints
 based on RINEX Version 3.04 specification (November 23, 2018).
 
-Tables extracted from:
-- Table 4: GPS Observation Codes
-- Table 5: GLONASS Observation Codes
-- Table 6: Galileo Observation Codes
-- Table 7: SBAS Observation Codes
-- Table 8: QZSS Observation Codes
-- Table 9: BDS Observation Codes
-- Table 10: IRNSS Observation Codes
+The band tables (``GPS_BANDS`` ... ``IRNSS_BANDS``, ``VALID_OBS_CODES``)
+are built from the constellation classes in
+:mod:`~canvod.readers.gnss_specs.constellations`, the one source of band
+names, frequencies, bandwidths and observation codes (RINEX 3.04
+Tables 4-10, plus the RINEX 4 codes named there). The GLONASS FDMA plan
+lives in :mod:`~canvod.readers.gnss_specs.glonass_fdma`.
 """
 
 from typing import Final
+
+from canvod.readers.gnss_specs.constants import UREG
+from canvod.readers.gnss_specs.constellations import (
+    BEIDOU,
+    GALILEO,
+    GLONASS,
+    GPS,
+    IRNSS,
+    QZSS,
+    SBAS,
+    ConstellationBase,
+)
+from canvod.readers.gnss_specs.glonass_fdma import GLONASS_FREQ_NUMBERS
 
 # Type aliases for band tables
 BandCodes = set[str]
@@ -36,199 +47,38 @@ SYSTEM_NAMES: Final[dict[str, str]] = {
 }
 
 # ========================================
-# GPS (Table 4)
+# Bands and observation codes per system
 # ========================================
-GPS_BANDS: Final[BandTable] = {
-    "1": {
-        "name": "L1",
-        "frequency": 1575.42,  # MHz
-        "bandwidth": 30.69,  # MHz
-        "codes": {"C", "S", "L", "X", "P", "W", "Y", "M", "N"},
-    },
-    "2": {
-        "name": "L2",
-        "frequency": 1227.60,
-        "bandwidth": 30.69,
-        "codes": {"C", "D", "S", "L", "X", "P", "W", "Y", "M", "N"},
-    },
-    "5": {
-        "name": "L5",
-        "frequency": 1176.45,
-        "bandwidth": 24.0,
-        "codes": {"I", "Q", "X"},
-    },
-}
+# Derived from the constellation classes in ``constellations.py``, which
+# cite the ICD of every frequency and bandwidth. Nothing is restated here.
 
-# ========================================
-# GLONASS (Table 5)
-# ========================================
-GLONASS_BANDS: Final[BandTable] = {
-    "1": {
-        "name": "G1",
-        "frequency_base": 1602.0,  # MHz, channel k at base + k * spacing
-        "channel_spacing": 0.5625,  # MHz (9/16), FDMA ICD 5.1, Table 3.1
-        "bandwidth": 9.0,
-        "codes": {"C", "P"},
-    },
-    "2": {
-        "name": "G2",
-        "frequency_base": 1246.0,  # MHz, channel k at base + k * spacing
-        "channel_spacing": 0.4375,  # MHz (7/16), FDMA ICD 5.1, Table 3.1
-        "bandwidth": 9.0,
-        "codes": {"C", "P"},
-    },
-    "3": {
-        "name": "G3",
-        "frequency": 1202.025,
-        "bandwidth": 20.46,  # main lobe, see GLONASS in constellations.py
-        "codes": {"I", "Q", "X"},
-    },
-    "4": {
-        "name": "G1a",
-        "frequency": 1600.995,
-        "bandwidth": 4.092,  # main lobe, see GLONASS in constellations.py
-        "codes": {"A", "B", "X"},
-    },
-    "6": {
-        "name": "G2a",
-        "frequency": 1248.06,
-        "bandwidth": 4.092,  # main lobe, see GLONASS in constellations.py
-        "codes": {"A", "B", "X"},
-    },
-}
 
-# GLONASS frequency numbers
-GLONASS_FREQ_NUMBERS: Final[list[int]] = list(range(-7, 13))  # -7 to +12
+def _band_table(constellation: ConstellationBase) -> BandTable:
+    """RINEX band number -> band name, frequency, bandwidth and codes.
 
-# ========================================
-# Galileo (Table 6)
-# ========================================
-GALILEO_BANDS: Final[BandTable] = {
-    "1": {
-        "name": "E1",
-        "frequency": 1575.42,
-        "bandwidth": 24.552,
-        "codes": {"A", "B", "C", "X", "Z"},
-    },
-    "5": {
-        "name": "E5a",
-        "frequency": 1176.45,
-        "bandwidth": 20.46,
-        "codes": {"I", "Q", "X"},
-    },
-    "7": {
-        "name": "E5b",
-        "frequency": 1207.14,
-        "bandwidth": 20.46,
-        "codes": {"I", "Q", "X"},
-    },
-    "8": {
-        "name": "E5",
-        "frequency": 1191.795,
-        "bandwidth": 51.15,
-        "codes": {"I", "Q", "X"},
-    },
-    "6": {
-        "name": "E6",
-        "frequency": 1278.75,
-        "bandwidth": 40.92,
-        "codes": {"A", "B", "C", "X", "Z"},
-    },
-}
+    Frequency and bandwidth are in MHz. The codes are the RINEX attributes
+    of the band; the lowercase RINEX 2 markers of ``BAND_CODES`` are left
+    out (see ``V2_CODE_*`` in ``constellations.py``).
+    """
+    table: BandTable = {}
+    for number, name in constellation.BANDS.items():
+        props = constellation.BAND_PROPERTIES[name]
+        table[number] = {
+            "name": name,
+            "frequency": float(props["freq"].to(UREG.MHz).magnitude),
+            "bandwidth": float(props["bandwidth"].to(UREG.MHz).magnitude),
+            "codes": {c for c in constellation.BAND_CODES[name] if c.isupper()},
+        }
+    return table
 
-# ========================================
-# SBAS (Table 7)
-# ========================================
-SBAS_BANDS: Final[BandTable] = {
-    "1": {
-        "name": "L1",
-        "frequency": 1575.42,
-        "codes": {"C"},
-    },
-    "5": {
-        "name": "L5",
-        "frequency": 1176.45,
-        "codes": {"I", "Q", "X"},
-    },
-}
 
-# ========================================
-# QZSS (Table 8)
-# ========================================
-QZSS_BANDS: Final[BandTable] = {
-    "1": {
-        "name": "L1",
-        "frequency": 1575.42,
-        "codes": {"C", "S", "L", "X", "Z"},
-    },
-    "2": {
-        "name": "L2",
-        "frequency": 1227.60,
-        "codes": {"S", "L", "X"},
-    },
-    "5": {
-        "name": "L5",
-        "frequency": 1176.45,
-        "codes": {"I", "Q", "X", "D", "P", "Z"},
-    },
-    "6": {
-        "name": "L6",
-        "frequency": 1278.75,
-        "codes": {"S", "L", "X", "E", "Z"},
-    },
-}
-
-# ========================================
-# BeiDou (Table 9)
-# ========================================
-BEIDOU_BANDS: Final[BandTable] = {
-    "2": {
-        "name": "B1-2",
-        "frequency": 1561.098,
-        "codes": {"I", "Q", "X"},
-    },
-    "1": {
-        "name": "B1",
-        "frequency": 1575.42,
-        "codes": {"D", "P", "X", "A", "N"},
-    },
-    "5": {
-        "name": "B2a",
-        "frequency": 1176.45,
-        "codes": {"D", "P", "X"},
-    },
-    "7": {
-        "name": "B2b",
-        "frequency": 1207.140,
-        "codes": {"I", "Q", "X", "D", "P", "Z"},
-    },
-    "8": {
-        "name": "B2",
-        "frequency": 1191.795,
-        "codes": {"D", "P", "X"},
-    },
-    "6": {
-        "name": "B3",
-        "frequency": 1268.52,
-        "codes": {"I", "Q", "X", "A"},
-    },
-}
-
-# ========================================
-# IRNSS (Table 10)
-# ========================================
-IRNSS_BANDS: Final[BandTable] = {
-    "5": {
-        "name": "L5",
-        "frequency": 1176.45,
-        "codes": {"A", "B", "C", "X"},
-    },
-    "9": {
-        "name": "S",
-        "frequency": 2492.028,
-        "codes": {"A", "B", "C", "X"},
-    },
-}
+GPS_BANDS: Final[BandTable] = _band_table(GPS())
+GLONASS_BANDS: Final[BandTable] = _band_table(GLONASS())
+GALILEO_BANDS: Final[BandTable] = _band_table(GALILEO())
+SBAS_BANDS: Final[BandTable] = _band_table(SBAS())
+QZSS_BANDS: Final[BandTable] = _band_table(QZSS())
+BEIDOU_BANDS: Final[BandTable] = _band_table(BEIDOU())
+IRNSS_BANDS: Final[BandTable] = _band_table(IRNSS())
 
 # ========================================
 # Combined System Observation Codes

@@ -7,6 +7,7 @@ needed before matching auxiliary data (SP3, CLK) with reader output or
 writing to Icechunk.
 """
 
+import warnings
 from collections.abc import Hashable
 from typing import Any, overload
 
@@ -243,11 +244,14 @@ def pad_to_global_sid(
 
     # Accumulate SIDs that fall outside the constellation model's universe.
     # These are logged once per receiver run by the pipeline (not per file).
+    # SIDs among them that hold data are dropped by the reindex below: say
+    # so, with their cell counts (#719).
     if "sid" in ds.coords:
         ds_sids = set(ds.sid.values)
         unknown_sids = ds_sids - global_sid_set
         if unknown_sids:
             _accumulated_not_in_global_space.update(unknown_sids)
+            _warn_dropped_sids(ds, sorted(unknown_sids, key=str))
 
     # Filter to keep_sids if provided
     if keep_sids is not None and len(keep_sids) > 0:
@@ -267,6 +271,53 @@ def pad_to_global_sid(
         {"sid": np.array(sids, dtype=object)}, fill_value=_pad_fill_values(ds)
     )
     return _fill_sid_coords_from_sid_strings(ds_padded, mapper)
+
+
+class DroppedSignalsWarning(UserWarning):
+    """Padding to the global signal list dropped signals that hold data."""
+
+
+def _data_cells(ds: xr.Dataset, sids: list[str]) -> dict[str, int]:
+    """Cells per sid that hold a value in any data variable with a sid axis.
+
+    A cell is one (epoch, sid) position, or one sid when there is no
+    epoch axis. Missing values are NaN, or ``_FillValue`` for integers.
+    """
+    sub = ds.sel(sid=sids)
+    held: np.ndarray | None = None
+    for var in sub.data_vars.values():
+        if "sid" not in var.dims:
+            continue
+        values = var.transpose(..., "sid").values
+        fill = var.attrs.get("_FillValue")
+        if np.issubdtype(values.dtype, np.floating):
+            has = ~np.isnan(values)
+        elif fill is not None:
+            has = values != fill
+        else:
+            has = np.ones(values.shape, dtype=bool)
+        has = has.reshape(-1, len(sids)) if has.ndim > 1 else has[None, :]
+        held = has if held is None else (held | has)
+    if held is None:
+        return {}
+    counts = held.sum(axis=0)
+    return {s: int(c) for s, c in zip(sids, counts, strict=True) if c}
+
+
+def _warn_dropped_sids(ds: xr.Dataset, unknown_sids: list[str]) -> None:
+    """Warn about signals outside the global signal list that hold data."""
+    cells = _data_cells(ds, unknown_sids)
+    if not cells:
+        return
+    listed = ", ".join(f"{s} ({n})" for s, n in cells.items())
+    msg = (
+        f"Padding to the global signal list drops {len(cells)} signals that "
+        f"hold data, {sum(cells.values())} cells in all (cells per signal): "
+        f"{listed}. They are not in the signal list of "
+        "canvod.readers.gnss_specs.constellations (band, code or satellite "
+        "unknown). Pass pad_global_sid=False to keep them."
+    )
+    warnings.warn(msg, DroppedSignalsWarning, stacklevel=3)
 
 
 def _pad_fill_values(ds: xr.Dataset) -> dict[Hashable, Any]:

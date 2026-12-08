@@ -397,10 +397,12 @@ class GLONASS(ConstellationBase):
 
     References
     ----------
-      - Band numbers, codes and CDMA band (G1a, G2a, G3) center frequencies
-        from RINEX v3.04: http://acc.igs.org/misc/rinex304.pdf (Table 5).
-        Note that Table 5 lists k = -7...+12; the channel range used here
-        is the FDMA ICD's.
+      - Band numbers and codes from RINEX v3.04:
+        http://acc.igs.org/misc/rinex304.pdf (Table 5). Note that Table 5
+        lists k = -7...+12; the channel range used here is the FDMA ICD's.
+      - CDMA band (G1a, G2a, G3) center frequencies 1600.995, 1248.06 and
+        1202.025 MHz from the CDMA ICDs L1, L2 and L3, Edition 1.0 (2016),
+        2.1 (signal generation; carrier frequency, nominal value).
       - FDMA equations, channel range K = -7...+6 ("All GLONASS SVs
         launched after 2005") and per-channel bandwidth (+/-0.511 MHz, i.e.
         1.022 MHz) from the GLONASS FDMA ICD, Edition 5.1 (2008):
@@ -432,6 +434,10 @@ class GLONASS(ConstellationBase):
         copies at web.archive.org).
       - Frequency channel of each satellite on a date: IGS satellite
         metadata, see :func:`~canvod.readers.gnss_specs.glonass_fdma.glonass_channel`.
+      - Slots: R01-R24 are the 24 orbital slots; the IGS satellite metadata
+        (SATELLITE/PRN) also assigns R25-R29 to satellites outside them, and
+        Septentrio SBF decodes R25-R30 (RefGuide-4.14.0, Table 4.1.9). The
+        static list therefore holds R01-R30.
 
     G1/G2 is treated as a single band here, although it consists of sub-bands
     according to FDMA. The aggregate center frequency and bandwidth are
@@ -517,7 +523,7 @@ class GLONASS(ConstellationBase):
         """Initialize GLONASS constellation with FDMA channel assignments."""
         super().__init__(
             constellation="GLONASS",
-            static_svs=[f"R{i:02d}" for i in range(1, 25)],
+            static_svs=[f"R{i:02d}" for i in range(1, 31)],
             aggregate_fdma=aggregate_fdma,
         )
         if glonass_channel_pth is None or not glonass_channel_pth.exists():
@@ -680,11 +686,10 @@ class IRNSS(ConstellationBase):
 
     - Band numbers and codes from RINEX v3.04 Guide:
       http://acc.igs.org/misc/rinex304.pdf (Table 10).
-    - L5 frequencies and bandwidths from NavIC ICD:
-      https://www.isro.gov.in/media_isro/pdf/Publications/Vispdf/Pdf2017/1a_messgingicd_receiver_incois_approved_ver_1.2.pdf
-      (Table 1).
-    - S band frequency and bandwidth from Navipedia:
-      https://gssc.esa.int/navipedia/index.php/IRNSS_Signal_Plan#cite_note-IRNSS_ICD-2
+    - L5 and S frequencies and bandwidths (24 MHz, 16.5 MHz) from the
+      IRNSS Signal-in-Space ICD for SPS, Version 1.1 (ISRO, 2017):
+      https://www.isro.gov.in/media_isro/pdf/SateliteNavigation/irnss_sps_icd_version1.1-2017.pdf
+      (Table 1: Carrier Frequencies and bandwidths).
 
     """
 
@@ -713,11 +718,15 @@ class QZSS(ConstellationBase):
 
     - Band numbers and codes from RINEX v3.04 Guide:
       http://acc.igs.org/misc/rinex304.pdf (Table 8).
-    - L1, L2, L5 frequencies and bandwidths from QZSS ICD:
-      https://qzss.go.jp/en/technical/download/pdf/ps-is-qzss/is-qzss-pnt-006.pdf?t=1757949673838
-      (Table 3.1.2-1).
-    - L6 frequency and bandwidth from Navipedia:
-      https://gssc.esa.int/navipedia/index.php?title=QZSS_Signal_Plan
+    - L1, L2, L5 frequencies and bandwidths from IS-QZSS-PNT-006 (2024):
+      https://qzss.go.jp/en/technical/download/pdf/ps-is-qzss/is-qzss-pnt-006.pdf
+      (3.1.2, Table 3.1.2-1).
+    - L6 frequency and bandwidth (42.0 MHz, +/-21.0 MHz) from IS-QZSS-L6-008:
+      https://qzss.go.jp/en/technical/download/pdf/ps-is-qzss/is-qzss-l6-008.pdf
+      (3.1.2, Table 3.1.2-1).
+    - L1 code ``E`` (L1C/B, IS-QZSS-PNT-006 3.1.3) from RINEX 4.02:
+      https://files.igs.org/pub/data/format/rinex_4.02.pdf (Table 14); RINEX
+      3.04 has no code for it. Septentrio SBF signal 38 is L1C/B.
 
     Note:
     ----
@@ -735,7 +744,7 @@ class QZSS(ConstellationBase):
         "6": "L6",
     }
     BAND_CODES: ClassVar[dict[str, list[str]]] = {
-        "L1": ["C", "S", "L", "X", "Z"],
+        "L1": ["C", "E", "S", "L", "X", "Z"],
         "L2": ["S", "L", "X"],
         "L5": ["I", "Q", "X", "D", "P", "Z"],
         "L6": ["S", "L", "X", "E", "Z"],

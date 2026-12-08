@@ -189,6 +189,10 @@ slot gets another satellite. `glonass_channel` looks it up for a slot and a
 date; `glonass_carrier_frequency_hz` adds the frequency plan.
 This module-level `glonass_channel` takes a slot (`"R25"`), while
 `SatelliteCatalog.glonass_channel` above takes a satellite's SVN (`"R807"`).
+Channels `-7` to `+24` are accepted, every channel GLONASS has used: `0` to
+`24` until 1998, `0` to `12` until 2005, `-7` to `+6` since (IGS Satellite
+Metadata File Description 1.10, section 3.3). The metadata file holds
+channels up to 24 for satellites of the 1990s.
 
 ```python
 from canvod.readers.gnss_specs import (

@@ -112,12 +112,17 @@ class Bands(BaseModel):
 
     @staticmethod
     def _make_groups(aggregate_fdma: bool) -> dict[str, list[str]]:
-        """Build overlapping groups depending on FDMA aggregation."""
+        """Build overlapping groups depending on FDMA aggregation.
+
+        Band names carry no system: ``"L1"`` stands for GPS, SBAS and QZSS
+        L1, ``"L5"`` for GPS, SBAS, QZSS and IRNSS L5. Every name is a key
+        of ``BAND_PROPERTIES`` (tested).
+        """
         if aggregate_fdma:
             return {
-                "group_1": ["L1", "E1", "B1I", "B1C", "S", "J1"],
-                "group_2": ["L5", "E5a", "B2a", "S", "J5", "I5"],
-                "group_3": ["L2", "G2", "E5b", "B2b", "B2I", "B2", "G2a"],
+                "group_1": ["L1", "E1", "B1I", "B1C"],
+                "group_2": ["L5", "E5a", "B2a"],
+                "group_3": ["L2", "G2", "E5b", "B2b", "B2", "G2a"],
                 "group_4": ["E5a", "E5b", "E5"],
                 "group_5": ["B2a", "B2b", "B2"],
                 "group_6": ["E6", "B3I", "L6"],
@@ -126,9 +131,9 @@ class Bands(BaseModel):
                 "group_9": ["G3"],
             }
         return {
-            "group_1": ["L1", "E1", "B1I", "B1C", "S", "J1"],
-            "group_2": ["L5", "E5a", "B2a", "S", "J5", "I5"],
-            "group_3": ["L2", "E5b", "B2b", "B2I", "B2", "G2a"],
+            "group_1": ["L1", "E1", "B1I", "B1C"],
+            "group_2": ["L5", "E5a", "B2a"],
+            "group_3": ["L2", "E5b", "B2b", "B2", "G2a"],
             "group_4": ["E5a", "E5b", "E5"],
             "group_5": ["B2a", "B2b", "B2"],
             "group_6": ["E6", "B3I", "L6"],

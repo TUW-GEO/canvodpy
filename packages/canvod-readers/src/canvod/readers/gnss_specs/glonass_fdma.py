@@ -1,12 +1,14 @@
 """GLONASS FDMA carrier frequencies and frequency channels.
 
-The one place in canvod-readers that turns a GLONASS frequency channel into
-a carrier frequency, and a satellite into its frequency channel:
+The one place in canvod-readers that holds the GLONASS FDMA frequency plan,
+turns a frequency channel into a carrier frequency, and a satellite into its
+frequency channel:
 
+- :data:`GLONASS_FDMA_PLAN_MHZ`: base frequency and channel spacing of G1
+  and G2. The band tables (``constellations``, ``validation_constants``) and
+  the SBF decoder read them from here.
 - :func:`glonass_fdma_frequency_hz`: the FDMA frequency plan,
-  ``f = frequency_base + k * channel_spacing`` for channel ``k``, with the
-  band constants from
-  :data:`~canvod.readers.gnss_specs.validation_constants.GLONASS_BANDS`.
+  ``f = frequency_base + k * channel_spacing`` for channel ``k``.
 - :func:`glonass_channel`: the frequency channel a GLONASS satellite (slot,
   e.g. ``"R25"``) used on a date, from the IGS satellite metadata
   (:class:`~canvod.readers.gnss_specs.satellite_catalog.SatelliteCatalog`).
@@ -16,9 +18,15 @@ a carrier frequency, and a satellite into its frequency channel:
 
 References
 ----------
-GLONASS FDMA ICD, Edition 5.1 (2008), 3.3.1.1 Frequency plan, Table 3.1:
-``f_K1 = 1602 MHz + K * 9/16 MHz`` and ``f_K2 = 1246 MHz + K * 7/16 MHz``.
-RINEX 3.04, Table 5, lists ``K = -7...+12``.
+- GLONASS FDMA ICD, Edition 5.1 (2008), 3.3.1.1 Frequency plan, Table 3.1:
+  ``f_K1 = 1602 MHz + K * 562.5 kHz`` and ``f_K2 = 1246 MHz + K * 437.5 kHz``;
+  channels ``K = -7...+6`` for all satellites launched after 2005.
+- RINEX 3.04, Table 5: ``k = -7...+12``.
+- IGS Satellite Metadata File Description 1.10 (Steigenberger and
+  Montenbruck, 2024, doi:10.57677/metadata-sinex), 3.3 GLONASS Frequency
+  Channel Number: the same equations; channels ``k = 0...24`` in the
+  initial design, ``0...12`` from 1998 and ``-7...+6`` from 2005. The
+  metadata file holds channels up to 24 for satellites of the 1990s.
 
 Examples
 --------
@@ -32,14 +40,9 @@ Examples
 from __future__ import annotations
 
 from functools import cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import numpy as np
-
-from canvod.readers.gnss_specs.validation_constants import (
-    GLONASS_BANDS,
-    GLONASS_FREQ_NUMBERS,
-)
 
 if TYPE_CHECKING:
     from datetime import date
@@ -49,21 +52,24 @@ if TYPE_CHECKING:
     from canvod.readers.gnss_specs.satellite_catalog import SatelliteCatalog
 
 
-def _mhz(value: object) -> float:
-    if not isinstance(value, float | int):
-        msg = f"expected a frequency in MHz, got {value!r}"
-        raise TypeError(msg)
-    return float(value)
+#: GLONASS FDMA band -> (frequency_base, channel_spacing) in MHz.
+#: GLONASS FDMA ICD 5.1, 3.3.1.1, Table 3.1.
+GLONASS_FDMA_PLAN_MHZ: Final[dict[str, tuple[float, float]]] = {
+    "G1": (1602.0, 0.5625),
+    "G2": (1246.0, 0.4375),
+}
 
+#: Frequency channels RINEX 3.04 allows in its header (Table 5).
+GLONASS_FREQ_NUMBERS: Final[list[int]] = list(range(-7, 13))
+
+#: Every frequency channel GLONASS has used: 0...24 (initial design),
+#: 0...12 (1998), -7...+6 (2005). Metadata SINEX 1.10, 3.3.
+GLONASS_CHANNELS_EVER_USED: Final[range] = range(-7, 25)
 
 #: FDMA band name -> (frequency_base, channel_spacing) in Hz.
 _FDMA_BANDS_HZ: dict[str, tuple[float, float]] = {
-    str(spec["name"]): (
-        _mhz(spec["frequency_base"]) * 1e6,
-        _mhz(spec["channel_spacing"]) * 1e6,
-    )
-    for spec in GLONASS_BANDS.values()
-    if "channel_spacing" in spec
+    band: (base * 1e6, spacing * 1e6)
+    for band, (base, spacing) in GLONASS_FDMA_PLAN_MHZ.items()
 }
 
 #: GLONASS FDMA band names (``"G1"``, ``"G2"``).
@@ -105,7 +111,8 @@ def glonass_fdma_frequency_hz(band: str, channel: ArrayLike) -> NDArray[np.float
     band : str
         ``"G1"`` or ``"G2"``.
     channel : int or array of int
-        Frequency channel ``k``, in ``-7...+12`` (RINEX 3.04, Table 5).
+        Frequency channel ``k``, in ``-7...+24``: every channel GLONASS has
+        used (:data:`GLONASS_CHANNELS_EVER_USED`).
 
     Returns
     -------
@@ -116,17 +123,18 @@ def glonass_fdma_frequency_hz(band: str, channel: ArrayLike) -> NDArray[np.float
     ------
     ValueError
         If ``band`` is not a GLONASS FDMA band or a channel is outside
-        ``-7...+12``.
+        ``-7...+24``.
     """
     base_hz, spacing_hz = fdma_base_and_spacing_hz(band)
     k = np.asarray(channel)
     if not np.issubdtype(k.dtype, np.integer):
         msg = f"GLONASS frequency channels are integers, got {k.dtype}"
         raise ValueError(msg)
-    if not np.isin(k, GLONASS_FREQ_NUMBERS).all():
+    used = GLONASS_CHANNELS_EVER_USED
+    if not ((k >= used.start) & (k < used.stop)).all():
         msg = (
             f"GLONASS frequency channel {channel} is outside "
-            f"{GLONASS_FREQ_NUMBERS[0]}...{GLONASS_FREQ_NUMBERS[-1]}"
+            f"{used.start}...{used.stop - 1}"
         )
         raise ValueError(msg)
     return base_hz + k.astype(np.float64) * spacing_hz
