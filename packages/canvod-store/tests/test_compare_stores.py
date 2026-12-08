@@ -471,7 +471,7 @@ def test_log_book_in_one_store_only_is_reported(tmp_path) -> None:
 
 
 def test_former_per_file_group_attributes_are_ignored(tmp_path) -> None:
-    # Stores written before v1.2.0 carry the first file's hash, name and
+    # Stores written before v2.0.0 carry the first file's hash, name and
     # path on the group; stores written since do not (#693).
     ds = _gnss_ds(seed=0)
     old = ds.copy(deep=True)
