@@ -51,6 +51,11 @@ and the phase runs on its own over any range of days already in the GNSS
 store, for example once after a backlog. The GNSS phase no longer reads
 its days back.
 
+*Amended 2026-12-08 (#444, ADR 0026), from v2.0.0.* The summary state is
+kept per group, as the summaries are. A rebase onto commits of another
+run that wrote other groups keeps it; only a new plan of the unit, after a commit to
+the same group, reads the rows that run added.
+
 ## Considered options
 
 - **Fix each growing step on its own** (read-back, summary, log-book

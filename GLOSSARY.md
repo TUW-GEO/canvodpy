@@ -168,6 +168,12 @@ One processing of a site's receiver-days, started from the command line,
 Python or a scheduler such as Airflow; all behave the same.
 _Avoid_: job, pipeline execution
 
+**Concurrent runs**:
+Runs that write one store at the same time, on one machine or on several.
+Each commits on its own; a run whose commit overlaps another's waits for
+it or plans its days again.
+_Avoid_: parallel writes, distributed writes, distributed run
+
 **Run history**:
 The record canvodpy keeps on one machine of every run: its settings,
 progress, timings, machine and problems.

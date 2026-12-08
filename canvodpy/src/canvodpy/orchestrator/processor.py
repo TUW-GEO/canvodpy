@@ -2086,11 +2086,11 @@ class RinexDataProcessor:
         # (same weak-stub class as canvod-store/store.py's overrides).
         group = root[receiver_name]
         store_vars = set()
-        for name in group.array_keys():  # ty: ignore[unresolved-attribute]
+        for name in group.array_keys():  # ty: ignore[missing-union-attribute]
             if name == append_dim:
                 continue
             arr = group[name]  # ty: ignore[invalid-argument-type]
-            dims = getattr(arr.metadata, "dimension_names", None) or ()  # ty: ignore[unresolved-attribute]
+            dims = getattr(arr.metadata, "dimension_names", None) or ()  # ty: ignore[missing-union-attribute]
             if append_dim in dims:
                 store_vars.add(name)
 
@@ -5611,7 +5611,7 @@ class RinexDataProcessor:
                     zmeta = zarr.open_group(session.store, mode="r")[
                         f"{receiver_name}/metadata/table"
                     ]
-                    data = {col: zmeta[col][:] for col in zmeta.array_keys()}  # ty: ignore[invalid-argument-type, not-subscriptable, unresolved-attribute]
+                    data = {col: zmeta[col][:] for col in zmeta.array_keys()}  # ty: ignore[invalid-argument-type, not-subscriptable, missing-union-attribute]
                     df = pl.DataFrame(data)
 
                 # Cast datetime columns
@@ -5848,7 +5848,7 @@ class DistributedRinexDataProcessor(RinexDataProcessor):
             config=self._config,
         )
 
-        return [f.name for f in rinex_files_sorted]  # ty: ignore[invalid-return-type]
+        return [f.name for f in rinex_files_sorted]  # ty: ignore[invalid-explicit-return]
 
     @deprecated(
         "parsed_rinex_data_gen_parallel() is left over from development and will be removed with the next major version. "

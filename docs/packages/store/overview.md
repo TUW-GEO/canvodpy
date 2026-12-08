@@ -419,7 +419,7 @@ written (files skipped as already ingested do not count, and a file
 written twice counts once): a changed input file shows as a `files`
 difference naming the hashes found in one store only. A log book that
 cannot be read, or that only one store has, is a `files` difference
-too. Stores written before v1.2.0 also carry the first file's
+too. Stores written before v2.0.0 also carry the first file's
 `File Hash`, `canonical_name` and `physical_path` on each group; these
 attributes are left out of the comparison (`FORMER_GROUP_ATTRIBUTES`),
 so such a store and a newer one still match. The rest

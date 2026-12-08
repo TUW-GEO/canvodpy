@@ -36,7 +36,7 @@ def test_transient_errors_are_retried(exc):
 
 def test_a_windows_sharing_violation_is_retried():
     exc = PermissionError(13, "The process cannot access the file")
-    exc.winerror = 32  # set by Windows only  # ty: ignore[unresolved-attribute]
+    exc.winerror = 32  # set by Windows only  # ty: ignore[missing-attribute]
     _assert_retried(exc)
 
 

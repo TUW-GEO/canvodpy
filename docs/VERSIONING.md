@@ -106,7 +106,7 @@ kind of change:
 |---|---|
 | Bug fix only | the next patch version |
 | A new setting, a new feature, or a deprecation | the next minor version |
-| Removal of deprecated code, or a change to the store format | the next major version |
+| Removal of deprecated code (its logic; the name stays as a stub), deletion of the stubs of the previous major version, or a change to the store format | the next major version |
 
 The next versions are the
 [milestones](https://github.com/TUW-GEO/canvodpy/milestones) of the
@@ -166,11 +166,15 @@ just tag-release                                  # on the merged commit on main
 ## Deprecation policy
 
 Superseded public code is deprecated with the `deprecated` decorator of
-canvod-utils and removed only with the next major version
-([ADR 0005](adr/0005-deprecate-until-next-major.md)). The documentation
-describes only the code to use: guides and examples leave deprecated code
-out, and the API reference hides everything that carries the decorator,
-and every argument named by its companion `deprecated_argument`
+canvod-utils and keeps working until the next major version
+([ADR 0005](adr/0005-deprecate-until-next-major.md)). That version removes
+its logic but keeps the name as a stub, marked `removed`, that raises
+`RemovedError` with a message naming the replacement; the major version
+after deletes the stub ([ADR 0027](adr/0027-removed-code-leaves-a-stub.md)).
+The documentation describes only the code to use: guides and examples
+leave deprecated and removed code out, and the API reference hides
+everything that carries `deprecated` or `removed`, and every argument
+named by `deprecated_argument` or `removed_argument`
 (`scripts/griffe_hide_deprecated.py`).
 
 ---

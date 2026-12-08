@@ -1282,10 +1282,10 @@ class Rnxv2Obs(GNSSDataReader, BaseModel):
                     freq_min = center_frequency - (bw / 2.0)
                     freq_max = center_frequency + (bw / 2.0)
                     band_freq_cache[band] = (
-                        float(center_frequency.m_as(UREG.MHz)),  # ty: ignore[call-non-callable]
-                        float(freq_min.m_as(UREG.MHz)),  # ty: ignore[unresolved-attribute]
-                        float(freq_max.m_as(UREG.MHz)),  # ty: ignore[unresolved-attribute]
-                        float(bw.m_as(UREG.MHz)),  # ty: ignore[call-non-callable]
+                        float(center_frequency.m_as(UREG.MHz)),  # ty: ignore[not-callable]
+                        float(freq_min.m_as(UREG.MHz)),  # ty: ignore[missing-union-attribute]
+                        float(freq_max.m_as(UREG.MHz)),  # ty: ignore[missing-union-attribute]
+                        float(bw.m_as(UREG.MHz)),  # ty: ignore[not-callable]
                     )
                 else:
                     band_freq_cache[band] = (np.nan, np.nan, np.nan, np.nan)
@@ -1769,6 +1769,6 @@ def _register_factory() -> None:
     import contextlib
 
     with contextlib.suppress(ImportError):
-        from canvod.readers.base import ReaderFactory
+        from canvod.readers.base import ReaderFactory  # ty: ignore[missing-module-member]
 
         ReaderFactory.register("rinex_v2", Rnxv2Obs)

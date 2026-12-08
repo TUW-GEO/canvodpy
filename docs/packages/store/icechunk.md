@@ -134,4 +134,4 @@ The `File Hash` attribute of a file's dataset, and the hash in the log book
 (`rinex_hash`), come from the reader's `file_hash`: the first 16 characters
 of the SHA-256 hex digest of the file. For every file of a group, the log
 book holds its hash, canonical name, and path. The group itself holds
-none of them (since v1.2.0; before, it held those of its first file).
+none of them (since v2.0.0; before, it held those of its first file).

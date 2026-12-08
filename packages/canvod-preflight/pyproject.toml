@@ -32,7 +32,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "pydantic>=2.5.0",
+    "pydantic>=2.14.4",
     "natsort>=8.4.0",
     "typer>=0.12",
     "canvod-utils>=1.0.0,<2",
@@ -51,7 +51,7 @@ canvod-preflight = "canvod.preflight.cli:app"
 canvod-utils = { workspace = true }
 
 [build-system]
-requires = ["uv_build>=0.13.8,<0.14.0"]
+requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

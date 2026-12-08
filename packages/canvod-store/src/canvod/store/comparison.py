@@ -127,7 +127,7 @@ path or environment. The version and the content hash change with every
 release. A changed setting is a real difference and never belongs here."""
 
 #: Group attributes left out of the comparison: the attributes of one file
-#: (:data:`~canvod.store.prepare.FILE_ATTRS`). Stores written before v1.2.0
+#: (:data:`~canvod.store.prepare.FILE_ATTRS`). Stores written before v2.0.0
 #: carry them on each group, where they named the group's first file only
 #: (#693); stores written since do not. Which files a group holds is compared
 #: from the log books instead (:attr:`DiffKind.FILES`), so an older store and

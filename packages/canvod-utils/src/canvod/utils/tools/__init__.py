@@ -6,7 +6,7 @@ This module provides common utilities used across all canVODpy packages:
 - Date/time utilities for GNSS data
 - Validation helpers
 - File hashing
-- Deprecation warnings
+- Deprecation warnings and stubs for removed code
 
 Examples
 --------
@@ -32,7 +32,13 @@ Examples
 """
 
 from .date_utils import YYDOY, YYYYDOY, get_gps_week_from_filename
-from .deprecation import deprecated, deprecated_argument
+from .deprecation import (
+    RemovedError,
+    deprecated,
+    deprecated_argument,
+    removed,
+    removed_argument,
+)
 from .fs import directory_size_bytes
 from .hashing import bytes_hash, file_hash
 from .sanitize import sanitize_directory
@@ -47,6 +53,7 @@ gpsweekday = YYYYDOY.gpsweekday
 __all__ = [
     "YYDOY",
     "YYYYDOY",
+    "RemovedError",
     "_worker_init",
     "bytes_hash",
     "canvodpy_version",
@@ -58,5 +65,7 @@ __all__ = [
     "get_version_from_pyproject",
     "gpsweekday",
     "isfloat",
+    "removed",
+    "removed_argument",
     "sanitize_directory",
 ]

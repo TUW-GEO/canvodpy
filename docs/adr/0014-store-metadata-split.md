@@ -59,6 +59,15 @@ one site never share an id. A default store keeps the id it had
 (`{site}-gnss`, `{site}-vod`). Since the id is fixed, a store whose folder
 no longer matches its id is refused for writing.
 
+*Amended 2026-12-08 (#444, ADR 0026), from v2.0.0.* The snapshot summary
+moves from the root group to the groups: each group's attributes hold
+its own summary, written in the same commit as its data. The root group
+keeps only the copy of the repository metadata and is written only when
+that copy changes. The store-wide time coverage, `date_modified`, totals
+and size are computed when read, from the groups' attributes. The option
+below that rejected a summary computed on read assumed a scan of every
+group's coordinates; reading the groups' attributes is not one.
+
 ## Considered options
 
 - **Root group attributes only**, as before. They are part of every

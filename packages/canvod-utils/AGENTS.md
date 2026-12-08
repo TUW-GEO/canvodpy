@@ -9,7 +9,7 @@ deprecation decorator, the logging run context. No CLI, no settings.
 |---|---|
 | `tools/date_utils.py` | `YYYYDOY` and friends |
 | `tools/hashing.py` | File hash (the `"File Hash"` attribute) |
-| `tools/deprecation.py` | `deprecated` for code, `deprecated_argument` for one argument (both `FutureWarning`) |
+| `tools/deprecation.py` | `deprecated` for code, `deprecated_argument` for one argument (both `FutureWarning`); `removed` and `removed_argument` for the stubs a major version leaves (`RemovedError`) |
 | `logging/` | `run_context`, `stage_timer` |
 | `remote_file.py` | Files from a raw GitHub link (commit, tag or branch): URL check, token from `GH_TOKEN`/`GITHUB_TOKEN`, fetched once per run into a run folder (`new_run` starts a run: `Site`, Airflow tasks), no cache; `recorded_name`/`without_urls` keep links out of records. canvod-filemap's recipe URLs use it |
 | `testing.py` | Made-up people, sites and settings for tests; `RemoteFileServer` stands in for GitHub |

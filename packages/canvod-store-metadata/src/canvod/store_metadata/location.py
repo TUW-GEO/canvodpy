@@ -329,7 +329,7 @@ def repository_config(
         # or at `icechunk` as of icechunk==2.1.1, an upstream gap. Prefer
         # the public path in case a later release adds it.
         try:
-            from icechunk import RepoUpdateRetryConfig
+            from icechunk import RepoUpdateRetryConfig  # ty: ignore[missing-module-member]
         except ImportError:
             from icechunk._icechunk_python import RepoUpdateRetryConfig
         config.repo_update_retries = RepoUpdateRetryConfig(
