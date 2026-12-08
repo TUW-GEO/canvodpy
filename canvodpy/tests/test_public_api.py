@@ -279,120 +279,8 @@ class TestNoEffectResourceArguments:
             PipelineOrchestrator(site, nice_priority=10).close()
 
 
-class TestConvenienceFunctions:
-    """Test convenience functions."""
-
-    def test_process_date_import(self):
-        """Should import process_date function."""
-        from canvodpy import process_date
-
-        assert process_date is not None
-        assert callable(process_date)
-
-    def test_calculate_vod_import(self):
-        """Should import calculate_vod function."""
-        from canvodpy import calculate_vod
-
-        assert calculate_vod is not None
-        assert callable(calculate_vod)
-
-    def test_preview_processing_import(self):
-        """Should import preview_processing function."""
-        from canvodpy import preview_processing
-
-        assert preview_processing is not None
-        assert callable(preview_processing)
-
-
-class TestDeprecatedVodForDay:
-    """Pipeline.calculate_vod and canvodpy.calculate_vod delegate to site.vod."""
-
-    @staticmethod
-    def _site():
-        from types import SimpleNamespace
-
-        site = MagicMock()
-        site.vod_analyses = {
-            "canopy_01_vs_reference_01": SimpleNamespace(
-                canopy_receiver="canopy_01", reference_receiver="reference_01"
-            )
-        }
-        return site
-
-    def test_pipeline_calculate_vod_delegates_to_compute_bulk(self):
-        from datetime import datetime
-        from types import SimpleNamespace
-
-        from canvodpy import Pipeline
-
-        site = self._site()
-        with pytest.warns(FutureWarning, match="Site\\(<site>\\).vod.compute_bulk"):
-            result = Pipeline.calculate_vod(
-                SimpleNamespace(site=site), "canopy_01", "reference_01", "2025001"
-            )
-
-        site.vod.compute_bulk.assert_called_once()
-        args, kwargs = site.vod.compute_bulk.call_args
-        assert args == ("canopy_01_vs_reference_01",)
-        assert kwargs["start"] == datetime(2025, 1, 1)
-        assert kwargs["end"] == datetime(2025, 1, 1, 23, 59, 59, 999999)
-        assert kwargs["write"] is True
-        assert result is site.vod.compute_bulk.return_value
-
-    def test_unconfigured_pair_raises(self):
-        from types import SimpleNamespace
-
-        from canvodpy import Pipeline
-
-        site = self._site()
-        with (
-            pytest.warns(FutureWarning),
-            pytest.raises(ValueError, match="No VOD analysis configured"),
-        ):
-            Pipeline.calculate_vod(
-                SimpleNamespace(site=site), "canopy_01", "reference_02", "2025001"
-            )
-        site.vod.compute_bulk.assert_not_called()
-
-    def test_top_level_calculate_vod_delegates(self):
-        from canvodpy import calculate_vod
-
-        site = self._site()
-        with (
-            patch("canvodpy.api.Site", return_value=site),
-            pytest.warns(FutureWarning) as record,
-        ):
-            calculate_vod(
-                "Fangorn", "canopy_01", "reference_01", "2025001", write_to_store=False
-            )
-
-        assert len(record) == 1
-        assert site.vod.compute_bulk.call_args.kwargs["write"] is False
-
-
 class TestAPICoexistence:
     """Test that all API tiers can coexist."""
-
-    def test_both_site_and_workflow_importable(self):
-        """Should import both Site and VODWorkflow."""
-        from canvodpy import Site, VODWorkflow
-
-        assert Site is not None
-        assert VODWorkflow is not None
-
-    def test_both_apis_work_together(self):
-        """Should use both APIs in same code."""
-        from canvodpy import Site, VODWorkflow
-
-        mock_gnss_site = MagicMock()
-        mock_gnss_site.receivers = {"canopy_01": {}}
-        mock_gnss_site.active_receivers = {"canopy_01": {}}
-        mock_gnss_site.active_vod_analyses = {}
-
-        with patch("canvod.store.GnssResearchSite", return_value=mock_gnss_site):
-            site = Site("Fangorn")
-            workflow = VODWorkflow(site=site, keep_vars=["SNR"])
-            assert site.name == workflow.site.name
 
     def test_pipeline_uses_factories(self, tmp_path):
         """Pipeline should use factory components."""
@@ -434,25 +322,24 @@ class TestAPIExports:
 
         assert "Site" in exported
         assert "Pipeline" in exported
-        assert "process_date" in exported
-        assert "calculate_vod" in exported
+        assert "process_date" not in exported
+        assert "calculate_vod" not in exported
 
     def test_all_contains_factory_api(self):
         """__all__ should export factory classes."""
         from canvodpy import __all__ as exported
 
-        assert "VODWorkflow" in exported
         assert "ReaderFactory" in exported
         assert "GridFactory" in exported
         assert "VODFactory" in exported
 
-    def test_all_contains_functional_api(self):
-        """__all__ should export functional API."""
-        from canvodpy import __all__ as exported
+    def test_all_leaves_out_the_removed_names(self):
+        """The stubs of v2.0.0 are importable but not exported."""
+        import canvodpy
 
-        assert "read_rinex" in exported
-        assert "create_grid" in exported
-        assert "assign_grid_cells" in exported
+        removed = {"FluentWorkflow", "VODWorkflow", "workflow", "read_rinex"}
+        assert removed.isdisjoint(canvodpy.__all__)
+        assert all(hasattr(canvodpy, name) for name in removed)
 
 
 class TestConfigurationCompatibility:

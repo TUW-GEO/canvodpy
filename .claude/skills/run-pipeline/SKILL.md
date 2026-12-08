@@ -40,8 +40,8 @@ options (`--no-vod`, `--workers`, `--ephemeris-source`, `--config`,
 
 From Python, `Site(site).pipeline()` gives the same results; use it only
 when the user scripts runs (several sites, a notebook). Never suggest the
-deprecated surfaces (`FluentWorkflow`, `process_date()`, `VODWorkflow`,
-`canvodpy.functional`).
+removed surfaces (`FluentWorkflow`, `process_date()`, `VODWorkflow`,
+`canvodpy.functional`); they raise `RemovedError`.
 
 Every run records itself in the run history (`run_history.sqlite` in
 the log folder); a label (`--label`, `site.pipeline(label=...)`) groups

@@ -26,9 +26,10 @@ other package is a library this one composes.
 
 - **One code path.** CLI, `Site.pipeline()` and `process_day` share
   discovery, processing and VOD. A fix in one entry point that the others
-  don't get is a bug. Deprecated surfaces (`fluent.py`, `functional.py`,
-  `workflow.py`, the flat functions in `api.py`, the per-format Airflow
+  don't get is a bug. Deprecated surfaces (the per-format Airflow
   tasks, `orchestrator/interpolator.py`) are not fixed or extended.
+  `fluent.py`, `functional.py`, `workflow.py` and the flat functions in
+  `api.py` are stubs that raise `RemovedError` (ADR 0027).
 - **Discovery** picks a receiver's files by the canonical name, or through
   the receiver's naming recipe (`recipe:` setting, canvod-filemap). It
   never guesses with globs. Files it skips are reported, never dropped

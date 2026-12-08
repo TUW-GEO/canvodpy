@@ -198,6 +198,12 @@ names its replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
 | Removed | Use instead |
 |---|---|
 | `GLONASS.get_channel_used_by_SV()`, `GLONASS.glonass_slots_channels`, argument `glonass_channel_pth` of `GLONASS` | `canvod.readers.gnss_specs.glonass_fdma.glonass_channel(sv, on_date)`: the static channel table had no dates, and a slot's channel changes when another satellite takes the slot |
+| `canvodpy.process_date()` | `Site(<site>).pipeline().process_date(<date>)` |
+| `canvodpy.calculate_vod()`, `Pipeline.calculate_vod()` | `canvodpy run`, or `Site(<site>).vod.compute_bulk(<analysis>, start=..., end=...)` |
+| `canvodpy.preview_processing()` | `Site(<site>).pipeline(dry_run=True).preview()` |
+| `FluentWorkflow`, `VODWorkflow`, the function `canvodpy.workflow()`; the modules `canvodpy.fluent` and `canvodpy.workflow` | `Site(<site>).pipeline()` and `Site(<site>).vod` |
+| `canvodpy.functional` (all functions, also under `canvodpy.`) | `canvodpy run`; for grids `canvod.grids.create_hemigrid()` and `add_cell_ids_to_ds_fast()` |
+| `AugmentationFactory` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
 
 ---
 
@@ -215,11 +221,6 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
 | Deprecated | Use instead |
 |---|---|
-| `canvodpy.process_date()` | `Site(<site>).pipeline().process_date(<date>)` |
-| `canvodpy.calculate_vod()`, `Pipeline.calculate_vod()` | `canvodpy run`, or `Site(<site>).vod.compute_bulk(<analysis>, start=..., end=...)` |
-| `canvodpy.preview_processing()` | `Site(<site>).pipeline(dry_run=True).preview()` |
-| `FluentWorkflow`, `VODWorkflow` | `Site(<site>).pipeline()` and `Site(<site>).vod` |
-| `canvodpy.functional` (all functions) | `canvodpy run`; for grids `canvod.grids.create_hemigrid()` and `add_cell_ids_to_ds_fast()` |
 | Airflow tasks `check_rinex`, `check_sbf` | `check_day` |
 | Airflow tasks `process_rinex`, `process_sbf`, `fetch_aux_data`, `cleanup` | `process_day` |
 | `DataDirMatcher`, `PairDataDirMatcher`, `DataDirectoryValidator` | `canvodpy run` finds the files; `canvodpy config validate` checks them |
@@ -268,7 +269,7 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
     | Deprecated | Use instead |
     |---|---|
-    | `AugmentationFactory`, `AugmentationContext`, `AugmentationStep` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
+    | `AugmentationContext`, `AugmentationStep` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
     | `SphericalCoordinateAugmentation`, `AuxDataAugmenter`, the `example_*` functions of `canvod.auxiliary.augmentation` | `canvod.auxiliary.position.add_spherical_coords_to_dataset` |
     | `ClockCorrectionAugmentation` | nothing: it left the data unchanged |
     | `worker_task()`, `worker_task_append_only()` | `preprocess_with_hermite_aux()` |

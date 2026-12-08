@@ -7,13 +7,6 @@ Recommended surfaces:
 - Script a configured pipeline run in Python via ``Site.pipeline()``
   (``Pipeline`` class) — this is what the CLI wraps internally.
 
-``canvodpy.functional`` is deprecated: it is no longer maintained and gives
-different results than ``canvodpy run``.
-
-``process_date()``, ``calculate_vod()``, and ``preview_processing()`` below
-are deprecated convenience wrappers around ``Pipeline`` — use
-``Site.pipeline()`` directly instead.
-
 Examples
 --------
 Object-oriented (recommended for Python-native pipeline runs):
@@ -38,7 +31,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from canvod.utils.tools import deprecated, deprecated_argument
+from canvod.utils.tools import deprecated_argument, removed
 from canvodpy.orchestrator.resources import deprecate_no_effect_arguments
 from canvodpy.orchestrator.run_dates import check_run_dates
 from canvodpy.vod_computer import VodComputer
@@ -772,42 +765,16 @@ class Pipeline:
             self._fail()
             raise
 
-    @deprecated(
-        "Pipeline.calculate_vod() is left over from development and will be "
-        "removed with the next major version. Use "
-        "canvodpy.Site(<site>).vod.compute_bulk(<analysis>, start=..., end=...) "
-        "instead."
+    @removed(
+        "Pipeline.calculate_vod() was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use canvodpy.Site(<site>).vod.compute_bulk(<analysis>, "
+        "start=..., end=...) instead."
     )
-    def calculate_vod(
-        self,
-        canopy: str,
-        reference: str,
-        date: str,
-        write_to_store: bool = True,
-    ) -> xr.Dataset:
-        """Calculate VOD for a receiver pair on one day.
+    def calculate_vod(self, *args: object, **kwargs: object) -> None:
+        """Removed in v2.0.0; raises ``RemovedError``.
 
-        Delegates to ``Site.vod.compute_bulk()`` for the configured analysis
-        of this canopy/reference pair, restricted to the given day.
-
-        Parameters
-        ----------
-        canopy : str
-            Canopy receiver name (e.g., "canopy_01")
-        reference : str
-            Reference receiver name (e.g., "reference_01")
-        date : str
-            Date in YYYYDOY format
-        write_to_store : bool, default True
-            If True, write the result to the VOD store.
-
-        Returns
-        -------
-        xr.Dataset
-            VOD analysis results
-
+        Use ``Site(<site>).vod.compute_bulk()``.
         """
-        return _vod_for_day(self.site, canopy, reference, date, write_to_store)
 
     def preview(
         self,
@@ -900,196 +867,44 @@ class Pipeline:
         )
 
 
-def _vod_for_day(
-    site: Site,
-    canopy: str,
-    reference: str,
-    date: str,
-    write: bool,
-) -> xr.Dataset:
-    """Compute one day of VOD for a canopy/reference pair via ``site.vod``.
-
-    Backs the deprecated ``Pipeline.calculate_vod()`` and
-    ``canvodpy.calculate_vod()``.
-    """
-    import datetime
-
-    from canvod.utils.tools.date_utils import YYYYDOY
-
-    analysis_name = next(
-        (
-            name
-            for name, cfg in site.vod_analyses.items()
-            if cfg.canopy_receiver == canopy and cfg.reference_receiver == reference
-        ),
-        None,
-    )
-    if analysis_name is None:
-        raise ValueError(
-            f"No VOD analysis configured for canopy {canopy!r} and reference "
-            f"{reference!r}. Configured analyses: {list(site.vod_analyses)}"
-        )
-
-    day = YYYYDOY.from_str(date).date
-    if day is None:
-        raise ValueError(f"Could not parse date from {date!r}")
-    start = datetime.datetime.combine(day, datetime.time())
-    end = start + datetime.timedelta(days=1) - datetime.timedelta(microseconds=1)
-
-    return site.vod.compute_bulk(analysis_name, start=start, end=end, write=write)
-
-
 # ============================================================================
-# Deprecated convenience functions — use Site.pipeline() instead
+# Removed in v2.0.0 (ADR 0027): the names stay and raise RemovedError
 # ============================================================================
 
 
-@deprecated(
-    "canvodpy.process_date() is left over from development and will be removed with the next major version. "
+@removed(
+    "canvodpy.process_date() was deprecated in v0.4.0 and removed in v2.0.0. "
     "Use canvodpy.Site(<site>).pipeline().process_date(<date>) or the "
     "terminal command `canvodpy run` instead."
 )
-def process_date(
-    site: str,
-    date: str,
-    keep_vars: list[str] | None = None,
-    aux_agency: str | None = None,
-    n_workers: int | None = None,
-) -> dict[str, xr.Dataset]:
-    """Process RINEX data for one date (convenience function).
+def process_date(*args: object, **kwargs: object) -> None:
+    """Removed in v2.0.0; raises ``RemovedError``.
 
-    This is the simplest way to process GNSS data - just provide
-    the site name and date. All optional parameters default to
-    values from the ``processing:`` section of
-    ``config/canvod-settings.yaml``.
-
-    Parameters
-    ----------
-    site : str
-        Site name (e.g., "ExampleSite")
-    date : str
-        Date in YYYYDOY format (e.g., "2025001")
-    keep_vars : list[str], optional
-        RINEX variables to keep. Default: from config.
-    aux_agency : str, optional
-        Analysis center for auxiliary data. Default: from config.
-    n_workers : int, optional
-        Number of parallel workers. Default: from config.
-
-    Returns
-    -------
-    dict[str, xr.Dataset]
-        Processed datasets for each receiver
-
-    Examples
-    --------
-    >>> from canvodpy import process_date
-    >>> data = process_date("ExampleSite", "2025001")
-    >>> print(data.keys())
-    dict_keys(['canopy_01', 'canopy_02', 'reference_01'])
-
-    >>> # With custom settings
-    >>> data = process_date(
-    ...     "ExampleSite",
-    ...     "2025001",
-    ...     keep_vars=["C1C", "L1C"],
-    ...     aux_agency="ESA"
-    ... )
-
+    Use ``Site(<site>).pipeline().process_date(<date>)``.
     """
-    with Pipeline(
-        site=site,
-        keep_vars=keep_vars,
-        aux_agency=aux_agency,
-        n_workers=n_workers,
-    ) as pipeline:
-        return pipeline.process_date(date)
 
 
-@deprecated(
-    "canvodpy.calculate_vod() is left over from development and will be removed with the next major version. "
+@removed(
+    "canvodpy.calculate_vod() was deprecated in v0.4.0 and removed in v2.0.0. "
     "Use the terminal command `canvodpy run` instead, or process the day "
     "with canvodpy.Site(<site>).pipeline().process_date(<date>) and compute "
     "VOD with canvodpy.Site(<site>).vod.compute_bulk(<analysis>, "
     "start=..., end=...)."
 )
-def calculate_vod(
-    site: str,
-    canopy: str,
-    reference: str,
-    date: str,
-    keep_vars: list[str] | None = None,
-    aux_agency: str | None = None,
-    write_to_store: bool = True,
-) -> xr.Dataset:
-    """Calculate VOD for a receiver pair on one day (convenience function).
+def calculate_vod(*args: object, **kwargs: object) -> None:
+    """Removed in v2.0.0; raises ``RemovedError``.
 
-    Computes VOD from the site's GNSS store via ``Site.vod.compute_bulk()``
-    for the configured analysis of this canopy/reference pair. The day must
-    already be processed into the GNSS store.
-
-    Parameters
-    ----------
-    site : str
-        Site name
-    canopy : str
-        Canopy receiver name
-    reference : str
-        Reference receiver name
-    date : str
-        Date in YYYYDOY format
-    keep_vars : list[str], optional
-        Unused. VOD is computed from the stored data.
-    aux_agency : str, optional
-        Unused. VOD is computed from the stored data.
-    write_to_store : bool, default True
-        If True, write the result to the VOD store.
-
-    Returns
-    -------
-    xr.Dataset
-        VOD analysis results
-
-    Examples
-    --------
-    >>> from canvodpy import calculate_vod
-    >>> vod = calculate_vod(
-    ...     site="ExampleSite",
-    ...     canopy="canopy_01",
-    ...     reference="reference_01",
-    ...     date="2025001"
-    ... )
-    >>> print(vod.vod.mean().values)
-    0.42
-
+    Use ``canvodpy run`` or ``Site(<site>).vod.compute_bulk()``.
     """
-    return _vod_for_day(Site(site), canopy, reference, date, write_to_store)
 
 
-@deprecated(
-    "canvodpy.preview_processing() is left over from development and will be removed with the next major version. "
-    "Use canvodpy.Site(<site>).pipeline(dry_run=True).preview() instead."
+@removed(
+    "canvodpy.preview_processing() was deprecated in v0.4.0 and removed in "
+    "v2.0.0. Use canvodpy.Site(<site>).pipeline(dry_run=True).preview() "
+    "instead."
 )
-def preview_processing(site: str) -> dict:
-    """Preview processing plan for a site (convenience function).
+def preview_processing(*args: object, **kwargs: object) -> None:
+    """Removed in v2.0.0; raises ``RemovedError``.
 
-    Parameters
-    ----------
-    site : str
-        Site name
-
-    Returns
-    -------
-    dict
-        Processing plan summary
-
-    Examples
-    --------
-    >>> from canvodpy import preview_processing
-    >>> plan = preview_processing("ExampleSite")
-    >>> print(f"Total files: {plan['total_files']}")
-    Total files: 8640
-
+    Use ``Site(<site>).pipeline(dry_run=True).preview()``.
     """
-    with Pipeline(site, dry_run=True) as pipeline:
-        return pipeline.preview()
