@@ -22,8 +22,10 @@ attributes in :mod:`canvod.readers.gnss_specs.constellations` (single
 source of truth).  Accessing them as class variables requires no
 instantiation and triggers no network or file I/O.
 
-BeiDou B2I (signal 29) shares the same carrier frequency as B2b
-(1207.14 MHz). RINEX 3.04 puts both on band 7 (B2I is ``7I``), so signal
+BeiDou B2I (signal 29) has the same carrier frequency (1207.14 MHz) and
+1 dB bandwidth (20.46 MHz) as B2b: BDS-SIS-ICD Open Service Signal,
+Version 2.1 (CSNO, 2016), 4.2.1 and 4.2.7; B2b ICD v1.0, 4 Signal
+Characteristics. RINEX 3.04 puts both on band 7 (B2I is ``7I``), so signal
 29 is named band ``B2b``, code ``I``, like the RINEX reader and the global
 signal list name it.
 GLONASS FDMA signals (8-11) have ``freq=None``; use
@@ -148,7 +150,8 @@ def svid_to_sv(svid: int) -> str:
 # Built from gnss_specs constellation BAND_PROPERTIES ClassVars — no
 # instantiation, no network, no file I/O.
 #
-# BeiDou B2I is named band "B2b" (same carrier: 1207.14 MHz; RINEX 7I).
+# BeiDou B2I is named band "B2b" (same carrier and bandwidth; RINEX 7I;
+# ICD citations in the module docstring).
 # GLONASS G3 is CDMA (fixed freq); FDMA G1/G2 are intentionally absent
 # (their freq is slot-dependent and looked up via glonass_freq_hz()).
 # L-Band MSS ("LBd") has no fixed carrier and is intentionally absent.

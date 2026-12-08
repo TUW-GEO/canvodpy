@@ -265,6 +265,12 @@ class BEIDOU(ConstellationBase):
     - B2b frequency and bandwidth from B2b ICD:
       http://en.beidou.gov.cn/SYSTEMS/ICD/202008/P020231201537880833625.pdf
       (4 Signal Characteristics).
+    - B2I (BDS-2 only) has no standalone ICD; it is specified in BDS-SIS-ICD
+      Open Service Signal, Version 2.1 (CSNO, November 2016):
+      http://www.beidou.gov.cn/xt/gfxz/201805/P020180507527106075323.pdf
+      (4.2.1 Carrier Frequency, 1207.140 MHz; 4.2.7 Satellite Signal
+      Bandwidth, 20.46 MHz at 1 dB). Both match B2b, and RINEX 3.04
+      codes B2I as ``7I``, so B2I is stored under band ``B2b``.
     - B2a frequency and bandwidth from B2a ICD:
       http://en.beidou.gov.cn/SYSTEMS/ICD/201806/P020180608518432765621.pdf
       (4 Signal Characteristics).

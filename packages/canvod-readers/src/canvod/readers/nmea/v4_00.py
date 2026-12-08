@@ -153,7 +153,9 @@ UBLOX_SIGNAL_ID_MAP: Final[dict[str, dict[str, tuple[str, str]]]] = {
         "1": ("B1I", "I"),  # B1I D1/D2
         "3": ("B1C", "X"),  # B1C
         "5": ("B2a", "X"),  # B2a
-        "B": ("B2I", "I"),  # B2I D1/D2
+        # B2I D1/D2: stored as band "B2b" (RINEX 7I), like SBF signal 29.
+        # See the BEIDOU docstring in gnss_specs/constellations.py.
+        "B": ("B2b", "I"),
     },
 }
 

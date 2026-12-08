@@ -168,7 +168,7 @@ class TestSvToSid:
         assert _sv_to_sid("R05", signal_id="3") == "R05|G2|C"
 
     def test_beidou_b2i_signal_id(self):
-        assert _sv_to_sid("C30", signal_id="B") == "C30|B2I|I"
+        assert _sv_to_sid("C30", signal_id="B") == "C30|B2b|I"
 
     def test_unknown_signal_id_falls_back(self):
         # Signal ID "F" not in GPS map → fallback to default
