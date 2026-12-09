@@ -17,6 +17,7 @@ from unittest.mock import Mock
 import zarr
 
 from canvod.store import open_vod_store
+from canvod.store.store import MIN_MAINTENANCE_DAYS
 from canvod.store_metadata.testing import create_test_store
 
 
@@ -429,6 +430,40 @@ class TestManifestCompaction:
         messages = [s.message for s in store.repo.ancestry(branch="main")]
         assert messages[0].startswith("Compact manifests")
         assert messages[1] == "a run's commit"
+
+    def test_a_garbage_collection_that_loses_to_a_run_is_tried_again(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """A run commits while garbage collection is under way (ADR 0026,
+        #360): Icechunk gives up after one try, canvodpy tries again."""
+        import icechunk
+
+        from canvod.store_metadata import io as store_io
+
+        store = self._make_fragmented_store(tmp_path, n_commits=3)
+        monkeypatch.setattr(store_io, "CONFLICT_WAIT_SECONDS", 0.0)
+        collect = icechunk.Repository.garbage_collect
+        calls = 0
+
+        def a_run_commits_first(repo, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                session = repo.writable_session("main")
+                zarr.open_group(session.store, mode="a").create_group("reference")
+                session.commit("a run's commit")
+                raise icechunk.ConflictError("too many concurrent changes")
+            return collect(repo, *args, **kwargs)
+
+        monkeypatch.setattr(icechunk.Repository, "garbage_collect", a_run_commits_first)
+
+        summary = store.garbage_collect(days=MIN_MAINTENANCE_DAYS)
+
+        assert calls == 2
+        assert summary["dry_run"] is False
+        assert "reference" in zarr.open_group(
+            store.repo.readonly_session("main").store, mode="r"
+        )
 
 
 class TestCompactionRecordsCommitMetadata:

@@ -4477,14 +4477,38 @@ class MyIcechunkStore:
             so maintenance behaves one way.
         ValueError
             If ``days`` is shorter than :data:`MIN_MAINTENANCE_DAYS`.
+        icechunk.ConflictError
+            If runs still committed in between after :data:`CONFLICT_TRIES`
+            tries; garbage collection that loses to a run's commit is tried
+            again.
         """
         self._require_settings()
         _check_maintenance_days(days)
         cutoff = datetime.now(UTC) - timedelta(days=days)
         with commit_lock(self.store_path):
-            summary = self.repo.garbage_collect(
-                delete_object_older_than=cutoff, dry_run=dry_run
-            )
+            # Icechunk tries once and raises ConflictError when a run
+            # committed meanwhile (ops/gc.rs, garbage_collect_one_attempt,
+            # Icechunk 2.4.1); a new try finds the unreachable objects again
+            # from the new tip (#360)
+            for retry in range(CONFLICT_TRIES):
+                try:
+                    summary = self.repo.garbage_collect(
+                        delete_object_older_than=cutoff, dry_run=dry_run
+                    )
+                    break
+                except icechunk.ConflictError as err:
+                    if retry == CONFLICT_TRIES - 1:
+                        raise
+                    seconds = wait_after_conflict(retry + 1)
+                    self._logger.info(
+                        "garbage_collect_conflict",
+                        attempt=retry + 1,
+                        waited_seconds=round(seconds, 1),
+                        error=str(err),
+                    )
+            else:
+                msg = "CONFLICT_TRIES must be at least 1"
+                raise AssertionError(msg)
         self._logger.info(
             "garbage_collect_complete",
             dry_run=dry_run,
