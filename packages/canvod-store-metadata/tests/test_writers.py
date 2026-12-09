@@ -184,6 +184,35 @@ class TestEnsureMetadata:
         ]
         assert len(creations) == 1
 
+    def test_a_rewrite_of_the_manifests_is_not_taken_for_another_runs_creation(
+        self, tmp_path, monkeypatch
+    ):
+        """Maintenance rewrote the manifests of the new, empty store while
+        this run committed its creation. The commit loses to the rewrite,
+        but no other run created the store: this run creates it (#360).
+        """
+        from canvod.store_metadata import io
+
+        path = _new_store(tmp_path)
+        commit = io.commit_with_rebase
+        rewrites = []
+
+        def a_rewrite_lands_first(session, *args, **kwargs):
+            if not rewrites:
+                repo = open_repository(path)
+                rewrites.append(
+                    repo.rewrite_manifests("Compact manifests", branch="main")
+                )
+            return commit(session, *args, **kwargs)
+
+        monkeypatch.setattr(io, "commit_with_rebase", a_rewrite_lands_first)
+
+        repository = _ensure(path)
+
+        assert rewrites
+        assert repository["identity"]["id"] == "fangorn-gnss"
+        assert open_repository(path).get_metadata()["identity"]["id"] == "fangorn-gnss"
+
     def test_a_store_with_old_metadata_is_refused(self, tmp_path):
         path = _new_store(tmp_path)
         repo = icechunk.Repository.open(icechunk.local_filesystem_storage(str(path)))

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -45,6 +46,12 @@ def store_command(command: str, site_name: str, store_type: str) -> str:
 #: (``bucket.endpoint/key``), as self-hosted S3 services such as Ceph or
 #: RustFS expect (#303).
 PATH_STYLE_VARIABLE = "CANVOD_S3_PATH_STYLE"
+
+#: How long creating a store waits for another process's creation of the
+#: same store to finish, before it takes the files at the location for
+#: something else. Icechunk writes a store's own marker last, after its
+#: first snapshot, so the files are there before the store is.
+CREATION_FINISH_SECONDS = 30.0
 _ON = frozenset({"1", "true", "yes", "on"})
 _OFF = frozenset({"", "0", "false", "no", "off"})
 
@@ -359,6 +366,19 @@ def _exists(where: StoreLocation, storage: icechunk.Storage) -> bool:
         raise StorageUnreachableError(msg) from error
 
 
+def _created_meanwhile(where: StoreLocation, storage: icechunk.Storage) -> bool:
+    """Whether another process created the store at ``where``, or finishes it.
+
+    Waits up to :data:`CREATION_FINISH_SECONDS` for a creation in progress.
+    """
+    deadline = time.monotonic() + CREATION_FINISH_SECONDS
+    while not _exists(where, storage):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.2)
+    return True
+
+
 def store_exists(location: StoreLocation | Path | str) -> bool:
     """Whether a store's repository is at ``location``.
 
@@ -412,8 +432,9 @@ def open_repository(
         If ``create`` is true and a repository is already at ``location``.
     ValueError
         If ``create`` is true and ``location`` holds files but no
-        repository, or if ``expected_uuid`` is given and the store has
-        another UUID or no repository metadata.
+        repository, and no other process finishes creating one there
+        within :data:`CREATION_FINISH_SECONDS`, or if ``expected_uuid`` is
+        given and the store has another UUID or no repository metadata.
     """
     where = store_location(location)
     storage = where.storage()
@@ -429,8 +450,9 @@ def open_repository(
                 return icechunk.Repository.create(storage=storage, config=config)
             except icechunk.InvalidInputError as error:
                 # Icechunk creates only in an empty location. Another
-                # process may have created the store since the check above.
-                if not icechunk.Repository.exists(storage):
+                # process may have created the store since the check above,
+                # or be creating it now.
+                if not _created_meanwhile(where, storage):
                     msg = (
                         f"{where} holds files but no store; a store is created "
                         "only in an empty location. Nothing was created."

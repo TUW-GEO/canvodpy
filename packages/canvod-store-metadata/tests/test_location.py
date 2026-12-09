@@ -9,6 +9,7 @@ import pytest
 from canvod.config.models.compression import IcechunkConfig
 from canvod.store_metadata import (
     commit_lock,
+    location,
     open_repository,
     read_store_uuid,
     repository_config,
@@ -114,7 +115,11 @@ class TestOpenRepository:
 
         assert repo.config.inline_chunk_threshold_bytes == 17
 
-    def test_refuses_to_create_where_other_files_are(self, tmp_path: Path) -> None:
+    def test_refuses_to_create_where_other_files_are(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # No other run is creating a store there: no need to wait for one.
+        monkeypatch.setattr(location, "CREATION_FINISH_SECONDS", 0.0)
         store = tmp_path / "store"
         store.mkdir()
         (store / "notes.txt").write_text("Entmoot, day 3")
@@ -123,6 +128,32 @@ class TestOpenRepository:
             open_repository(store, create=True)
 
         assert sorted(p.name for p in store.iterdir()) == ["notes.txt"]
+
+    def test_a_store_another_run_is_still_creating_is_not_taken_for_other_files(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Two runs create one store at the same time: Icechunk refuses the
+        # second one's creation while the first one's is not finished, so
+        # the location holds files but no repository yet. The second run
+        # must find the store, not refuse the location.
+        import threading
+
+        store = tmp_path / "store"
+        storage = icechunk.local_filesystem_storage(str(store))
+        create = icechunk.Repository.create
+
+        def the_other_run_creates_it_meanwhile(**kwargs):
+            threading.Timer(0.5, create, kwargs={"storage": storage}).start()
+            raise icechunk.InvalidInputError(
+                "repositories can only be created in clean prefixes"
+            )
+
+        monkeypatch.setattr(
+            icechunk.Repository, "create", the_other_run_creates_it_meanwhile
+        )
+
+        with pytest.raises(FileExistsError, match="already"):
+            open_repository(store, create=True)
 
 
 class TestStoreExists:
