@@ -22,7 +22,6 @@ from canvod.readers.gnss_specs.models import (
     Rnxv3ObsEpochRecordLineModel,
     RnxVersion3Model,
     Satellite,
-    VodDataValidator,
 )
 
 # ---------------------------------------------------------------------------
@@ -283,58 +282,6 @@ class TestRnxv3ObsEpochRecord:
 # ---------------------------------------------------------------------------
 # VodDataValidator
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.filterwarnings("ignore::FutureWarning")
-class TestVodDataValidator:
-    """Tests for VodDataValidator."""
-
-    def _make_valid_vod_ds(self) -> xr.Dataset:
-        import numpy as np
-
-        return xr.Dataset(
-            {
-                "Elevation": (["Epoch", "SV"], [[30.0, 45.0]]),
-                "Azimuth": (["Epoch", "SV"], [[120.0, 200.0]]),
-                "VOD": (
-                    ["Epoch", "SV", "Frequency"],
-                    [[[0.5], [0.6]]],
-                ),
-            },
-            coords={
-                "Epoch": [np.datetime64("2024-01-01")],
-                "SV": ["G01", "G02"],
-                "Frequency": [1575.42],
-            },
-        )
-
-    def test_valid_vod_data(self):
-        ds = self._make_valid_vod_ds()
-        m = VodDataValidator(vod_data=ds)
-        assert m.vod_data is ds
-
-    def test_none_vod_data(self):
-        with pytest.raises(ValueError, match="has not been calculated"):
-            VodDataValidator(vod_data=None)
-
-    def test_wrong_type(self):
-        with pytest.raises(ValueError, match="must be an instance"):
-            VodDataValidator(vod_data="not a dataset")
-
-    def test_missing_elevation(self):
-        ds = self._make_valid_vod_ds().drop_vars("Elevation")
-        with pytest.raises(ValueError, match="Elevation"):
-            VodDataValidator(vod_data=ds)
-
-    def test_missing_azimuth(self):
-        ds = self._make_valid_vod_ds().drop_vars("Azimuth")
-        with pytest.raises(ValueError, match="Azimuth"):
-            VodDataValidator(vod_data=ds)
-
-    def test_missing_vod_variable(self):
-        ds = self._make_valid_vod_ds().drop_vars("VOD")
-        with pytest.raises(ValueError, match="VOD"):
-            VodDataValidator(vod_data=ds)
 
 
 # ---------------------------------------------------------------------------

@@ -25,7 +25,7 @@ from canvod.readers.gnss_specs.constants import (
 )
 from canvod.readers.gnss_specs.constellations import SV_PATTERN
 from canvod.readers.gnss_specs.exceptions import IncompleteEpochError, MissingEpochError
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 _log = structlog.get_logger(__name__)
 
@@ -662,80 +662,12 @@ class Rnxv3ObsEpochRecord:
         return [sat for sat in self.data if sat.sv.startswith(system)]
 
 
-@deprecated(
-    "`VodDataValidator` is left over from development and will be removed "
-    "with the next major version. Use `canvod.readers.validate_vod_dataset` "
-    "instead."
+@removed(
+    "`VodDataValidator` was deprecated in v1.0.0 and removed in v2.0.0. Use "
+    "`canvod.readers.validate_vod_dataset` instead."
 )
-class VodDataValidator(BaseModel):
-    """Validates VOD (Vegetation Optical Depth) data structure.
-
-    Notes
-    -----
-    This is a Pydantic `BaseModel` with `arbitrary_types_allowed=True`.
-
-    """
-
-    vod_data: xr.Dataset
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    @field_validator("vod_data", mode="before")
-    @classmethod
-    def validate_vod_data(cls, value: xr.Dataset) -> xr.Dataset:
-        """Validate the VOD data structure.
-
-        Parameters
-        ----------
-        value : xr.Dataset
-            VOD dataset to validate.
-
-        Returns
-        -------
-        xr.Dataset
-            Validated dataset.
-
-        Raises
-        ------
-        ValueError
-            If dataset is None, wrong type, or missing required
-            variables/coordinates.
-
-        """
-        if value is None:
-            msg = (
-                "vod_data has not been calculated yet. Please implement a "
-                "`calculate_vod()` method, which should return an "
-                "`xr.Dataset`."
-            )
-            _raise_value_error(msg)
-
-        if not isinstance(value, xr.Dataset):
-            msg = "vod_data must be an instance of `xr.Dataset`."
-            _raise_value_error(msg)
-
-        # Validate required variables
-        required_vars = ["Elevation", "Azimuth"]
-        for var in required_vars:
-            if var not in value.data_vars:
-                msg = f"Missing required data variable '{var}' in vod_data."
-                _raise_value_error(msg)
-
-        # Validate VOD variable
-        if "VOD" not in value.data_vars:
-            msg = "Missing required data variable 'VOD' in the VOD data."
-            _raise_value_error(msg)
-
-        # Validate VOD coordinates
-        vod = value["VOD"]
-        required_coords = ["Epoch", "SV", "Frequency"]
-
-        for coord in required_coords:
-            if coord not in vod.coords:
-                msg = f"VOD is missing required coordinate '{coord}'."
-                _raise_value_error(msg)
-
-        return value
+class VodDataValidator:
+    """Removed in v2.0.0. Use `canvod.readers.validate_vod_dataset` instead."""
 
 
 class RINEX304ComplianceValidator(BaseModel):

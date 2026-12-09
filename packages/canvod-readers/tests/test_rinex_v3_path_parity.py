@@ -289,13 +289,6 @@ def test_malformed_field_raises(field):
         obs._read_observation_field(field)
 
 
-@needs_v304
-def test_flexible_field_parser_is_deprecated():
-    obs = Rnxv3Obs(fpath=V304_FILE, completeness_mode="off")
-    with pytest.warns(FutureWarning, match="left over from development.*to_ds"):
-        obs.parse_observation_slice("  23456789.123 7")
-
-
 @needs_invalid
 @pytest.mark.parametrize(
     "name", ["bitflip_numeric.25o", "extra_long_sat_line.25o", "null_bytes.25o"]
