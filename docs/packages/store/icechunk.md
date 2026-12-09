@@ -32,9 +32,10 @@ gnss/
 Don't change these files by hand; use the store's methods or
 `canvodpy store`.
 
-canVODpy opens stores on a local or network file system. Icechunk can also
-store repositories in object storage, such as S3, but canVODpy doesn't
-open them there.
+canVODpy opens stores on a local or network file system, and on S3
+([Stores on S3](../../guides/s3.md)). Which of them several runs may
+write at the same time is in
+[How a run writes](overview.md#how-a-run-writes).
 
 ## Chunks
 

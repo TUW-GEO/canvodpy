@@ -59,9 +59,13 @@ Background: `docs/packages/store/overview.md`,
   `add_variables`, from `add_group_variables`) adds its steps to every
   earlier row (`preprocessing_records`).
 - **Log-book rows are JSON or text only** (`_json_log_row`).
-- **One committer per branch.** On local or network file systems icechunk
-  cannot detect concurrent commits; the second silently wins. Parallel
-  writes go through fork/merge into one session and one `commit()`.
+- **Concurrent runs** (ADR 0026): every commit goes through
+  `commit_with_rebase` (canvod-store-metadata), which takes the commit
+  lock on a local folder and rebases onto commits of other runs; on S3
+  conditional writes take the lock's place. A network mount has one
+  writing machine: icechunk on a file system cannot detect two commits at
+  once and one is lost without an error. Inside one run, parallel writes
+  go through fork/merge into one session and one commit.
 - **Forked day-block writes** (ADR 0016): a fork writes only the epoch
   chunks it owns. Of two forks that wrote one chunk, the one merged last
   replaces the chunk whole and the other's data are lost without an

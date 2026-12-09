@@ -23,10 +23,13 @@ For the icechunk API itself see the `icechunk` guide.
    replaces the stored time ranges of re-processed files;
    `unsafe_append` stores duplicates. Never switch a user to
    `unsafe_append`.
-4. **One writer.** On local and network file systems icechunk cannot see a
-   second process committing to the same branch: one of the two commits is
-   lost without an error. Don't start a second run or maintenance while a
-   run writes to that store.
+4. **Who may write at the same time** (ADR 0026). Concurrent runs are
+   fine on S3 (conditional writes, any machine) and on a local folder
+   (the commit lock in `commit_with_rebase`, one machine). A store on a
+   network mount has one writing machine: the commit lock doesn't hold
+   across machines, and icechunk loses one of two commits without an
+   error. Code that commits around `commit_with_rebase` skips the lock and
+   the rebase; don't.
 5. **Preprocessing** must match what the group already holds; the store
    refuses a mix.
 6. **Release tags** (no `/`, for example `v2026.1`) are written by

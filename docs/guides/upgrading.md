@@ -300,7 +300,7 @@ All of these are replaced by one entry point: `canvodpy run`, or
 | `IcechunkDataReader` | `canvodpy run` or `Site(<site>).pipeline().process_date(<date>)` |
 | `VodDataValidator` | `canvod.readers.validate_vod_dataset` |
 | `scan_stores_as_stac`, `to_stac_collection`, `to_stac_collection_json`, `write_stac_collection`, `write_stac_catalog` | `canvod.store_metadata.build_catalog`, `store_item`, `write_catalog` (or `canvodpy run --write-catalog`) |
-| `apply_updates()`, `update_metadata()` | `amend_metadata()` (`canvodpy store amend`); every commit writes the snapshot summary |
+| `apply_updates()`, `update_metadata()` | `amend_metadata()` (`canvodpy store amend`); every commit writes the group summaries of the groups it changes |
 | `StoreMetadata.from_root_attrs()` | `read_metadata()` |
 | `CompressionConfig` | `NetcdfCompressionConfig` |
 | `canvod.readers.gnss_specs.utils.file_hash`, `isfloat` | `canvod.utils.tools.file_hash`, `isfloat` |
@@ -321,6 +321,13 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
 ## New in v2.0.0
 
+- **Concurrent runs**: several runs may write one store at the same
+  time, on S3 from any computer and on a local folder from this one. A
+  store on a network mount is still written from one computer only
+  ([How a run writes](../packages/store/overview.md#how-a-run-writes),
+  [ADR 0026](../adr/0026-concurrent-runs.md)). Each data group keeps the
+  summary of its own data; move 1.x stores with `canvodpy store migrate
+  SITE` (see the warning at the top of this page).
 - **A gridded store holds its grid**: a run with grid assignment writes
   the grid into the GNSS store and the VOD store, at
   `grids/<grid_name>` next to the `cell_id_<grid_name>` it assigned, and
