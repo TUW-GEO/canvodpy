@@ -57,8 +57,8 @@ def test_pipeline_calculate_vod_raises() -> None:
         Pipeline.calculate_vod(object(), "canopy_01", "reference_01", "2025001")
 
 
-def test_run_header_reads_the_unit_day_cap_from_the_setting_only(capsys) -> None:
-    # The removed --days-per-batch option no longer sets args.days_per_batch.
+def test_run_header_shows_no_unit_day_cap(capsys) -> None:
+    # The removed setting days_per_batch is not read: params lacks it.
     from types import SimpleNamespace
 
     from canvodpy.cli.dashboard import PlainReporter
@@ -66,7 +66,6 @@ def test_run_header_reads_the_unit_day_cap_from_the_setting_only(capsys) -> None
     params = SimpleNamespace(
         ephemeris_source="precise",
         keep_gnss_observables=["SNR"],
-        days_per_batch=3,
         resource_mode="auto",
     )
     storage = SimpleNamespace(
@@ -76,4 +75,4 @@ def test_run_header_reads_the_unit_day_cap_from_the_setting_only(capsys) -> None
     PlainReporter([]).print_header(
         "fangorn", "2025001", "2025001", config, SimpleNamespace(no_vod=False)
     )
-    assert "unit_days_cap  3" in capsys.readouterr().out
+    assert "unit_days_cap" not in capsys.readouterr().out

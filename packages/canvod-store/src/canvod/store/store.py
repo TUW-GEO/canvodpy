@@ -50,7 +50,6 @@ from canvod.store.day_blocks import (
 from canvod.store.prepare import prepare_write, split_log_book_attrs
 from canvod.store.time_encoding import with_time_units
 from canvod.store.viewer import add_rich_display_to_store
-from canvod.store.zarr_concurrency import scoped_zarr_concurrency
 from canvod.store_metadata import RESERVED_GROUP
 from canvod.store_metadata.icechunk_logs import apply_icechunk_log_filter
 from canvod.store_metadata.identity import check_store_folder
@@ -76,6 +75,7 @@ from canvod.utils.logging import get_run_id, stage_timer
 from canvod.utils.tools import (
     canvodpy_version,
     deprecated,
+    removed,
     sanitize_directory,
 )
 
@@ -720,14 +720,12 @@ class MyIcechunkStore:
         self.chunk_strategy: dict[str, int] | None = None
         self._gnss_store_strategy = None
         self._log_path_depth = None
-        self._zarr_async_concurrency = None
         if cfg is not None and ic_cfg is not None:
             strategy = getattr(ic_cfg.chunk_strategies, store_type)
             self.chunk_strategy = {"epoch": strategy.epoch, "sid": strategy.sid}
             # Storage config cached for metadata rows
             self._gnss_store_strategy = cfg.processing.storage.gnss_store_strategy
             self._log_path_depth = cfg.processing.logging.log_path_depth
-            self._zarr_async_concurrency = ic_cfg.zarr_async_concurrency
 
         # The same repository configuration a run creates a new store with.
         # None opens the store with the configuration Icechunk kept with it.
@@ -798,41 +796,13 @@ class MyIcechunkStore:
             kwargs["encoding"] = with_time_units(dataset, kwargs["encoding"])
         to_icechunk(dataset, session, **kwargs)
 
-    @deprecated(
-        "`_to_icechunk_throttled` is left over from development and will be "
-        "removed with the next major version. Its cap on Zarr's concurrent "
-        "chunk writes covered only some of the store's writes. Use "
-        "`_to_icechunk` instead."
+    @removed(
+        "`_to_icechunk_throttled` was deprecated in v1.1.0 and removed in "
+        "v2.0.0, together with the setting "
+        "processing.icechunk.zarr_async_concurrency. Use `_to_icechunk` instead."
     )
-    def _to_icechunk_throttled(
-        self, dataset: xr.Dataset, session, *, throttle: bool | None = None, **kwargs
-    ) -> None:
-        """Write via ``to_icechunk``, optionally capping zarr's async concurrency.
-
-        Deprecated (#188): the store's writes use ``_to_icechunk``, so
-        ``IcechunkConfig.zarr_async_concurrency`` has no effect on them.
-
-        ``throttle`` overrides the config-derived default when explicitly
-        passed; leave it ``None`` to defer to config.
-        """
-        dataset = prepare_write(
-            dataset, session.store, kwargs["group"], append_dim=kwargs.get("append_dim")
-        )
-        if "encoding" in kwargs:
-            kwargs["encoding"] = with_time_units(dataset, kwargs["encoding"])
-        should_throttle = (
-            self._zarr_async_concurrency is not None if throttle is None else throttle
-        )
-        if not should_throttle:
-            to_icechunk(dataset, session, **kwargs)
-            return
-        if self._zarr_async_concurrency is None:
-            raise ValueError(
-                "throttle=True requires IcechunkConfig.zarr_async_concurrency to be "
-                "set; got None. Configure a cap (e.g. 2-4) or pass throttle=False/None."
-            )
-        with scoped_zarr_concurrency(self._zarr_async_concurrency):
-            to_icechunk(dataset, session, **kwargs)
+    def _to_icechunk_throttled(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0: use ``_to_icechunk``."""
 
     def chunk_encoding_for(
         self, ds: xr.Dataset
@@ -901,8 +871,8 @@ class MyIcechunkStore:
         """
         if self.location.local_path is None:
             return
-        for removed in sanitize_directory(self.location.local_path):
-            self._logger.debug(f"Removed {removed}")
+        for path in sanitize_directory(self.location.local_path):
+            self._logger.debug(f"Removed {path}")
 
     def _normalize_encodings(self, ds: xr.Dataset) -> xr.Dataset:
         """Normalize dataset encodings for Icechunk (:func:`normalize_encodings`)."""

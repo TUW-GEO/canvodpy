@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 from ..store_names import check_settings_store_name
 from .base import _StrictModel
@@ -99,6 +99,17 @@ class StorageConfig(_StrictModel):
     This is a Pydantic model for configuration validation.
     """
 
+    removed_keys: ClassVar[dict[str, str]] = {
+        "vod_store_strategy": (
+            "The setting 'processing.storage.vod_store_strategy' was "
+            "deprecated in v1.0.0 and removed in v2.0.0. It had no "
+            "effect: VOD writes skip results from GNSS files already in "
+            "the store. Remove it from your settings; to compute VOD "
+            "again, write to a new VOD store (set 'vod_store_name', for "
+            "example to 'vod-recompute')."
+        ),
+    }
+
     stores_root_dir: Path | str = Field(
         ...,
         description=(
@@ -167,16 +178,6 @@ class StorageConfig(_StrictModel):
             "stored the file's epochs twice; it now does what 'overwrite' does."
         ),
     )
-    vod_store_strategy: Literal["skip", "overwrite", "unsafe_append"] | None = Field(
-        None,
-        description=(
-            "Deprecated, has no effect. A VOD write skips a result from the "
-            "same GNSS files as a stored one. Another result replaces the "
-            "stored VOD of its day. To recompute VOD from the "
-            "same GNSS files, write to a new VOD store: set vod_store_name "
-            "to the kind plus a suffix, for example 'vod-recompute'."
-        ),
-    )
     keeper_tags: bool = Field(
         False,
         description=(
@@ -190,21 +191,6 @@ class StorageConfig(_StrictModel):
         default_factory=MaintenanceConfig,
         description="Scheduled clean-up of old snapshots (canvodpy store maintain-due)",
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _warn_vod_store_strategy(cls, data: object) -> object:
-        if isinstance(data, dict) and data.get("vod_store_strategy") is not None:
-            import warnings
-
-            warnings.warn(
-                "The storage setting 'vod_store_strategy' is left over from development and will be removed with the next major version. "
-                "It has no effect: VOD writes skip results from GNSS files already in the store. "
-                "Remove it from your settings; to recompute VOD, write to a new VOD store (set 'vod_store_name' to e.g. 'vod-recompute').",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return data
 
     @field_validator("gnss_store_name")
     @classmethod
@@ -267,13 +253,12 @@ class StorageConfig(_StrictModel):
         """
         return self._site_store(site_name, self.gnss_store_name)
 
-    @deprecated(
-        "StorageConfig.get_rinex_store_path() is left over from development and will be removed with the next major version. "
-        "Use StorageConfig.get_gnss_store_path() instead."
+    @removed(
+        "StorageConfig.get_rinex_store_path() was deprecated in v1.0.0 and "
+        "removed in v2.0.0. Use StorageConfig.get_gnss_store_path() instead."
     )
-    def get_rinex_store_path(self, site_name: str) -> Path | str:
-        """Deprecated: use get_gnss_store_path instead."""
-        return self.get_gnss_store_path(site_name)
+    def get_rinex_store_path(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0: use :meth:`get_gnss_store_path`."""
 
     def get_vod_store_path(self, site_name: str) -> Path | str:
         """Get the VOD store path for a site.

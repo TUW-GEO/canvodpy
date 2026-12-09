@@ -143,8 +143,6 @@ def _start_dashboard(log_dir: Path, host: str, port: int) -> subprocess.Popen:
 class EphemerisSourceChoice(enum.StrEnum):
     precise = "precise"
     broadcast = "broadcast"
-    # Old name of precise (ADR 0023), removed in v2.0.0.
-    final = "final"
 
 
 def _today_yyyydoy() -> str:
@@ -340,12 +338,7 @@ def _main_impl(args: SimpleNamespace) -> int:
         return 1
 
     if args.ephemeris_source is not None:
-        from canvod.config.models.processing_params import current_ephemeris_source
-
-        # Assigning skips the settings check, so the old name is mapped here.
-        config.processing.params.ephemeris_source = current_ephemeris_source(
-            args.ephemeris_source
-        )
+        config.processing.params.ephemeris_source = args.ephemeris_source
 
     from canvodpy.cli.banner import show_banner
 
@@ -716,8 +709,8 @@ def run(
                 "uses the SP3 and CLK products of an analysis center, "
                 "broadcast uses the broadcast ephemeris the receiver "
                 "recorded: the SatVisibility blocks of SBF files, or the "
-                "RINEX navigation files in each receiver's nav_directory "
-                "(final: old name of precise). Default: from "
+                "RINEX navigation files in each receiver's nav_directory. "
+                "Default: from "
                 "canvod-settings.yaml."
             ),
         ),

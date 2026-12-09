@@ -320,14 +320,6 @@ class TestCollectors:
         for name in ("store_description", "publisher", "license"):
             assert name in str(err.value)
 
-    def test_collect_metadata_takes_the_deprecated_shared_description(self):
-        """Settings from before the per-site description still create stores."""
-        config, site_cfg = _settings()
-        site_cfg.store_description = None
-        config.processing.metadata.store_description = testing.SITE_DESCRIPTION
-        meta = _collect(config, site_cfg)
-        assert meta.identity.description == testing.SITE_DESCRIPTION
-
     def test_missing_store_settings_all_set_is_empty(self):
         config, site_cfg = _settings()
         assert missing_store_settings("fangorn", site_cfg, config) == []
@@ -335,7 +327,6 @@ class TestCollectors:
     def test_missing_store_settings_names_a_missing_description(self):
         config, site_cfg = _settings()
         site_cfg.store_description = None
-        config.processing.metadata.store_description = None
         missing = missing_store_settings("fangorn", site_cfg, config)
         assert missing == [
             "sites.fangorn.store_description (e.g. 'GNSS-T observations below "
@@ -345,19 +336,11 @@ class TestCollectors:
     def test_missing_store_settings_names_description_and_license(self):
         config, site_cfg = _settings()
         site_cfg.store_description = None
-        config.processing.metadata.store_description = None
         config.processing.metadata.license = None
         missing = missing_store_settings("fangorn", site_cfg, config)
         assert len(missing) == 2
         assert missing[0].startswith("sites.fangorn.store_description")
         assert missing[1].startswith("processing.metadata.license")
-
-    def test_missing_store_settings_the_deprecated_description_counts(self):
-        """The deprecated shared description still satisfies the site one."""
-        config, site_cfg = _settings()
-        site_cfg.store_description = None
-        config.processing.metadata.store_description = testing.SITE_DESCRIPTION
-        assert missing_store_settings("fangorn", site_cfg, config) == []
 
 
 def _settings() -> tuple[MagicMock, MagicMock]:
@@ -377,7 +360,6 @@ def _settings() -> tuple[MagicMock, MagicMock]:
             "license",
             "license_uri",
             "naming_authority",
-            "store_description",
         ]
     )
     meta_cfg.author = testing.PERSON_NAME
@@ -391,7 +373,6 @@ def _settings() -> tuple[MagicMock, MagicMock]:
         "website",
         "publisher_url",
         "license_uri",
-        "store_description",
     ):
         setattr(meta_cfg, name, None)
     meta_cfg.publisher = testing.PUBLISHER

@@ -1079,7 +1079,7 @@ def _fields_from_settings(site: str, old: StoreMetadata) -> dict[str, object]:
     candidates: dict[str, tuple[object, object]] = {
         "identity.description": (
             old.identity.description,
-            _site_store_description(site_cfg, meta_cfg) or None,
+            _site_store_description(site_cfg) or None,
         ),
         "publisher.name": (old.publisher.name, publisher.name),
         "publisher.url": (

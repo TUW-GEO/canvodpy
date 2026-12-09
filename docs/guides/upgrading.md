@@ -49,8 +49,9 @@ dotted key. A settings file from 0.x typically needs:
     delete the `preprocessing` section. See
     [Preprocessing](../packages/ops/overview.md).
 
-Settings that are deprecated still work and print a warning that says what
-to do; they are listed [below](#deprecated-settings).
+Settings removed in v2.0.0 make the settings file fail to load, with a
+message that says what to do; they are listed
+[below](#settings-removed-in-v200).
 
 ### 2. Back up your stores
 
@@ -220,6 +221,30 @@ raises it too. The message names the replacement ([ADR 0027](../adr/0027-removed
 | `worker_task()`, `worker_task_append_only()` | `preprocess_with_hermite_aux()` |
 | `DistributedRinexDataProcessor`, `SingleReceiverProcessor`, `parsed_rinex_data_gen_2_receivers()` | `Site(<site>).pipeline()` |
 | `VodComputer.check_preprocessing` | `check_gnss_hash` |
+| `SiteNamingConfig`, `ReceiverNamingConfig`, `DirectoryLayout`, `FilenameMapper`, `VirtualFile`, `SourcePattern`, `match_pattern`, `BUILTIN_PATTERNS`; the modules `canvod.preflight.config_models`, `mapping` and `patterns` | a naming recipe (`recipe` on the receiver, canvod-filemap) |
+| `DataDirectoryValidator`, `ValidationReport`, the module `canvod.preflight.validator`, the command `canvod-preflight` | `canvodpy config validate` |
+| `StorageConfig.get_rinex_store_path()` | `get_gnss_store_path()` |
+| `SiteConfig.resolve_scs_from()` | `resolve_paired_canopies()` |
+| `ProcessingConfig.processing`, `ProcessingConfig.compression` | `params`, `netcdf_compression` |
+| `LoggingConfig.get_log_file()` | `get_log_dir()` |
+| `Pipeline.days_per_batch` | nothing; the run sizes its units of days from `max_memory_gb` |
+
+### Settings removed in v2.0.0
+
+A settings file that still has one of these fails to load, in every run
+and in `canvodpy config validate`, with a message that names the
+replacement. Nothing rewrites the file: remove or rename the setting.
+
+| Removed setting | Use instead |
+|---|---|
+| `sites.<site>.naming`, `sites.<site>.receivers.<name>.naming` | `recipe` on each receiver with non-canonical file names |
+| `sites.<site>.receivers.<name>.scs_from` | `paired_canopies` |
+| `processing.metadata.store_description` | `sites.<site>.store_description` |
+| `processing.storage.vod_store_strategy` | nothing (it had no effect); to compute VOD again, set `vod_store_name` to another name, such as `vod-recompute` |
+| `processing.logging.log_file_name` | nothing (it had no effect); log files have fixed names under `log_dir` |
+| `processing.icechunk.zarr_async_concurrency` | nothing (it had no effect); `processing.aux_data.zarr_async_concurrency` limits Zarr in the orbit and clock cache |
+| `processing.params.ephemeris_source: final`, `canvodpy run --ephemeris-source final` | `precise`, the same source under its new name ([ADR 0023](../adr/0023-broadcast-ephemeris-through-the-precise-path.md)). A store created with `final` accepts runs with `precise` |
+| `processing.params.days_per_batch` | nothing; the run sizes its units of days from `max_memory_gb` |
 
 ---
 
@@ -237,20 +262,7 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
 | Deprecated | Use instead |
 |---|---|
-| `DataDirMatcher`, `PairDataDirMatcher`, `DataDirectoryValidator` | `canvodpy run` finds the files; `canvodpy config validate` checks them |
-
-### Deprecated settings
-
-| Setting | Use instead |
-|---|---|
-| `sites.<site>.naming`, `sites.<site>.receivers.<name>.naming` | `recipe` on each receiver with non-canonical file names |
-| `sites.<site>.receivers.<name>.scs_from` | `paired_canopies` |
-| `processing.metadata.store_description` | `sites.<site>.store_description` |
-| `processing.storage.vod_store_strategy` | nothing (no effect); to recompute VOD, set `vod_store_name` to another name, such as `vod-recompute` |
-| `processing.logging.log_file_name` | nothing (no effect); log files have fixed names under `log_dir` |
-| `processing.icechunk.zarr_async_concurrency` | nothing (no effect); it limited Zarr's concurrent chunk writes for only some of the store's writes |
-| `processing.params.ephemeris_source: final`, `canvodpy run --ephemeris-source final` (since v1.1.0) | `precise`, the same source under its new name ([ADR 0023](../adr/0023-broadcast-ephemeris-through-the-precise-path.md)); stores created with `final` accept runs with `precise`, and `canvodpy config init --from-store` writes `precise`. A shared aux cache from v1.0.0 is computed again once, since its key holds the name. The Airflow task `process_day` reports `"ephemeris_source": "precise"` instead of `"agency"` |
-| `processing.params.days_per_batch` | nothing; the run sizes its units of days from `max_memory_gb`. Until v2.0.0 the value only caps the days per unit |
+| `DataDirMatcher`, `PairDataDirMatcher` | `canvodpy run` finds the files; `canvodpy config validate` checks them |
 
 ### Python API
 
@@ -267,11 +279,7 @@ All of these are replaced by one entry point: `canvodpy run`, or
 | `scan_stores_as_stac`, `to_stac_collection`, `to_stac_collection_json`, `write_stac_collection`, `write_stac_catalog` | `canvod.store_metadata.build_catalog`, `store_item`, `write_catalog` (or `canvodpy run --write-catalog`) |
 | `apply_updates()`, `update_metadata()` | `amend_metadata()` (`canvodpy store amend`); every commit writes the snapshot summary |
 | `StoreMetadata.from_root_attrs()` | `read_metadata()` |
-| `SiteNamingConfig`, `ReceiverNamingConfig`, `FilenameMapper`, `match_pattern` | a naming recipe (`recipe` on the receiver, canvod-filemap) |
-| `StorageConfig.get_rinex_store_path()` | `get_gnss_store_path()` |
-| `SiteConfig.resolve_scs_from()` | `resolve_paired_canopies()` |
-| `ProcessingConfig.processing`, `ProcessingConfig.compression`, `CompressionConfig` | `params`, `netcdf_compression`, `NetcdfCompressionConfig` |
-| `LoggingConfig.get_log_file()` | `get_log_dir()` |
+| `CompressionConfig` | `NetcdfCompressionConfig` |
 | `canvod.readers.gnss_specs.utils.file_hash`, `isfloat` | `canvod.utils.tools.file_hash`, `isfloat` |
 | `ProductSpec.sampling_rate`, `ProductSpec.duration`, `AuxFile.generate_filename_based_on_type()` | `ProductSpec.sp3_samplings` (every product file covers one day), `AuxFile.candidate_filenames` |
 | Arguments `use_velocities` and `fallback_method` of `Sp3Config` (since v1.1.0) | `Sp3Config(method=...)`: the arguments have no effect; `method` picks `lagrange` or `hermite` |

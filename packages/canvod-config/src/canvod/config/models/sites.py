@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 from .base import _StrictModel
 
@@ -42,6 +42,19 @@ class AntennaConfig(_StrictModel):
 class ReceiverConfig(_StrictModel):
     """Receiver configuration."""
 
+    removed_keys: ClassVar[dict[str, str]] = {
+        "scs_from": (
+            "The receiver setting 'scs_from' was deprecated in v0.4.0 and "
+            "removed in v2.0.0. Rename it to 'paired_canopies'."
+        ),
+        "naming": (
+            "The receiver setting 'naming' was deprecated in v1.0.0 and "
+            "removed in v2.0.0. Set 'recipe' for files with non-canonical "
+            "names (create one with: just naming-init <site> <recipe>), "
+            "and remove 'naming' from your settings."
+        ),
+    }
+
     type: Literal["reference", "canopy"] = Field(
         ...,
         description=(
@@ -61,13 +74,6 @@ class ReceiverConfig(_StrictModel):
     description: str | None = Field(
         None,
         description="Human-readable description",
-    )
-    naming: dict | None = Field(
-        None,
-        description=(
-            "Deprecated, not used for file discovery. Set 'recipe' for "
-            "non-canonical filenames instead."
-        ),
     )
     metadata: dict[str, str | int | float | bool] | None = Field(
         None,
@@ -154,36 +160,6 @@ class ReceiverConfig(_StrictModel):
             "recipe, only files with canonical canVOD names are processed."
         ),
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _migrate_scs_from(cls, data: object) -> object:
-        if isinstance(data, dict) and "scs_from" in data:
-            import warnings
-
-            warnings.warn(
-                "The receiver setting 'scs_from' is left over from development and will be removed with the next major version. "
-                "Rename it to 'paired_canopies' in your site configuration.",
-                FutureWarning,
-                stacklevel=2,
-            )
-            data = dict(data)
-            data["paired_canopies"] = data.pop("scs_from")
-        return data
-
-    @model_validator(mode="before")
-    @classmethod
-    def _warn_naming(cls, data: object) -> object:
-        if isinstance(data, dict) and data.get("naming") is not None:
-            import warnings
-
-            warnings.warn(
-                "The receiver setting 'naming' is left over from development and will be removed with the next major version. "
-                "Use 'recipe' instead (create one with: just naming-init <site> <recipe>).",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return data
 
     @model_validator(mode="after")
     def _nav_recipe_needs_nav_directory(self) -> ReceiverConfig:
@@ -359,6 +335,15 @@ class VodAnalysisConfig(_StrictModel):
 class SiteConfig(_StrictModel):
     """Research site configuration."""
 
+    removed_keys: ClassVar[dict[str, str]] = {
+        "naming": (
+            "The site setting 'naming' was deprecated in v1.0.0 and "
+            "removed in v2.0.0. Set 'recipe' on each receiver with "
+            "non-canonical file names, and remove 'naming' from your "
+            "settings."
+        ),
+    }
+
     gnss_site_data_root: str = Field(
         ..., description="Root directory for site GNSS data"
     )
@@ -385,27 +370,6 @@ class SiteConfig(_StrictModel):
             "and its reference receiver"
         ),
     )
-    naming: dict | None = Field(
-        None,
-        description=(
-            "Deprecated, not used for file discovery. Set 'recipe' on each "
-            "receiver with non-canonical filenames instead."
-        ),
-    )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _warn_naming(cls, data: object) -> object:
-        if isinstance(data, dict) and data.get("naming") is not None:
-            import warnings
-
-            warnings.warn(
-                "The site setting 'naming' is left over from development and will be removed with the next major version. "
-                "Use 'recipe' on each receiver instead (create one with: just naming-init <site> <recipe>).",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return data
 
     @model_validator(mode="after")
     def validate_paired_canopies_targets(self) -> SiteConfig:
@@ -502,13 +466,12 @@ class SiteConfig(_StrictModel):
             raise ValueError(msg)
         return [cfg.paired_canopies]
 
-    @deprecated(
-        "SiteConfig.resolve_scs_from() is left over from development and will be removed with the next major version. "
-        "Use SiteConfig.resolve_paired_canopies() instead."
+    @removed(
+        "SiteConfig.resolve_scs_from() was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use SiteConfig.resolve_paired_canopies() instead."
     )
-    def resolve_scs_from(self, receiver_name: str) -> list[str]:
-        """Deprecated: use resolve_paired_canopies instead."""
-        return self.resolve_paired_canopies(receiver_name)
+    def resolve_scs_from(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0: use :meth:`resolve_paired_canopies`."""
 
     @model_validator(mode="after")
     def _auto_derive_vod_analyses(self) -> SiteConfig:
