@@ -178,8 +178,8 @@ quality, platform test, and S3 workflows and sums them up in one check,
 `ci-ok`; its Ubuntu platform job also reports the test coverage. A pull
 request that changes only docs (`scripts/ci_changes.py`) skips ty, the
 package build, the package-import check, and the platform tests; one that
-changes no store code skips the S3 tests. When `uv.lock` or a
-`pyproject.toml` changes, CI checks the locked dependencies against known
+changes neither store code nor the orchestrator skips the S3 tests. When
+`uv.lock` or a `pyproject.toml` changes, CI checks the locked dependencies against known
 vulnerabilities (`just audit`; `.github/workflows/dependency_audit.yml`);
 `.github/workflows/publish_pypi.yml` runs the same check before every
 upload. A pull request that changes behavior without docs to match is
