@@ -494,11 +494,12 @@ stops a marimo that doesn't respond. It needs
 [uv](https://docs.astral.sh/uv/) on the PATH. For every option, see the
 [command-line reference](../../api/cli.md).
 
-On a store on S3, maintenance is a dry run only: another machine may be
-writing to the store, so `canvodpy store maintain` reports what it would
-do and `--execute` is refused, and `canvodpy store maintain-due` reports
-a due store without changing it. See
-[ADR 0019](../../adr/0019-content-settings-and-several-writers.md).
+Maintenance may run while runs on this machine or another write the
+store, both on a local store and on S3. It takes no lock: expiry and
+garbage collection keep at least 7 days of history, longer than a run
+writes before it commits, and canVODpy tries a rewrite of the manifests
+again when a run's commit came first. Run the maintenance of one store
+from one machine at a time. See [ADR 0026](../../adr/0026-concurrent-runs.md).
 
 ## Grids and analysis results
 

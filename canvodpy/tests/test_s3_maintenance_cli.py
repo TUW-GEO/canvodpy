@@ -1,4 +1,4 @@
-"""`canvodpy store maintain`/`maintain-due` on a store on S3 (#357).
+"""`canvodpy store maintain`/`maintain-due` on a store on S3 (ADR 0026, #741).
 
 Against a real S3 service, like ``canvodpy/tests/test_s3_run.py``: CI runs
 them against an S3 emulator (RustFS, ``.github/workflows/test_s3.yml``).
@@ -6,9 +6,9 @@ They need ``CANVOD_TEST_S3_URL`` (``s3://bucket/prefix``, a bucket that
 exists) and the ``AWS_*`` variables the service needs; without the URL they
 are skipped.
 
-On S3 a store may have writers on several machines, so maintenance is a dry
-run only: ``maintain --execute`` is refused (exit 1) and ``maintain-due``
-reports a due store as a dry run and exits 0.
+Since v2.0.0 maintenance on S3 runs for real, as on a local store:
+``maintain --execute`` expires and collects after the confirmation, and
+``maintain-due`` runs what is due unless the settings ask for a dry run.
 """
 
 from __future__ import annotations
@@ -102,45 +102,40 @@ def _s3_root() -> str:
     return f"{S3_URL.rstrip('/')}/maintcli-{uuid.uuid4().hex}"
 
 
-def _snapshot_ids(store_path: str) -> list[str]:
+def _ops(store_path: str) -> list[str]:
     from canvod.store_metadata import open_repository
 
     repo = open_repository(store_path)
-    return [snap.id for snap in repo.ancestry(branch="main")]
+    return [type(update.kind).__name__ for update in repo.ops_log()]
 
 
 @needs_s3
-def test_maintain_execute_on_s3_is_refused_and_changes_nothing(tmp_path) -> None:
+def test_maintain_execute_on_s3_runs_after_confirmation(tmp_path) -> None:
     config_dir = tmp_path / "config"
     root = _s3_root()
     store_path = f"{root}/TestSite/gnss"
     _write_config(config_dir, root, dry_run_until_confirmed=True)
     _make_s3_store(store_path)
-    before = _snapshot_ids(store_path)
 
     result = runner.invoke(
         main_app,
         ["store", "maintain", "TestSite", "--execute"],
         env={"CANVOD_CONFIG_DIR": str(config_dir)},
-        input="n\n",  # no confirmation prompt may appear on S3
+        input="y\n",
     )
 
-    assert result.exit_code == 1, result.output
-    assert "DRY RUN" in result.output
-    assert "Re-run with --execute" not in result.output
-    assert "--execute is not supported on S3 yet" in result.output
-    assert "Maintenance complete" not in result.output
-    assert _snapshot_ids(store_path) == before
+    assert result.exit_code == 0, result.output
+    assert "Maintenance complete" in result.output
+    assert {"ExpirationRan", "GCRan"} <= set(_ops(store_path))
 
 
 @needs_s3
-def test_maintain_due_on_s3_reports_a_dry_run_and_exits_0(tmp_path) -> None:
+def test_maintain_due_on_s3_runs_what_is_due(tmp_path) -> None:
     config_dir = tmp_path / "config"
     root = _s3_root()
     store_path = f"{root}/TestSite/gnss"
     _write_config(config_dir, root, dry_run_until_confirmed=False)
     _make_s3_store(store_path)
-    before = _snapshot_ids(store_path)
 
     result = runner.invoke(
         main_app,
@@ -149,8 +144,6 @@ def test_maintain_due_on_s3_reports_a_dry_run_and_exits_0(tmp_path) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert (
-        "DRY RUN (store on S3: maintenance on S3 is not supported yet)" in result.output
-    )
-    assert "Would garbage-collect" in result.output or "Would expire" in result.output
-    assert _snapshot_ids(store_path) == before
+    assert "DRY RUN" not in result.output
+    assert "Expired:" in result.output
+    assert "ExpirationRan" in _ops(store_path)

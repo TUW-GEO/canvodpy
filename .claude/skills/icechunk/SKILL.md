@@ -163,8 +163,9 @@ rechunk) only through `MyIcechunkStore.promote_branch`, which raises
 | Compact | `repo.rewrite_manifests(message, branch="main")` | Merges fragmented manifests into a new commit; old manifests go at the next expiry and collection |
 | Size | `repo.total_chunks_storage()`, `repo.chunk_storage_stats()` | Storage used by chunks |
 
-Only one expiry or collection at a time, never while a run writes, and a
-retention window of weeks to months. canvodpy wraps this in
+Only one expiry or collection at a time, with a cutoff older than every
+write session still open (canvodpy keeps at least 7 days, so runs may
+write meanwhile, ADR 0026), and a retention window of weeks to months. canvodpy wraps this in
 `canvodpy store maintain` and `canvodpy store maintain-due`; see the
 `store-safety` guide.
 

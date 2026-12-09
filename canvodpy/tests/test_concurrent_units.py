@@ -394,3 +394,35 @@ def test_a_vod_day_the_other_run_stored_is_not_written_again(
     assert report.stored == {"a": days}
     assert vod_stores.vod.metadata_row_count("tau_omega/a") == 2
     _vod_summaries_are_recomputed(vod_stores.vod)
+
+
+# Maintenance takes no lock across machines (ADR 0026, #741): a rewrite of
+# the manifests can land while a run builds its commit.
+
+
+@pytest.mark.parametrize("when", ["before", "while_building"])
+def test_a_run_commits_over_a_rewrite_of_the_manifests(
+    seeded,
+    files,  # noqa: F811
+    monkeypatch,
+    when,
+) -> None:
+    unit = _Unit(seeded, _CANOPY, _DATE_KEY)
+
+    def compact() -> None:
+        MyIcechunkStore(seeded.store_path).compact_manifests()
+
+    if when == "before":
+        compact()
+    else:
+        _commit_while_building(monkeypatch, compact)
+
+    out = unit.commit()
+
+    # The rewrite changes no data: the commit rebases, no new plan.
+    assert unit.replans == 0
+    assert out[_CANOPY].actions["written"] == _FILES_PER_DAY - 1
+    assert _stored_hashes(seeded, _CANOPY) == _FILES_PER_DAY + 1
+    messages = [s.message for s in seeded.repo.ancestry(branch="main")]
+    assert any(m.startswith("Compact manifests") for m in messages[1:])
+    _summaries_are_recomputed(seeded)
