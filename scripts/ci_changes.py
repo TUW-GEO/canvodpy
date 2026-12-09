@@ -38,13 +38,15 @@ DOCS_FILES = ("zensical.toml", ".vale.ini")
 
 #: Paths whose change runs the S3 tests: the store packages, the store
 #: commands of the command line (``config.py`` makes settings from a
-#: store), the S3 tests, the lock file, the workflows, and this script.
+#: store), the S3 tests and the files they make up, the lock file, the
+#: workflows, and this script.
 S3_PATHS = (
     "packages/canvod-store/",
     "packages/canvod-store-metadata/",
     "canvodpy/src/canvodpy/cli/store.py",
     "canvodpy/src/canvodpy/cli/config.py",
     "canvodpy/tests/test_s3_",
+    "canvodpy/tests/made_up_files.py",
     "canvodpy/tests/test_config_from_store_s3.py",
     "uv.lock",
     ".github/",
