@@ -744,6 +744,16 @@ settings-docs:
 settings-docs-check:
     uv run python scripts/settings_docs.py --check
 
+# write the supported-signals page (docs/packages/readers/signals.md) from the constellation models
+[group('docs')]
+signals-docs:
+    uv run python scripts/signals_docs.py
+
+# check that the supported-signals page matches the constellation models
+[group('docs')]
+signals-docs-check:
+    uv run python scripts/signals_docs.py --check
+
 # check every link of the built docs site and of README.md (lychee; brew install lychee)
 [group('docs')]
 docs-links:

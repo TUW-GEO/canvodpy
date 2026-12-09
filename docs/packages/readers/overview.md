@@ -225,9 +225,10 @@ Subclasses only need to inherit from `GNSSDataReader`: no separate `BaseModel` i
     ---
 
     Pydantic model for signal identifiers (`SV|band|code`).
-    GNSS observations span six dimensions: epoch, satellite (SV), band, ranging code type, polar angle ($\theta$), and azimuth ($\varphi$). Different satellite generations broadcast different signal combinations, and a single SV may simultaneously transmit on multiple ranging code types. `SignalID` collapses the three dimensions that characterize a signal (SV, band in RINEX v3.04 nomenclature, and ranging code) into a single composite key, reducing the 6D observation space to 2D: (epoch, SID). Unlike most GNSS tools that aggregate or discard sub-SV signal distinctions at ingestion, canvodpy retains **all signal characteristics** throughout processing, treating signals as non-comparable across codes until explicitly aggregated downstream. This full signal fidelity enables per-band and per-constellation aggregation as an analysis choice, not an ingestion constraint, and is essential for rigorous validation.
+    GNSS observations span six dimensions: epoch, satellite (SV), band, ranging code type, polar angle ($\theta$), and azimuth ($\varphi$). Different satellite generations broadcast different signal combinations, and a single SV may simultaneously transmit on multiple ranging code types. `SignalID` collapses the three dimensions that characterize a signal (SV, band, and ranging code) into a single composite key, reducing the 6D observation space to 2D: (epoch, SID). Unlike most GNSS tools that aggregate or discard sub-SV signal distinctions at ingestion, canvodpy retains **all signal characteristics** throughout processing, treating signals as non-comparable across codes until explicitly aggregated downstream. This full signal fidelity enables per-band and per-constellation aggregation as an analysis choice, not an ingestion constraint, and is essential for rigorous validation.
     Validates the SV against known GNSS systems at creation time.
     Frozen, hashable, and used throughout the builder and readers.
+    [Supported signals](signals.md) lists every band and code.
 
     ```python
     from canvod.readers import SignalID
