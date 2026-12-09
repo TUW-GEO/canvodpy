@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import xarray as xr
-import zarr
 
 if TYPE_CHECKING:
     from canvod.vod import VODCalculator
@@ -24,6 +23,7 @@ if TYPE_CHECKING:
 import structlog
 
 from canvod.config.models import VodAnalysisConfig
+from canvod.store.grid_storage import write_settings_grid
 from canvod.store.prepare import prepare_write
 from canvod.store.store import (
     MyIcechunkStore,
@@ -359,7 +359,7 @@ class GnssResearchSite:
         list[str]
             Existing receiver group names.
         """
-        return self.gnss_store.list_groups()
+        return self.gnss_store.list_data_groups()
 
     def get_vod_analysis_groups(self) -> list[str]:
         """
@@ -368,28 +368,16 @@ class GnssResearchSite:
         The VOD store nests results as ``{model}/{analysis_name}`` (one
         model per registered ``VODFactory`` calculator, disambiguating
         results from different calculators over the same analysis pair).
-        Top-level ``list_groups()`` only
-        returns model names, so this walks one level deeper.
 
         Returns
         -------
         list[str]
-            ``"{model}/{analysis_name}"`` strings for every existing result.
+            ``"{model}/{analysis_name}"`` strings for every existing result;
+            the store's grids (``grids/<name>``) are not results.
         """
-        models = self.vod_store.list_groups()
-        if not models:
-            return []
-
         try:
-            with self.vod_store.readonly_session() as session:
-                root = zarr.open_group(session.store, mode="r")
-                return [
-                    f"{model}/{analysis}"
-                    for model in models
-                    if model in root
-                    for analysis in root[model].group_keys()  # ty: ignore[missing-union-attribute]
-                ]
-        except Exception:
+            return self.vod_store.list_data_groups()
+        except FileNotFoundError:
             return []
 
     def ensure_store_metadata(
@@ -398,7 +386,9 @@ class GnssResearchSite:
         """Make a store of the site ready for data: the step every run takes first.
 
         Gives a new store its repository metadata from the settings and
-        refuses groups the metadata doesn't list (ADR 0014).
+        refuses groups the metadata doesn't list (ADR 0014). With grid
+        assignment in the settings, writes the grid into the store, once
+        (:func:`~canvod.store.grid_storage.write_settings_grid`).
 
         Parameters
         ----------
@@ -443,7 +433,7 @@ class GnssResearchSite:
                 # whose GNSS store cannot be read still fails when it reads
                 # the data.
                 gnss_repository = None
-        return ensure_store_metadata(
+        repository = ensure_store_metadata(
             store_path,
             config=self._config,
             site_name=self.site_name,
@@ -452,6 +442,12 @@ class GnssResearchSite:
             names=names,
             gnss_repository=gnss_repository,
         )
+        # Before any data: a gridded run's stores hold their grid (#717)
+        write_settings_grid(
+            self.gnss_store if store_type == "gnss_store" else self.vod_store,
+            self._config,
+        )
+        return repository
 
     @deprecated(
         "GnssResearchSite.ingest_receiver_data() is left over from development "

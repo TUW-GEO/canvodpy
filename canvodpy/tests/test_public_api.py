@@ -205,10 +205,14 @@ class TestNoEffectResourceArguments:
             call(*args, **{name: value})
         mocked_pipeline_setup.assert_not_called()
 
-    def test_the_setting_still_caps_the_unit(self, mocked_pipeline_setup):
+    def test_the_days_per_batch_attribute_names_the_memory_budget(
+        self, mocked_pipeline_setup
+    ):
+        from canvod.utils.tools import RemovedError
         from canvodpy import Pipeline
 
-        assert Pipeline("Fangorn").days_per_batch == 1
+        with pytest.raises(RemovedError, match="max_memory_gb"):
+            _ = Pipeline("Fangorn").days_per_batch
         assert "days_per_batch" not in mocked_pipeline_setup.call_args.kwargs
 
     def test_pipeline_without_them_does_not_warn(self, mocked_pipeline_setup):

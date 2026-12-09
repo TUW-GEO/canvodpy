@@ -27,12 +27,12 @@ def test_stores_folder_from_the_environment(config_dir, monkeypatch, tmp_path):
     assert config.processing.metadata.author == testing.PERSON_NAME
 
 
-def test_days_per_batch_from_the_environment(config_dir, monkeypatch):
-    monkeypatch.setenv("CANVOD__PROCESSING__PARAMS__DAYS_PER_BATCH", "7")
+def test_memory_budget_from_the_environment(config_dir, monkeypatch):
+    monkeypatch.setenv("CANVOD__PROCESSING__PARAMS__MAX_MEMORY_GB", "7")
 
     config = load_config(config_dir=config_dir)
 
-    assert config.processing.params.days_per_batch == 7
+    assert config.processing.params.max_memory_gb == 7
     assert config.processing.storage.stores_root_dir == config_dir / "stores"
 
 

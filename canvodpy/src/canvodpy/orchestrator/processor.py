@@ -1133,6 +1133,7 @@ class RinexDataProcessor:
             command), or a receiver is not listed in it (names the amend
             command).
         """
+        from canvod.store import write_settings_grid
         from canvod.store_metadata import ensure_store_metadata
 
         resources = self._config.processing.params.resolve_resources()
@@ -1146,6 +1147,9 @@ class RinexDataProcessor:
             dask_workers=resources.get("n_workers"),
             dask_threads_per_worker=resources.get("threads_per_worker"),
         )
+        # Before any data: the writes of the data, in forked sessions,
+        # never touch the grid (#717)
+        write_settings_grid(self.site.gnss_store, self._config)
 
     def _set_store_source_format(
         self, source_format: str | None, branch: str = "main"
@@ -1714,13 +1718,28 @@ class RinexDataProcessor:
                     f"Aux preprocessing completed but group not found: "
                     f"{cache_root}/{tmp_group}"
                 )
-            # Promotion, not a second write to the final path. If two sites
-            # race the same miss, the loser's rename just overwrites the
-            # winner's with an equally-valid result (both did legitimate,
-            # correct work) -- what this avoids is a *torn* write at the
-            # final path from concurrent writers, not the (benign)
-            # redundant computation itself.
-            (cache_root / tmp_group).rename(cache_root / group)
+            # Promotion, not a second write to the final path: no other
+            # site ever reads a half-written entry.
+            try:
+                (cache_root / tmp_group).rename(cache_root / group)
+            except OSError:
+                # Two sites missed the same day and the other one promoted
+                # its entry first. A directory can't be renamed onto a
+                # non-empty one (POSIX.1-2017, rename(): ENOTEMPTY or EEXIST;
+                # FileExistsError on Windows), so this one fails. Both entries come from the
+                # same inputs (same fingerprint): use the other site's entry
+                # and drop this one's.
+                if not (cache_root / group).exists():
+                    raise
+                shutil.rmtree(cache_root / tmp_group, ignore_errors=True)
+                self._logger.info(
+                    "aux_cache_hit",
+                    fingerprint=fingerprint,
+                    date=date_str,
+                    promoted_by_other_run=True,
+                )
+                sanitize_directory(cache_root)
+                return cache_root, group
 
             # macOS creates .DS_Store inside directories Finder/Spotlight has
             # touched; zarr's group listing then warns on the unrecognized
@@ -2967,7 +2986,8 @@ class RinexDataProcessor:
         if not store_exists(self.site.gnss_store_path):
             return True
         store = self.site.gnss_store
-        groups = store.list_groups() or []
+        # Data groups only: the store's grids (grids/<name>) are no day blocks
+        groups = store.list_data_groups()
         if not groups:
             return True
         with store.readonly_session("main") as session:

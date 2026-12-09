@@ -54,7 +54,7 @@ by `canvodpy store info`, the metadata reader and the STAC catalog.
 | Two runs write | Result |
 |---|---|
 | different groups | both commit; the second rebases and plans nothing again |
-| one group, different days | correct; the second plans its unit again, since both grew the same arrays |
+| one group, different days | correct, both runs' days are kept; the second plans its unit again when both changed the same arrays (a new day block, or the log book while both commit) |
 | one group, the same days, the same file | the second finds the file stored and skips it |
 | one group, the same days, another file hash | the second stops, as before (ADR 0019) |
 

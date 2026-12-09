@@ -28,7 +28,7 @@ import sys
 import time
 from contextlib import ExitStack
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from canvod.utils.tools import removed, removed_argument
 from canvodpy.orchestrator.resources import remove_no_effect_arguments
@@ -449,8 +449,6 @@ class Pipeline:
         self.aux_agency = aux_agency
         self.n_workers = n_workers
         self.dry_run = dry_run
-        # The deprecated setting's cap on the days per unit, if any.
-        self.days_per_batch = proc.days_per_batch
 
         # Setup logging
         import structlog
@@ -848,12 +846,21 @@ class Pipeline:
         """
         return self._orchestrator.update_range()
 
+    @property
+    @removed(
+        "Pipeline.days_per_batch was deprecated in v1.0.0 and removed in v2.0.0, "
+        "together with the setting processing.params.days_per_batch. A run "
+        "derives its days per unit from the memory budget "
+        "(processing.params.max_memory_gb)."
+    )
+    def days_per_batch(self) -> Any:
+        """Removed in v2.0.0."""
+
     def __repr__(self) -> str:
         return (
             f"Pipeline(site='{self.site.name}', "
             f"keep_vars={len(self.keep_vars)} vars, "
-            f"workers={self.n_workers}, "
-            f"days_per_batch={self.days_per_batch})"
+            f"workers={self.n_workers})"
         )
 
 

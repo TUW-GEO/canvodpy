@@ -117,13 +117,6 @@ Your institution's domain in reverse order, lowercase (for example `org.middle-e
 - Type: text, or null
 - Default: `null`
 
-#### `processing.metadata.store_description` {#processing-metadata-store_description}
-
-Deprecated: one description for the stores of every site. Use `sites.<name>.store_description` instead.
-
-- Type: text, or null
-- Default: `null`
-
 #### `processing.metadata.initials` {#processing-metadata-initials}
 
 How a store's metadata records who set its content settings or changed it (for example `NFB`); the author when not set. Required to amend or migrate a store's metadata.
@@ -279,14 +272,6 @@ Store the radial distance difference (`r_canopy` − `r_reference`, m) in the VO
 - Type: one of `complete`, `paired`
 - Default: `complete`
 
-#### `processing.params.days_per_batch` {#processing-params-days_per_batch}
-
-Deprecated: a run derives its days per unit from the memory budget (ADR 0021). If set, a unit has at most this many days.
-
-- Type: whole number, or null
-- Limits: >= 1, <= 30
-- Default: `null`
-
 #### `processing.params.max_memory_gb` {#processing-params-max_memory_gb}
 
 Memory budget of a run in GB (null = the memory available when the run starts). The run sizes the workers and its days per unit to fit it, and stops before reading a file if not even one worker fits with one day.
@@ -320,7 +305,7 @@ Threads per worker process; null lets the scheduler decide. More than 1 helps ar
 
 #### `processing.params.ephemeris_source` {#processing-params-ephemeris_source}
 
-`precise`: compute satellite coordinates from the precise ephemeris of an analysis center (SP3/CLK products; agency and product type under `aux_data`). `broadcast`: use the broadcast ephemeris the receiver recorded: the SatVisibility angles of SBF files, or for RINEX files the receiver's navigation files (`nav_directory`); no SP3/CLK download. `final` is a deprecated name for `precise`.
+`precise`: compute satellite coordinates from the precise ephemeris of an analysis center (SP3/CLK products; agency and product type under `aux_data`). `broadcast`: use the broadcast ephemeris the receiver recorded: the SatVisibility angles of SBF files, or for RINEX files the receiver's navigation files (`nav_directory`); no SP3/CLK download.
 
 - Type: one of `precise`, `broadcast`
 - Default: `precise`
@@ -396,14 +381,6 @@ Concurrent requests when reading part of a chunk
 #### `processing.icechunk.max_concurrent_requests` {#processing-icechunk-max_concurrent_requests}
 
 Limit on concurrent storage requests (null = Icechunk's default)
-
-- Type: whole number, or null
-- Limits: >= 1
-- Default: `null`
-
-#### `processing.icechunk.zarr_async_concurrency` {#processing-icechunk-zarr_async_concurrency}
-
-Deprecated: has no effect and will be removed with the next major version. It limited Zarr's concurrent chunk writes for only some of the store's writes.
 
 - Type: whole number, or null
 - Limits: >= 1
@@ -580,7 +557,7 @@ Directory for downloaded auxiliary files (SP3, CLK) and transient Zarr caches. R
 
 #### `processing.storage.shared_aux_cache_dir` {#processing-storage-shared_aux_cache_dir}
 
-Folder of an orbit and clock cache that several sites share (SP3 and CLK, interpolated). null (default): no shared cache; each site's cache is in `aux_data_dir` and rebuilt every run. Orbit and clock products are the same for every site, so sites that point at the same folder share one cache entry per agency, product and date instead of each building its own. With `ephemeris_source` broadcast the orbits of the navigation files are cached there too, one entry per date and content of the navigation files: receivers with the same files share it, and a changed or added file gives a new one.
+Folder of an orbit and clock cache that several sites share (SP3 and CLK, interpolated). null (default): no shared cache; each site's cache is in `aux_data_dir` and rebuilt every run. Orbit and clock products are the same for every site, so sites that point at the same folder share one cache entry per agency, product and date instead of each building its own. With `ephemeris_source` broadcast the orbits of the navigation files are cached there too, one entry per date and content of the navigation files: receivers with the same files share it, and a changed or added file gives a new one. Sites can run at the same time: when two build the same entry, the one that finishes second uses the other's. This was tested on a local folder; on a network mount it hasn't been tested yet.
 
 - Type: path, or null
 - Default: `null`
@@ -591,13 +568,6 @@ What a run does with a file that is already in the GNSS store; new files are alw
 
 - Type: one of `skip`, `overwrite`, `unsafe_append`
 - Default: `skip`
-
-#### `processing.storage.vod_store_strategy` {#processing-storage-vod_store_strategy}
-
-Deprecated, has no effect. A VOD write skips a result from the same GNSS files as a stored one. Another result replaces the stored VOD of its day. To recompute VOD from the same GNSS files, write to a new VOD store: set `vod_store_name` to the kind plus a suffix, for example `vod-recompute`.
-
-- Type: one of `skip`, `overwrite`, `unsafe_append`, or null
-- Default: `null`
 
 #### `processing.storage.keeper_tags` {#processing-storage-keeper_tags}
 
@@ -681,13 +651,6 @@ Days after which the log files of worker processes are deleted, counted from the
 - Type: whole number
 - Limits: >= 1
 - Default: `30`
-
-#### `processing.logging.log_file_name` {#processing-logging-log_file_name}
-
-Left over from development; has no effect. Removed with the next major version.
-
-- Type: text, or null
-- Default: `null`
 
 #### `processing.logging.log_path_depth` {#processing-logging-log_path_depth}
 
@@ -930,13 +893,6 @@ Human-readable description
 - Type: text, or null
 - Default: `null`
 
-#### `sites.<site>.receivers.<receiver>.naming` {#sites-site-receivers-receiver-naming}
-
-Deprecated, not used for file discovery. Set `recipe` for non-canonical filenames instead.
-
-- Type: mapping, or null
-- Default: `null`
-
 #### `sites.<site>.receivers.<receiver>.metadata` {#sites-site-receivers-receiver-metadata}
 
 Your own receiver metadata, added to the attributes of every file of the receiver that is written to the GNSS store: the log book keeps them per file, and a new group also takes them from its first file. Attributes a file already has are kept. Example keys: `site_url`, `antenna_height`, species.
@@ -1080,13 +1036,6 @@ Reference receiver name, as named under `receivers`
 Analysis description
 
 - Type: text, or null
-- Default: `null`
-
-#### `sites.<site>.naming` {#sites-site-naming}
-
-Deprecated, not used for file discovery. Set `recipe` on each receiver with non-canonical filenames instead.
-
-- Type: mapping, or null
 - Default: `null`
 
 ## `sids` {#sids}

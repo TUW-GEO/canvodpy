@@ -6,8 +6,7 @@ as a concurrent ``asyncio.gather`` burst, sized by ``zarr.config``'s
 that burst can trip connection-abort errors under load. Capping it costs
 throughput, so the caller opts in explicitly via its own config knob
 (``AuxDataConfig.zarr_async_concurrency``) rather than this helper choosing
-a default. ``IcechunkConfig.zarr_async_concurrency`` is deprecated (#188):
-only the deprecated ``MyIcechunkStore._to_icechunk_throttled`` still reads it.
+a default.
 
 Extracted out of ``MyIcechunkStore`` so the aux (interpolated SP3/CLK) cache's
 plain-Zarr write path -- a separate store, untouched by the Icechunk-only

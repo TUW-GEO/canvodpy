@@ -503,13 +503,9 @@ def collect_references(config: Any) -> References:
     )
 
 
-def _site_store_description(site_config: Any, meta_cfg: Any) -> str:
-    """The site's store description, the deprecated shared one still counts."""
-    return (
-        getattr(site_config, "store_description", None)
-        or getattr(meta_cfg, "store_description", None)
-        or ""
-    ).strip()
+def _site_store_description(site_config: Any) -> str:
+    """The site's store description; empty when not set."""
+    return (getattr(site_config, "store_description", None) or "").strip()
 
 
 def missing_store_settings(site_name: str, site_config: Any, config: Any) -> list[str]:
@@ -518,8 +514,7 @@ def missing_store_settings(site_name: str, site_config: Any, config: Any) -> lis
     A store records these when it is created (DataCite, STAC): the site's
     store description, the publisher, the license and the naming authority.
     Each returned name carries an example value, as the store-creation error
-    lists them. The deprecated shared ``processing.metadata.store_description``
-    still counts as the site's store description.
+    lists them.
 
     The naming authority is checked with ``check_naming_authority``: it is
     listed as missing when it is absent or not a reverse DNS name.
@@ -527,7 +522,7 @@ def missing_store_settings(site_name: str, site_config: Any, config: Any) -> lis
     meta_cfg = config.processing.metadata
     required = {
         f"sites.{site_name}.store_description (e.g. 'GNSS-T observations "
-        "below a beech canopy')": _site_store_description(site_config, meta_cfg),
+        "below a beech canopy')": _site_store_description(site_config),
         "processing.metadata.publisher (e.g. your institution)": getattr(
             meta_cfg, "publisher", None
         ),
@@ -626,7 +621,7 @@ def collect_metadata(
     naming_authority = check_naming_authority(
         getattr(meta_cfg, "naming_authority", None)
     )
-    description = _site_store_description(site_config, meta_cfg)
+    description = _site_store_description(site_config)
     now = datetime.now(UTC).isoformat()
 
     return StoreMetadata(

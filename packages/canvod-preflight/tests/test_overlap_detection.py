@@ -1,19 +1,11 @@
-"""Tests for FilenameMapper.detect_overlaps."""
+"""Tests for find_overlaps, the overlap check on canonical names."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
-from canvod.preflight import CanVODFilename, FilenameMapper, find_overlaps
-from canvod.preflight.mapping import VirtualFile
+from canvod.preflight import CanVODFilename, find_overlaps
 from canvod.utils import testing
-
-# Tests of the deprecated mapping and validation API, see test_deprecations.py.
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:.*left over from development:FutureWarning"
-)
 
 
 def _vf(
@@ -22,9 +14,9 @@ def _vf(
     minute: int = 0,
     doy: int = 1,
     year: int = 2025,
-) -> VirtualFile:
-    """Create a VirtualFile with the given parameters."""
-    cn = CanVODFilename(
+) -> CanVODFilename:
+    """A canonical name with the given time span."""
+    return CanVODFilename(
         site=testing.SITE_ID,
         receiver_type="R",
         receiver_number=1,
@@ -38,14 +30,10 @@ def _vf(
         content="AA",
         file_type="rnx",
     )
-    return VirtualFile(
-        physical_path=Path(f"/data/{cn.name}"),
-        conventional_name=cn,
-    )
 
 
 class TestOverlapDetection:
-    """Test FilenameMapper.detect_overlaps."""
+    """Spans of daily, hourly and 15-minute files."""
 
     def test_daily_vs_subdaily(self):
         """01D file with 15M files for same day -> overlaps."""
@@ -55,7 +43,7 @@ class TestOverlapDetection:
             _vf(period="15M", hour=0, minute=15),
             _vf(period="15M", hour=0, minute=30),
         ]
-        overlaps = FilenameMapper.detect_overlaps(vfs)
+        overlaps = find_overlaps(vfs)
         # Daily overlaps each 15M file: 3 pairs
         assert len(overlaps) == 3
 
@@ -67,7 +55,7 @@ class TestOverlapDetection:
             _vf(period="15M", hour=0, minute=30),
             _vf(period="15M", hour=0, minute=45),
         ]
-        overlaps = FilenameMapper.detect_overlaps(vfs)
+        overlaps = find_overlaps(vfs)
         assert len(overlaps) == 0
 
     def test_different_days_no_overlap(self):
@@ -76,7 +64,7 @@ class TestOverlapDetection:
             _vf(period="01D", doy=1),
             _vf(period="01D", doy=2),
         ]
-        overlaps = FilenameMapper.detect_overlaps(vfs)
+        overlaps = find_overlaps(vfs)
         assert len(overlaps) == 0
 
     def test_hourly_overlap_with_daily(self):
@@ -86,18 +74,18 @@ class TestOverlapDetection:
             _vf(period="01H", hour=0),
             _vf(period="01H", hour=1),
         ]
-        overlaps = FilenameMapper.detect_overlaps(vfs)
+        overlaps = find_overlaps(vfs)
         assert len(overlaps) == 2  # daily overlaps both hourly
 
     def test_single_file_no_overlap(self):
         """Single file -> no overlaps."""
         vfs = [_vf()]
-        overlaps = FilenameMapper.detect_overlaps(vfs)
+        overlaps = find_overlaps(vfs)
         assert len(overlaps) == 0
 
     def test_empty_list(self):
         """Empty list -> no overlaps."""
-        assert FilenameMapper.detect_overlaps([]) == []
+        assert find_overlaps([]) == []
 
     def test_adjacent_hourly_files(self):
         """Adjacent 01H files don't overlap (00:00-01:00 and 01:00-02:00)."""
@@ -105,7 +93,7 @@ class TestOverlapDetection:
             _vf(period="01H", hour=0),
             _vf(period="01H", hour=1),
         ]
-        overlaps = FilenameMapper.detect_overlaps(vfs)
+        overlaps = find_overlaps(vfs)
         assert len(overlaps) == 0
 
 

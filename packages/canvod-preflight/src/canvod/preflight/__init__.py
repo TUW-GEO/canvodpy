@@ -4,21 +4,15 @@
 ``find_overlaps`` finds files whose named time spans overlap. Both are used
 by the file discovery of ``canvodpy run``.
 
-.. deprecated::
-    The mapping and validation API (``FilenameMapper``, ``VirtualFile``,
-    ``DataDirectoryValidator``, ``ValidationReport``, ``SiteNamingConfig``,
-    ``ReceiverNamingConfig``, ``DirectoryLayout``, the pattern registry and
-    the ``canvod-preflight`` command) is left over from development
-    and will be removed with the next major version. Use naming recipes
-    (``canvod-filemap``) and ``canvodpy config validate`` instead.
+The mapping and validation API and the ``canvod-preflight`` command were
+removed in v2.0.0 (ADR 0027): their names raise ``RemovedError``. Use
+naming recipes (``canvod-filemap``) and ``canvodpy config validate``.
 """
 
 from importlib.metadata import version as _version
+from typing import Any
 
-__version__ = _version("canvod-preflight")
-
-# Config models — describe the site/receiver naming setup
-from .config_models import DirectoryLayout, ReceiverNamingConfig, SiteNamingConfig
+from canvod.utils.tools import RemovedError, removed
 
 # Convention types — needed when callers inspect matched files
 from .convention import (
@@ -32,17 +26,69 @@ from .convention import (
     find_overlaps,
 )
 
-# Mapping engine — physical filenames -> canonical names
-from .mapping import FilenameMapper, VirtualFile
+__version__ = _version("canvod-preflight")
 
-# Pattern registry — glob/regex matching for known filename styles
-from .patterns import BUILTIN_PATTERNS, SourcePattern, match_pattern
 
-# Validation API — primary public surface
-from .validator import DataDirectoryValidator, ValidationReport
+def _message(name: str, use: str) -> str:
+    return f"canvod.preflight.{name} was deprecated in v1.0.0 and removed in v2.0.0. {use}."
+
+
+@removed(_message("DirectoryLayout", "Use naming recipes (canvod-filemap) instead"))
+class DirectoryLayout:
+    """Removed in v2.0.0."""
+
+
+@removed(
+    _message("ReceiverNamingConfig", "Use naming recipes (canvod-filemap) instead")
+)
+class ReceiverNamingConfig:
+    """Removed in v2.0.0."""
+
+
+@removed(_message("SiteNamingConfig", "Use naming recipes (canvod-filemap) instead"))
+class SiteNamingConfig:
+    """Removed in v2.0.0."""
+
+
+@removed(_message("FilenameMapper", "Use naming recipes (canvod-filemap) instead"))
+class FilenameMapper:
+    """Removed in v2.0.0."""
+
+
+@removed(_message("VirtualFile", "Use naming recipes (canvod-filemap) instead"))
+class VirtualFile:
+    """Removed in v2.0.0."""
+
+
+@removed(_message("SourcePattern", "Use naming recipes (canvod-filemap) instead"))
+class SourcePattern:
+    """Removed in v2.0.0."""
+
+
+@removed(_message("DataDirectoryValidator", "Use canvodpy config validate instead"))
+class DataDirectoryValidator:
+    """Removed in v2.0.0."""
+
+
+@removed(_message("ValidationReport", "Use canvodpy config validate instead"))
+class ValidationReport:
+    """Removed in v2.0.0."""
+
+
+@removed(_message("match_pattern", "Use naming recipes (canvod-filemap) instead"))
+def match_pattern(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0."""
+
+
+def __getattr__(name: str) -> Any:
+    if name == "BUILTIN_PATTERNS":
+        raise RemovedError(
+            _message(name, "Use naming recipes (canvod-filemap) instead")
+        )
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
-    "BUILTIN_PATTERNS",
     "AgencyId",
     "CanVODFilename",
     "ContentCode",

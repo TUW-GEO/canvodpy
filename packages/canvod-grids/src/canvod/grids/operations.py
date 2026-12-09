@@ -11,6 +11,7 @@ Vertex / grid conversion
 ------------------------
 ``extract_grid_vertices``      – flat (x, y, z) arrays for 3-D visualization
 ``grid_to_dataset``            – xarray Dataset with vertices and solid angles
+``dataset_to_grid``            – the grid back from that Dataset
 """
 
 from __future__ import annotations
@@ -23,6 +24,11 @@ import structlog
 import xarray as xr
 
 from canvod.grids._internal.cell_lookup import cell_lookup
+from canvod.grids._internal.grid_dataset import (
+    grid_from_variables,
+    grid_variables,
+    has_grid_variables,
+)
 from canvod.utils.tools import deprecated, deprecated_argument
 
 if TYPE_CHECKING:
@@ -101,9 +107,10 @@ def add_cell_ids_to_ds_fast(
         Dataset with ``phi(epoch, sid)`` and ``theta(epoch, sid)`` in
         radians.
     grid : GridData
-        Hemisphere grid built with ``create_hemigrid()``. A grid loaded with
-        ``canvod.store.load_grid()`` works for the ring grids only; the others lose the
-        geometry the lookup needs (ValueError).
+        Hemisphere grid built with ``create_hemigrid()`` or loaded with
+        ``canvod.store.load_grid()``. A grid a store holds from before
+        canvod-store 2.0.0 works for the ring grids only; the others lost
+        the geometry the lookup needs (ValueError).
     grid_name : str
         Grid identifier; the output variable is ``cell_id_<grid_name>``.
 
@@ -359,6 +366,16 @@ def _extract_fibonacci_vertices(
 # ==============================================================================
 
 
+def grid_name(grid_type: str, angular_resolution: float) -> str:
+    """The name of a grid: ``<grid_type>_<angular_resolution>deg``.
+
+    The grid assignment of a run writes ``cell_id_<name>`` and the store
+    keeps the grid at ``grids/<name>``, e.g. ``equal_area_2.0deg`` for the
+    settings ``grid_type: equal_area`` and ``angular_resolution: 2.0``.
+    """
+    return f"{grid_type}_{angular_resolution}deg"
+
+
 def grid_to_dataset(grid: GridData) -> xr.Dataset:
     """Convert a HemiGrid to a unified xarray Dataset with vertices.
 
@@ -462,8 +479,10 @@ def grid_to_dataset(grid: GridData) -> xr.Dataset:
     cell_theta = grid.grid["theta"].to_numpy()
     solid_angles = grid.get_solid_angles()
 
+    variables, grid_attrs = grid_variables(grid)
     ds = xr.Dataset(
         {
+            **variables,
             "cell_phi": (["cell_id"], cell_phi),
             "cell_theta": (["cell_id"], cell_theta),
             "vertices_phi": (["cell_id", "vertex"], vertices_phi),
@@ -490,10 +509,35 @@ def grid_to_dataset(grid: GridData) -> xr.Dataset:
                 grid.metadata.get("phi_rotation", 0.0) if grid.metadata else 0.0
             ),
             "n_cells": n_cells,
+            **grid_attrs,
         },
     )
 
     return ds
+
+
+def dataset_to_grid(ds: xr.Dataset) -> GridData:
+    """The grid that ``grid_to_dataset`` wrote into ``ds``.
+
+    Gives back the whole grid: the cell table with every column and type,
+    the band limits, and the shared vertices, point cloud or Voronoi
+    tessellation of the grid types that have them. The grid finds the same
+    cell for every direction as the grid that was written, for every grid
+    type.
+
+    Raises
+    ------
+    ValueError
+        If ``ds`` holds only the cell centers and vertices (written by
+        canvod-grids before 1.1.0), or a layout version this canvod-grids
+        doesn't read.
+    """
+    if not has_grid_variables(ds):
+        raise ValueError(
+            "The dataset holds only the cell centers and vertices of the grid "
+            "(written by canvod-grids before 1.1.0), not the whole grid"
+        )
+    return grid_from_variables(ds)
 
 
 # ==============================================================================

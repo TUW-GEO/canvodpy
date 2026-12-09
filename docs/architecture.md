@@ -190,7 +190,7 @@ Dashed arrows are optional inputs.
   ([loky](https://github.com/joblib/loky)), which stays up from one unit
   to the next. `--workers`, or the resource settings, set the number of
   workers.
-- **Writing.** Only one process commits. In a store made of day blocks, it
+- **Writing.** In a run, only the main process commits. In a store made of day blocks, it
   first adds the blocks of the unit's days in one commit, before any file
   is read. Then the worker processes write the files into their slots,
   each worker into its own fork of the unit's session, and one writer
@@ -201,9 +201,11 @@ Dashed arrows are optional inputs.
   alone; the other days of the unit are stored. Files that share a chunk
   go to one worker task. A
   store written by appending, by versions before day blocks, is refused
-  until `canvodpy store migrate` moves it. On a file system, Icechunk
-  can't detect two commits at the same time, so every commit takes the
-  store's commit lock. A commit from another process waits for it (see
+  until `canvodpy store migrate` moves it. Several runs may write one
+  store at the same time (ADR 0026): on S3 from any computer, on a local
+  folder from this computer, where every commit takes the store's commit
+  lock and a commit from another process waits for it. A store on a
+  network mount is written from one computer only (see
   [How a run writes](packages/store/overview.md#how-a-run-writes)).
 - **VOD.** After a unit is written, its VOD is computed in the same
   worker processes, one task per analysis and day, each writing into

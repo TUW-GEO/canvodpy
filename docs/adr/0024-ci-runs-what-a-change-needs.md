@@ -26,7 +26,8 @@ merging `main` into a branch adds none.
 
 **A pull request runs the S3 tests only when it changes store code.**
 The S3 tests start an S3 emulator and test the stores on S3: the store
-packages, the store commands of the command line, and the S3 tests
+packages, the store commands of the command line, the orchestrator
+(from #740: concurrent runs commit through it), and the S3 tests
 themselves turn them on, and so do the lock file, the workflows, and the
 script that classifies the changes. This is a list of code paths, not a
 fail-safe list: code outside it that breaks the stores on S3 is caught

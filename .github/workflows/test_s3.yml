@@ -4,10 +4,11 @@ name: S3 Tests
 # written and read, and conflicting commits refused
 # (packages/canvod-store-metadata/tests/test_s3_store.py), producing a
 # settings file from a store (`canvodpy/tests/test_config_from_store_s3.py`,
-# #356), and maintenance on a store on S3 being a dry run only (#357: the
-# store tests refuse every mutating action,
-# `packages/canvod-store/tests/test_s3_maintenance.py`, and the CLI reports
-# a dry run, `canvodpy/tests/test_s3_maintenance_cli.py`). Without an S3
+# #356), maintenance on a store on S3, next to a run's commit (#741:
+# `packages/canvod-store/tests/test_s3_maintenance.py`, and the CLI,
+# `canvodpy/tests/test_s3_maintenance_cli.py`), and two concurrent runs of
+# `canvodpy run` on one store, on files made up on the fly
+# (`canvodpy/tests/test_s3_concurrent_runs.py`, #740). Without an S3
 # service these tests skip, so the platform tests don't run them.
 #
 # The S3 tests that read the test data (`canvodpy/tests/test_s3_run.py`,
@@ -96,6 +97,7 @@ jobs:
                       packages/canvod-store/tests/test_s3_maintenance.py \
                       canvodpy/tests/test_s3_maintenance_cli.py \
                       canvodpy/tests/test_s3_store_log_cli.py \
+                      canvodpy/tests/test_s3_concurrent_runs.py \
                       --verbose --color=no -rs | tee pytest.log
                   if grep -q SKIPPED pytest.log; then
                       echo "::error::S3 tests were skipped; the emulator setup is broken."

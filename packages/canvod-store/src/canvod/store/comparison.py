@@ -22,7 +22,9 @@ files each group was written from are compared from the log books.
 The report lists, per group and variable, the kind of difference, the
 number of differing values, the largest absolute difference and xarray's
 message. It also lists groups, variables and coordinates present in one
-store and not the other.
+store and not the other. The grids a store holds (``grids/<name>``) are
+compared too: their float variables within :data:`GRID_FLOAT_TOLERANCE`,
+everything else exactly.
 
 Tolerances are absolute and derive from the finest resolution any format
 records. Every float tolerance follows from half the RINEX F14.3
@@ -38,8 +40,11 @@ from typing import Any
 import numpy as np
 import polars as pl
 import xarray as xr
+import zarr
 from pydantic import BaseModel, Field, computed_field
+from zarr.errors import GroupNotFoundError
 
+from canvod.store.grid_storage import GRIDS_GROUP
 from canvod.store.prepare import FILE_ATTRS
 from canvod.store.store import MyIcechunkStore, written_rows
 
@@ -76,6 +81,18 @@ FLOAT_TOLERANCES: dict[str, float] = {
     "theta": 1e-6,
     "phi": 1e-6,
 }
+
+#: Absolute tolerance for the float variables of a stored grid (cell
+#: centers, vertices, band and sector limits, solid angles), in rad and sr.
+#: A grid is built with NumPy's sin, cos and arccos, whose float64 results
+#: may differ in the last bits between platforms and SIMD paths, as the
+#: NMEA position of ``ATTRIBUTE_TOLERANCES`` does. 1e-12 is far above
+#: those differences (float64 spacing at pi is 4.4e-16) and far below any
+#: change of a grid's settings. The grid's integer variables and attributes
+#: are compared exactly, and so are the ``cell_id_<grid_name>`` variables
+#: of the data groups: a grid that assigns any observation to another cell
+#: still fails.
+GRID_FLOAT_TOLERANCE = 1e-12
 
 #: Absolute tolerances per float attribute, in m. An attribute matches by
 #: its last name, wherever it appears (``APPROX POSITION X`` of a group,
@@ -254,12 +271,16 @@ def compare_stores(reference: MyIcechunkStore, new: MyIcechunkStore) -> StoreCom
     """
     ref_groups = reference.list_data_groups()
     new_groups = new.list_data_groups()
+    ref_grids = _grid_groups(reference)
+    new_grids = _grid_groups(new)
 
     result = StoreComparison(
         groups_in_reference=len(ref_groups),
         groups_in_new=len(new_groups),
-        groups_only_in_reference=[g for g in ref_groups if g not in new_groups],
-        groups_only_in_new=[g for g in new_groups if g not in ref_groups],
+        groups_only_in_reference=[g for g in ref_groups if g not in new_groups]
+        + [g for g in ref_grids if g not in new_grids],
+        groups_only_in_new=[g for g in new_groups if g not in ref_groups]
+        + [g for g in new_grids if g not in ref_grids],
     )
     _compare_attributes(
         "", None, reference.get_root_attrs(), new.get_root_attrs(), result
@@ -271,7 +292,34 @@ def compare_stores(reference: MyIcechunkStore, new: MyIcechunkStore) -> StoreCom
             )
             if reference.store_type == "gnss_store":
                 _compare_files(group, reference, new, result)
+    for group in ref_grids:
+        if group in new_grids:
+            _compare_datasets(
+                group,
+                _read_grid(reference, group),
+                _read_grid(new, group),
+                result,
+                float_tolerance=GRID_FLOAT_TOLERANCE,
+            )
     return result
+
+
+def _grid_groups(store: MyIcechunkStore) -> list[str]:
+    """The grids the store holds, as ``grids/<name>`` (#717)."""
+    with store.readonly_session() as session:
+        try:
+            root = zarr.open_group(session.store, mode="r")
+        except FileNotFoundError, GroupNotFoundError:
+            return []
+        grids = root.get(GRIDS_GROUP)
+        if not isinstance(grids, zarr.Group):
+            return []
+        return sorted(f"{GRIDS_GROUP}/{name}" for name, _ in grids.groups())
+
+
+def _read_grid(store: MyIcechunkStore, group: str) -> xr.Dataset:
+    with store.readonly_session() as session:
+        return xr.open_zarr(session.store, group=group, consolidated=False).load()
 
 
 def _file_hashes(store: MyIcechunkStore, group: str) -> set[str] | None:
@@ -421,8 +469,14 @@ def _same(a: object, b: object, tolerance: float | None = None) -> bool:
 
 
 def _compare_datasets(
-    group: str, ref_ds: xr.Dataset, new_ds: xr.Dataset, result: StoreComparison
+    group: str,
+    ref_ds: xr.Dataset,
+    new_ds: xr.Dataset,
+    result: StoreComparison,
+    *,
+    float_tolerance: float | None = None,
 ) -> None:
+    """Compare two groups; ``float_tolerance`` applies to every float variable."""
     _compare_attributes(group, None, dict(ref_ds.attrs), dict(new_ds.attrs), result)
 
     ref_sizes, new_sizes = dict(ref_ds.sizes), dict(new_ds.sizes)
@@ -463,7 +517,7 @@ def _compare_datasets(
         _compare_attributes(
             group, str(name), dict(ref_var.attrs), dict(new_var.attrs), result
         )
-        _compare_values(group, str(name), ref_var, new_var, result)
+        _compare_values(group, str(name), ref_var, new_var, result, float_tolerance)
 
 
 def _compare_values(
@@ -472,8 +526,13 @@ def _compare_values(
     ref_var: xr.Variable,
     new_var: xr.Variable,
     result: StoreComparison,
+    float_tolerance: float | None = None,
 ) -> None:
     """Compare the values of one variable with xarray.testing.
+
+    The tolerance is the variable's in :data:`FLOAT_TOLERANCES`, else
+    ``float_tolerance`` if both sides are floats; without one, the values
+    must be identical.
 
     The attributes are compared apart (:func:`_compare_attributes`), so
     both sides go to xarray without them.
@@ -482,6 +541,13 @@ def _compare_values(
     new_var = new_var.copy(deep=False)
     ref_var.attrs, new_var.attrs = {}, {}
     tolerance = FLOAT_TOLERANCES.get(name)
+    if (
+        tolerance is None
+        and float_tolerance is not None
+        and np.issubdtype(ref_var.dtype, np.floating)
+        and np.issubdtype(new_var.dtype, np.floating)
+    ):
+        tolerance = float_tolerance
     try:
         if tolerance is not None and ref_var.shape == new_var.shape:
             xr.testing.assert_allclose(ref_var, new_var, rtol=0, atol=tolerance)

@@ -115,6 +115,7 @@ and local stores keep the commit lock; the reason holds in Icechunk
 - Each machine keeps its own run history and file index (ADR 0018);
   `canvodpy store maintain-due` sees only the runs of its own machine.
   On S3, maintenance is a dry run only until maintenance with several
-  writers is designed.
+  writers is designed. *(From v2.0.0 it runs on S3 too, next to runs on
+  any machine: ADR 0026, #741.)*
 - A new content setting in a later version is a new format of the
   content settings and needs a migration for existing stores.

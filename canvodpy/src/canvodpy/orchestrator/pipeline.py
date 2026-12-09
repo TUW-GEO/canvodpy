@@ -602,9 +602,6 @@ class PipelineOrchestrator:
         # Set by _size_to_memory when a run starts.
         self._workers: int | None = None
         self.dry_run = dry_run
-        # The deprecated cap on the days per unit, from the argument or the
-        # settings; None: the memory budget alone sets them (ADR 0021).
-        self._days_per_batch_cap = config.processing.params.days_per_batch
         # Set by _size_to_memory when a run starts.
         self.unit_days = 1
         self._threads_per_worker = threads_per_worker
@@ -629,7 +626,6 @@ class PipelineOrchestrator:
             analysis_pairs=len(site.active_vod_analyses),
             n_max_workers=n_max_workers,
             dry_run=dry_run,
-            days_per_batch_cap=self._days_per_batch_cap,
         )
 
     def close(self) -> None:
@@ -2967,7 +2963,6 @@ class PipelineOrchestrator:
             tasks_per_day=len(tasks) / max(1, len(filtered_dates)),
             max_workers=max_workers,
             days_to_run=len(filtered_dates),
-            days_per_batch=self._days_per_batch_cap,
             budget_source=source,
         )
         limited = plan.workers < max_workers or plan.unit_limit == "memory"

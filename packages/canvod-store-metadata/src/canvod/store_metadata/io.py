@@ -60,7 +60,7 @@ from .snapshot import (
     prepare_commit,
 )
 from .summary import _store_size_mb, receiver_groups
-from .summary_state import forget_summary_state, summary_state
+from .summary_state import summary_state
 
 apply_icechunk_log_filter()
 
@@ -299,7 +299,8 @@ def commit_with_rebase(
         # 0026); a day-block growth writes no data, so it changes none. A
         # commit of the repository metadata summarizes every group. The
         # summaries are updated from the rows this commit adds (ADR 0021);
-        # if the commit fails, the next one reads the store again.
+        # the state keeps only committed rows, so a commit that fails
+        # leaves it as it was and the next one reads only the rows past it.
         groups = (
             ()
             if keep_summary
@@ -312,43 +313,36 @@ def commit_with_rebase(
             if branch is not None and groups is not None and groups
             else None
         )
-        try:
-            metadata = {
-                **prepare_commit(
-                    root,
-                    repository,
-                    store_path=store_path,
-                    config=config,
-                    groups=groups,
-                    write_environment=not stores_lockfile_first,
-                    form_before=form_before,
-                    summarize_groups=(
-                        (lambda names: state.group_summaries(session, repo, names))
-                        if state is not None
-                        else None
-                    ),
+        metadata = {
+            **prepare_commit(
+                root,
+                repository,
+                store_path=store_path,
+                config=config,
+                groups=groups,
+                write_environment=not stores_lockfile_first,
+                form_before=form_before,
+                summarize_groups=(
+                    (lambda names: state.group_summaries(session, repo, names))
+                    if state is not None
+                    else None
                 ),
-                **(metadata or {}),
-            }
-            lap("summary")
-            # A commit that changes nothing still records its settings and
-            # environment; the root group no longer changes with every
-            # commit (ADR 0026), so it may be empty.
-            if not rebase:
-                snapshot_id = session.commit(
-                    message, metadata=metadata, allow_empty=True
-                )
-            else:
-                snapshot_id = session.commit(
-                    message,
-                    metadata=metadata,
-                    rebase_with=icechunk.ConflictDetector(),
-                    allow_empty=True,
-                )
-        except BaseException:
-            if state is not None and branch is not None:
-                forget_summary_state(store_path, branch)
-            raise
+            ),
+            **(metadata or {}),
+        }
+        lap("summary")
+        # A commit that changes nothing still records its settings and
+        # environment; the root group no longer changes with every
+        # commit (ADR 0026), so it may be empty.
+        if not rebase:
+            snapshot_id = session.commit(message, metadata=metadata, allow_empty=True)
+        else:
+            snapshot_id = session.commit(
+                message,
+                metadata=metadata,
+                rebase_with=icechunk.ConflictDetector(),
+                allow_empty=True,
+            )
         lap("icechunk_commit")
     lap("lock_release")
     _log_commit_parts(store_path, message, time.perf_counter() - started, parts)
@@ -573,6 +567,11 @@ def rewrite_manifests(
     In a store without repository metadata the compaction records only
     Icechunk's own metadata, as :func:`commit_with_rebase` does.
 
+    Maintenance takes no lock across machines (ADR 0026): when a run
+    commits while the manifests are rewritten, Icechunk refuses the
+    rewrite, and it is tried again on the new tip, up to
+    :data:`CONFLICT_TRIES` times with :func:`wait_after_conflict` between.
+
     Parameters
     ----------
     config
@@ -582,6 +581,11 @@ def rewrite_manifests(
     -------
     str
         Snapshot ID of the compaction commit.
+
+    Raises
+    ------
+    icechunk.ConflictError
+        If other commits still came first after :data:`CONFLICT_TRIES` tries.
     """
     with commit_lock(store_path):
         repo = open_repository(store_path)
@@ -598,9 +602,25 @@ def rewrite_manifests(
             store_lockfile(
                 repo, branch, repository, store_path=store_path, config=config
             )
-        return repo.rewrite_manifests(
-            message, branch=branch, metadata=metadata, commit_method="new_commit"
-        )
+
+        def rewrite() -> str:
+            return repo.rewrite_manifests(
+                message, branch=branch, metadata=metadata, commit_method="new_commit"
+            )
+
+        for attempt in range(1, CONFLICT_TRIES):
+            try:
+                return rewrite()
+            except icechunk.ConflictError as err:
+                seconds = wait_after_conflict(attempt)
+                _logger.info(
+                    "rewrite_manifests_conflict_retrying",
+                    store=str(store_path),
+                    attempt=attempt,
+                    waited_seconds=round(seconds, 1),
+                    error=str(err),
+                )
+        return rewrite()
 
 
 def read_repository_metadata(store_path: StoreLocation | Path | str) -> dict[str, Any]:

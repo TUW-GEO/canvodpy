@@ -41,7 +41,7 @@ exactly what differs from the base.
 |---|---|---|---|
 | `default` | both receivers of every site of the test data: Rosalia (RINEX v3.04, SBF, NMEA), MOFLUX (RINEX v2.11), ExampleSite (stripped RINEX v3.05), Hainich (NMEA) | 2025-001; Hainich 2026-001 | final SP3/CLK from the test data, no preprocessing, SNR only, VOD of each receiver pair, the SIDs of each site (below) |
 | `sbf-broadcast` | both receivers of Rosalia (SBF) | 2025-001 | as `default`, but the satellite geometry from the broadcast ephemerides the SBF files carry |
-| `gridded` | as `default` | as `default` | as `default`, plus the preprocessing: observations aggregated to 1-minute means (integer flags take the first value of each minute) and assigned to the cells of a 2° equal-area grid |
+| `gridded` | as `default` | as `default` | as `default`, plus the preprocessing: observations aggregated to 1-minute means (integer flags take the first value of each minute) and assigned to the cells of a 2° equal-area grid; each store holds the grid (`grids/equal_area_2.0deg`) |
 
 Each site's stores hold that site's own SIDs: per system (GPS, GLONASS,
 Galileo and BeiDou, the systems the final orbits cover), up to 15 SIDs
@@ -135,7 +135,8 @@ absolute tolerance per variable, derived from the finest resolution any
 format records. The table, with the derivation and its sources, is in
 the [store overview](../packages/store/overview.md); the code holds it
 as `FLOAT_TOLERANCES` in
-`packages/canvod-store/src/canvod/store/comparison.py`.
+`packages/canvod-store/src/canvod/store/comparison.py`. The grids a store
+holds (`grids/<grid_name>`) must match exactly.
 
 ## When the check fails
 

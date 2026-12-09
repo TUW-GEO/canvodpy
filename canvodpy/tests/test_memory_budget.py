@@ -152,22 +152,20 @@ def test_the_workers_come_before_the_days_of_a_unit():
 
 
 @pytest.mark.parametrize(
-    ("days_to_run", "days_per_batch", "unit_days", "unit_limit"),
+    ("days_to_run", "unit_days", "unit_limit"),
     [
-        (400, None, MAX_UNIT_DAYS, "max_unit_days"),
-        (5, None, 5, "days_to_run"),
-        (400, 7, 7, "days_per_batch"),
+        (400, MAX_UNIT_DAYS, "max_unit_days"),
+        (5, 5, "days_to_run"),
     ],
 )
 def test_without_a_memory_limit_a_unit_has_at_most_31_days(
-    days_to_run, days_per_batch, unit_days, unit_limit
+    days_to_run, unit_days, unit_limit
 ):
     plan = _plan(
         64,
         [_file("0000", MB)],
         day_bytes=MB,
         days_to_run=days_to_run,
-        days_per_batch=days_per_batch,
     )
     assert (plan.unit_days, plan.unit_limit) == (unit_days, unit_limit)
 
@@ -354,9 +352,7 @@ def test_a_run_logs_its_sizes_and_the_worker_peaks(rosalia_site):
 
 
 @pytest.mark.integration
-def test_each_run_sizes_from_the_deprecated_cap_and_records_the_sized_workers(
-    rosalia_site, monkeypatch
-):
+def test_each_run_sizes_again_and_records_the_sized_workers(rosalia_site, monkeypatch):
     from canvodpy.orchestrator import pipeline as pipeline_module
     from canvodpy.orchestrator.memory_budget import MemoryPlan
     from canvodpy.run_history import RunHistory, recorded_run
@@ -364,7 +360,7 @@ def test_each_run_sizes_from_the_deprecated_cap_and_records_the_sized_workers(
     asked = []
 
     def one_worker_one_day(**kwargs):
-        asked.append(kwargs["days_per_batch"])
+        asked.append(kwargs["days_to_run"])
         return MemoryPlan(
             budget_bytes=kwargs["budget_bytes"],
             main_bytes=0,
@@ -385,17 +381,15 @@ def test_each_run_sizes_from_the_deprecated_cap_and_records_the_sized_workers(
     log_dir = Path(config.processing.logging.log_dir)
     with (
         recorded_run(site.site_name, log_dir=log_dir, settings={}, workers=4) as run,
-        pytest.warns(FutureWarning, match="days_per_batch"),
         pipeline_module.PipelineOrchestrator(
-            site=site, n_max_workers=4, days_per_batch=3, config=config, run=run
+            site=site, n_max_workers=4, config=config, run=run
         ) as orchestrator,
     ):
         for _ in range(2):
             assert list(orchestrator.process_by_date(keep_vars=None))
 
-    # The second run of the orchestrator is capped at 3 days again, not at
-    # the 1 the first one was lowered to.
-    assert asked == [3, 3]
+    # Each run of the orchestrator sizes its units again.
+    assert len(asked) == 2
     with RunHistory.open(log_dir, read_only=True) as history:
         assert history.run(run.run_id).workers == 1
 

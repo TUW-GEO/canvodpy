@@ -268,9 +268,14 @@ What one commit records about how it was made: software versions,
 environment and settings of the run that wrote it.
 _Avoid_: history, provenance (the log books hold provenance)
 
+**Group summary**:
+The description of what one data group holds (time coverage, epochs,
+signals, variables), written in the same commit as the group's data.
+_Avoid_: group statistics
+
 **Snapshot summary**:
 The description of what one snapshot holds (time coverage, receivers,
-counts), written in the same commit as the data it describes.
+counts), combined from its group summaries when the store is read.
 _Avoid_: statistics, store state
 
 **Fixed field**:

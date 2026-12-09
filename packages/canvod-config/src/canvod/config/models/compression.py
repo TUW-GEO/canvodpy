@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import ClassVar, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from .base import _StrictModel
 
@@ -98,6 +98,16 @@ class IcechunkConfig(_StrictModel):
     This is a Pydantic model for configuration validation.
     """
 
+    removed_keys: ClassVar[dict[str, str]] = {
+        "zarr_async_concurrency": (
+            "The setting 'processing.icechunk.zarr_async_concurrency' was "
+            "deprecated in v1.1.0 and removed in v2.0.0. It had no "
+            "effect: remove it from your settings. To limit Zarr's "
+            "concurrent chunk reads and writes in the orbit and clock "
+            "cache, set 'processing.aux_data.zarr_async_concurrency'."
+        ),
+    }
+
     compression_level: int = Field(
         3,
         ge=0,
@@ -130,15 +140,6 @@ class IcechunkConfig(_StrictModel):
         ge=1,
         description=(
             "Limit on concurrent storage requests (null = Icechunk's default)"
-        ),
-    )
-    zarr_async_concurrency: int | None = Field(
-        None,
-        ge=1,
-        description=(
-            "Deprecated: has no effect and will be removed with the next "
-            "major version. It limited Zarr's concurrent chunk writes for only "
-            "some of the store's writes."
         ),
     )
     cache_num_chunk_refs: int | None = Field(
@@ -231,18 +232,3 @@ class IcechunkConfig(_StrictModel):
             "file (null = Icechunk's default, currently 30,000)"
         ),
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _warn_zarr_async_concurrency(cls, data: object) -> object:
-        if isinstance(data, dict) and data.get("zarr_async_concurrency") is not None:
-            import warnings
-
-            warnings.warn(
-                "The Icechunk setting 'zarr_async_concurrency' is left over from development and will be removed with the next major version. "
-                "It has no effect: it limited Zarr's concurrent chunk writes for only some of the store's writes. "
-                "Remove it from your settings.",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return data

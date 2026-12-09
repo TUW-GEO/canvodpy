@@ -67,7 +67,7 @@ $ canvodpy run [OPTIONS]
 * `--workers <int>`: Number of worker processes. Default: from the resource settings in canvod-settings.yaml.
 * `-c, --config-dir <path|url>`: Configuration directory, holding canvod-settings.yaml and recipes/, or the URL of a settings file in a GitHub repository, fetched by each run (https://raw.githubusercontent.com/<account>/<repo>/<commit, tag or branch>/.../canvod-settings.yaml). Default: $CANVOD_CONFIG_DIR, else config/ of the canvodpy checkout, else ~/.config/canvodpy.
 * `--config <str>`: Settings file whose values replace those of canvod-settings.yaml.
-* `--ephemeris-source <precise|broadcast|final>`: Where the satellite orbits and clocks come from: precise uses the SP3 and CLK products of an analysis center, broadcast uses the broadcast ephemeris the receiver recorded: the SatVisibility blocks of SBF files, or the RINEX navigation files in each receiver's nav_directory (final: old name of precise). Default: from canvod-settings.yaml.
+* `--ephemeris-source <precise|broadcast>`: Where the satellite orbits and clocks come from: precise uses the SP3 and CLK products of an analysis center, broadcast uses the broadcast ephemeris the receiver recorded: the SatVisibility blocks of SBF files, or the RINEX navigation files in each receiver's nav_directory. Default: from canvod-settings.yaml.
 * `--vod-calculator <tau_omega>`: VOD calculator to use.  [default: tau_omega]
 * `--write-catalog`: After the run, write the latest STAC catalog of every store under the data root, as `canvodpy stac write` does.
 * `--dashboard`: Start the marimo performance dashboard next to this run, in a process of its own. Its startup messages go to a log file, not to this terminal.
@@ -406,11 +406,10 @@ older than the cutoff, and changes nothing. With --execute, it asks
 for confirmation, expires the old snapshots and, unless you pass
 --no-gc, collects garbage.
 
-Don't run it while a canvodpy run writes to the same store.
-
-On a store on S3, maintenance is a dry run only: a store there may be
-written by several machines, so ``--execute`` is refused (exit 1) and
-only the report is printed.
+It may run while canvodpy runs write the store, on this computer or
+another: it keeps at least 7 days of history, longer than any run
+takes to write. Run maintenance of one store from one computer at a
+time.
 
 **Usage**:
 
@@ -425,7 +424,7 @@ $ canvodpy store maintain [OPTIONS] {site}
 **Options**:
 
 * `--store gnss|vod`: Store to open.  [default: gnss]
-* `--expire-days <int>`: Keep the snapshots of this many past days. Use weeks to months, not hours.  [default: 90]
+* `--expire-days <int range>`: Keep the snapshots of this many past days, at least 7. Use weeks to months.  [default: 90; x>=7]
 * `--gc / --no-gc`: Run garbage collection  [default: gc]
 * `--execute`: Expire snapshots and collect garbage, after you confirm. Without this flag the command only reports and changes nothing.
 * `-c, --config-dir <path|url>`: Configuration directory, holding canvod-settings.yaml and recipes/, or the URL of a settings file in a GitHub repository, fetched by each run (https://raw.githubusercontent.com/<account>/<repo>/<commit, tag or branch>/.../canvod-settings.yaml). Default: $CANVOD_CONFIG_DIR, else config/ of the canvodpy checkout, else ~/.config/canvodpy.
@@ -458,10 +457,9 @@ While maintenance.dry_run_until_confirmed is true, the default, a
 store that's due is only reported, not changed. Set it to
 false once the reports look right.
 
-On a store on S3, maintenance is a dry run only: a store there may
-be written by several machines, so a due store is always reported,
-never changed, and this command still exits 0 (a cron job does not
-fail overnight).
+Runs on other computers may write the store meanwhile, also on S3:
+maintenance keeps at least 7 days of history. Schedule maintenance of
+a store on one computer only.
 
 **Usage**:
 

@@ -116,7 +116,6 @@ def test_a_run_with_the_same_settings_writes(store, settings):
 
 def test_free_settings_may_differ(store, settings):
     other = settings.model_copy(deep=True)
-    other.processing.params.days_per_batch = 7
     other.processing.params.max_memory_gb = 3.0
     other.processing.storage.gnss_store_strategy = "overwrite"
     other.processing.icechunk.max_concurrent_requests = 3

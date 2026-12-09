@@ -18,7 +18,6 @@ from rich.table import Table
 from rich.tree import Tree
 from zarr.errors import GroupNotFoundError
 
-from canvod.store_metadata.location import S3StoreLocation
 from canvod.utils.tools import deprecated
 from canvodpy.cli.options import CONFIG_DIR_OPTION
 from canvodpy.cli.theme import console
@@ -470,7 +469,11 @@ def maintain(
         int,
         typer.Option(
             "--expire-days",
-            help="Keep the snapshots of this many past days. Use weeks to months, not hours.",
+            min=7,
+            help=(
+                "Keep the snapshots of this many past days, at least 7. Use "
+                "weeks to months."
+            ),
         ),
     ] = 90,
     gc: Annotated[
@@ -497,11 +500,10 @@ def maintain(
     for confirmation, expires the old snapshots and, unless you pass
     --no-gc, collects garbage.
 
-    Don't run it while a canvodpy run writes to the same store.
-
-    On a store on S3, maintenance is a dry run only: a store there may be
-    written by several machines, so ``--execute`` is refused (exit 1) and
-    only the report is printed.
+    It may run while canvodpy runs write the store, on this computer or
+    another: it keeps at least 7 days of history, longer than any run
+    takes to write. Run maintenance of one store from one computer at a
+    time.
     """
     if store not in _STORE_KINDS:
         console.print(
@@ -512,20 +514,13 @@ def maintain(
     from datetime import UTC, datetime, timedelta
 
     icestore = _open_store(site, store)
-    on_s3 = isinstance(icestore.location, S3StoreLocation)
     cutoff = datetime.now(UTC) - timedelta(days=expire_days)
 
-    if not execute or on_s3:
+    if not execute:
         console.print(
             f"\n[bold]{site}[/bold]: {store} store, [canvod.warning]DRY RUN[/canvod.warning] "
             f"(cutoff: {cutoff.isoformat()})\n"
         )
-
-        if on_s3:
-            console.print(
-                "[dim]Maintenance on a store on S3 is not supported yet "
-                "(another machine may be writing to it): a dry run only.[/dim]\n"
-            )
 
         if gc:
             gc_result = icestore.garbage_collect(days=expire_days, dry_run=True)
@@ -548,18 +543,10 @@ def maintain(
             if snap.written_at < cutoff
         )
         console.print(f"\n[bold]Ancestry entries older than cutoff:[/bold] {stale}")
-        if on_s3:
-            console.print(
-                "\n[dim]Nothing was deleted or expired.[/dim]\n"
-                "[canvod.warning]--execute is not supported on S3 yet.[/canvod.warning]"
-            )
-        else:
-            console.print(
-                "\n[dim]Nothing was deleted or expired. Re-run with --execute "
-                "to actually run maintenance (after confirming).[/dim]"
-            )
-        if execute:
-            raise typer.Exit(1)
+        console.print(
+            "\n[dim]Nothing was deleted or expired. Re-run with --execute "
+            "to actually run maintenance (after confirming).[/dim]"
+        )
         return
 
     console.print(
@@ -568,8 +555,9 @@ def maintain(
     console.print(f"  Cutoff: {cutoff.isoformat()} ({expire_days} days)")
     console.print(f"  Garbage collection: {'yes' if gc else 'no'}")
     console.print(
-        "\n[canvod.warning]This is an administrative operation. Do not run it while "
-        "a pipeline run is active against this store.[/canvod.warning]"
+        "\n[canvod.warning]This is an administrative operation. Don't run "
+        "maintenance of this store from another computer at the same "
+        "time.[/canvod.warning]"
     )
     if not typer.confirm("Proceed?"):
         console.print("Aborted.")
@@ -625,10 +613,9 @@ def maintain_due(
     store that's due is only reported, not changed. Set it to
     false once the reports look right.
 
-    On a store on S3, maintenance is a dry run only: a store there may
-    be written by several machines, so a due store is always reported,
-    never changed, and this command still exits 0 (a cron job does not
-    fail overnight).
+    Runs on other computers may write the store meanwhile, also on S3:
+    maintenance keeps at least 7 days of history. Schedule maintenance of
+    a store on one computer only.
     """
     if store == "both":
         store_kinds = _STORE_KINDS
@@ -663,7 +650,7 @@ def maintain_due(
     if is_pipeline_running():
         console.print(
             "[canvod.warning]⊘ A canvodpy run is active on this host -- skipping "
-            "(never run maintenance alongside active writes).[/canvod.warning]"
+            "(the next scheduled run of maintain-due catches up).[/canvod.warning]"
         )
         return
 
@@ -698,7 +685,6 @@ def maintain_due(
             icestore = MyIcechunkStore(
                 path, store_type="gnss_store" if kind == "gnss" else "vod_store"
             )
-            on_s3 = isinstance(icestore.location, S3StoreLocation)
             due = icestore.maintenance_due(
                 expire_interval_days=mcfg.expire_interval_days,
                 gc_delay_days=mcfg.gc_delay_days,
@@ -727,14 +713,11 @@ def maintain_due(
                 f"manifests={due['manifests_due']}"
             )
 
-            dry_run = on_s3 or mcfg.dry_run_until_confirmed
-            if dry_run:
-                header = (
-                    "DRY RUN (store on S3: maintenance on S3 is not supported yet)"
-                    if on_s3
-                    else "DRY RUN (maintenance.dry_run_until_confirmed=true)"
+            if mcfg.dry_run_until_confirmed:
+                console.print(
+                    "[canvod.warning]DRY RUN "
+                    "(maintenance.dry_run_until_confirmed=true)[/canvod.warning]"
                 )
-                console.print(f"[canvod.warning]{header}[/canvod.warning]")
                 if due["gc_due"]:
                     gc_result = icestore.garbage_collect(
                         days=mcfg.retention_days, dry_run=True
@@ -1099,7 +1082,7 @@ def _fields_from_settings(site: str, old: StoreMetadata) -> dict[str, object]:
     candidates: dict[str, tuple[object, object]] = {
         "identity.description": (
             old.identity.description,
-            _site_store_description(site_cfg, meta_cfg) or None,
+            _site_store_description(site_cfg) or None,
         ),
         "publisher.name": (old.publisher.name, publisher.name),
         "publisher.url": (

@@ -396,12 +396,6 @@ class TestFileLoggingStartsWithTheRun:
             configure_logging(tmp_path / ".logs" / "canvodpy.log")
         assert not (tmp_path / ".logs").exists()
 
-    def test_log_file_name_setting_warns(self):
-        from canvod.config.models import LoggingConfig
-
-        with pytest.warns(FutureWarning, match="log_file_name"):
-            LoggingConfig(log_file_name="canvodpy.log")
-
     def test_no_archive_folder(self, tmp_path):
         configure_logging(log_dir=tmp_path)
         assert sorted(p.name for p in tmp_path.iterdir()) == [

@@ -141,9 +141,8 @@ class MemoryPlan:
         """The plan for the log, in GB.
 
         ``unit_limit`` says what set the days per unit: ``"memory"``,
-        ``"max_unit_days"`` (:data:`MAX_UNIT_DAYS`), ``"days_to_run"``
-        (the run has no more days) or ``"days_per_batch"`` (the
-        deprecated setting). ``worker_peak_task`` says which task sets the
+        ``"max_unit_days"`` (:data:`MAX_UNIT_DAYS`) or ``"days_to_run"``
+        (the run has no more days). ``worker_peak_task`` says which task sets the
         memory of a worker (:func:`worker_peaks`); ``task_peak_gb`` is the
         largest file task.
         """
@@ -278,7 +277,6 @@ def plan_memory(
     max_workers: int,
     days_to_run: int,
     budget_source: str,
-    days_per_batch: int | None = None,
 ) -> MemoryPlan:
     """Size the workers and the days per unit to fit ``budget_bytes``.
 
@@ -311,9 +309,6 @@ def plan_memory(
         The days the run processes.
     budget_source
         Where the budget comes from, for the error message.
-    days_per_batch
-        The deprecated ``processing.params.days_per_batch``: if given, a
-        unit has at most this many days.
 
     Raises
     ------
@@ -343,8 +338,6 @@ def plan_memory(
     workers = int(max(1, min(max_workers, (budget_bytes - main_bytes(1)) // peak)))
 
     limits = {"max_unit_days": MAX_UNIT_DAYS, "days_to_run": max(1, days_to_run)}
-    if days_per_batch is not None:
-        limits["days_per_batch"] = max(1, days_per_batch)
     unit_limit = min(limits, key=lambda name: limits[name])
     days = limits[unit_limit]
     while days > 1 and main_bytes(days) + workers * peak > budget_bytes:
