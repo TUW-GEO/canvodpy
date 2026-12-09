@@ -119,8 +119,8 @@ Asset Catalog (STAC) 1.1.
 ## How runs write it
 
 Every run writes the metadata itself, whether it starts from the command
-line (`canvodpy run`), from Python (`Site.pipeline()`, `site.vod`,
-`FluentWorkflow.to_store()`, the write methods of `GnssResearchSite`) or
+line (`canvodpy run`), from Python (`Site.pipeline()`, `site.vod`, the
+write methods of `GnssResearchSite`) or
 from Airflow. All of them take the same step, `ensure_store_metadata()`,
 before they write data:
 
@@ -151,9 +151,6 @@ before they write data:
 1. A run that writes a receiver (GNSS store) or a VOD analysis (VOD
    store) that the repository metadata doesn't list is refused. The
    error names the `canvodpy store amend` command that adds it.
-   `FluentWorkflow.to_store()` writes VOD to the VOD analysis of the
-   settings that pairs the receivers of its `.vod()` step, and refuses a
-   pair without one.
 
 A failed metadata write fails the commit, and the run stops with an
 error. A commit whose root group differs from the repository metadata,

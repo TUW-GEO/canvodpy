@@ -6,20 +6,19 @@ dependencies. Task functions are plain Python — no Airflow required.
 
 from __future__ import annotations
 
-import json
 import shutil
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
 import xarray as xr
-from canvodpy.orchestrator.discovery import DiscoveryError
+from canvodpy.orchestrator.discovery import (
+    DiscoveryError,
+    parse_sampling_interval_from_filename,
+)
 from canvodpy.workflows.tasks import (
     _resolve_date,
     check_day,
-    check_sbf,
-    cleanup,
-    parse_sampling_interval_from_filename,
     validate_data_dirs,
     validate_ingest,
 )
@@ -117,7 +116,7 @@ class TestParseSamplingInterval:
 
 
 # ---------------------------------------------------------------------------
-# check_day / check_sbf tests
+# check_day tests
 # ---------------------------------------------------------------------------
 
 
@@ -261,40 +260,6 @@ class TestCheckDayNavigation:
                 check_day("TestSite", "2025001")
 
 
-@pytest.mark.filterwarnings("ignore:`check_sbf` is left over:FutureWarning")
-class TestCheckSbf:
-    """Test check_sbf (deprecated) with mock config and filesystem."""
-
-    @pytest.fixture()
-    def mock_site_sbf(self, tmp_path):
-        for directory, name in (("canopy", CANOPY_RNX), ("reference", REFERENCE_RNX)):
-            day_dir = tmp_path / directory / "25001"
-            day_dir.mkdir(parents=True)
-            (day_dir / name.replace(".rnx", ".sbf")).touch()
-        return _site_config(tmp_path)
-
-    def test_sbf_files_found(self, mock_site_sbf):
-        with patch("canvodpy.workflows.tasks.load_config", return_value=mock_site_sbf):
-            result = check_sbf("TestSite", "2025001")
-        assert result["ready"] is True
-        assert all(
-            f.endswith(".sbf") for r in result["receivers"].values() for f in r["files"]
-        )
-
-    def test_rinex_files_ignored_by_sbf_check(self, mock_site_sbf):
-        """check_sbf should NOT find .rnx files."""
-        base = mock_site_sbf.sites.sites["TestSite"].get_base_path()
-        # Replace .sbf with .rnx
-        for sbf in (base / "canopy" / "25001").glob("*.sbf"):
-            sbf.rename(sbf.with_suffix(".rnx"))
-        for sbf in (base / "reference" / "25001").glob("*.sbf"):
-            sbf.rename(sbf.with_suffix(".rnx"))
-
-        with patch("canvodpy.workflows.tasks.load_config", return_value=mock_site_sbf):
-            with pytest.raises(RuntimeError, match="missing receivers"):
-                check_sbf("TestSite", "2025001")
-
-
 # ---------------------------------------------------------------------------
 # validate_ingest tests
 # ---------------------------------------------------------------------------
@@ -417,39 +382,6 @@ class TestValidateIngest:
 
 
 # ---------------------------------------------------------------------------
-# cleanup tests
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.filterwarnings("ignore:`cleanup` is left over:FutureWarning")
-class TestCleanup:
-    """Test cleanup task."""
-
-    def test_removes_aux_zarr(self, tmp_path):
-        aux_zarr = tmp_path / "aux_2025001.zarr"
-        aux_zarr.mkdir()
-        (aux_zarr / "data.bin").touch()
-
-        mock_config = MagicMock()
-        mock_config.processing.storage.get_aux_data_dir.return_value = tmp_path
-
-        with patch("canvodpy.workflows.tasks.load_config", return_value=mock_config):
-            result = cleanup("TestSite", "2025001")
-
-        assert not aux_zarr.exists()
-        assert len(result["cleaned"]) == 1
-
-    def test_no_zarr_is_noop(self, tmp_path):
-        mock_config = MagicMock()
-        mock_config.processing.storage.get_aux_data_dir.return_value = tmp_path
-
-        with patch("canvodpy.workflows.tasks.load_config", return_value=mock_config):
-            result = cleanup("TestSite", "2025001")
-
-        assert result["cleaned"] == []
-
-
-# ---------------------------------------------------------------------------
 # validate_data_dirs tests
 # ---------------------------------------------------------------------------
 
@@ -549,142 +481,35 @@ class TestProcessDay:
 
 
 # ---------------------------------------------------------------------------
-# processing.preprocessing in process_rinex (deprecated)
+# Tasks removed in v2.0.0 (ADR 0027)
 # ---------------------------------------------------------------------------
 
 
-class TestProcessRinexPreprocessing:
-    """The task aggregates the whole day before writing, like ``canvodpy run``."""
-
-    @staticmethod
-    def _file(start: str, file_hash: str) -> xr.Dataset:
-        epochs = np.datetime64(start, "ns") + np.arange(18) * np.timedelta64(5, "s")
-        return xr.Dataset(
-            {
-                "SNR": (("epoch", "sid"), np.arange(18.0).reshape(18, 1)),
-                "phi": (("epoch", "sid"), np.ones((18, 1))),
-                "theta": (("epoch", "sid"), np.ones((18, 1))),
-            },
-            coords={"epoch": epochs, "sid": ["G01|L1|C"]},
-            attrs={"File Hash": file_hash},
-        )
-
-    def _run(self, tmp_path, preprocessing):
-        from canvodpy.workflows import tasks
-
-        from canvod.config.models import PreprocessingConfig
-
-        config = _site_config(tmp_path)
-        config.processing.processing.threads_per_worker = 1
-        config.processing.preprocessing = (
-            None
-            if preprocessing is None
-            else PreprocessingConfig.model_validate(preprocessing)
-        )
-        # 00:00:00-00:01:25 and 00:01:30-00:02:55: the 00:01 bin spans both.
-        files = {
-            "a.rnx": self._file("2025-01-01T00:00:00", "A"),
-            "b.rnx": self._file("2025-01-01T00:01:30", "B"),
-        }
-
-        def fake_worker(rnx_file, **_kwargs):
-            return rnx_file, files[rnx_file.name], {}, {}
-
-        site = MagicMock()
-        site.gnss_store.should_skip_file.return_value = (False, None)
-        header = MagicMock()
-        header.approx_position = [MagicMock(magnitude=v) for v in (4e6, 1e6, 4.8e6)]
-        with (
-            patch.object(tasks, "load_config", return_value=config),
-            patch("canvod.store.GnssResearchSite", return_value=site),
-            patch(
-                "canvodpy.orchestrator.file_worker.preprocess_with_hermite_aux",
-                side_effect=fake_worker,
-            ),
-            patch(
-                "canvod.readers.rinex.v3_04.Rnxv3Header.from_file",
-                return_value=header,
-            ),
-            pytest.warns(FutureWarning, match="Use `process_day` instead"),
-        ):
-            tasks.process_rinex(
-                "TestSite",
-                "2025001",
-                str(tmp_path / "aux.zarr"),
-                receiver_files={
-                    "canopy_01": {"files": ["a.rnx", "b.rnx"], "count": 2},
-                    "reference_01": {"files": [], "count": 0},
-                },
-            )
-        return [
-            c.kwargs["dataset"]
-            for c in site.gnss_store.write_or_append_group.call_args_list
-        ]
-
-    def test_not_set_writes_files_unchanged(self, tmp_path):
-        written = self._run(tmp_path, None)
-        assert [ds.sizes["epoch"] for ds in written] == [18, 18]
-        # Carried to the store, which moves it into the log book.
-        assert all(
-            json.loads(ds.attrs["Preprocessing"])["steps"] == [] for ds in written
-        )
-
-    def test_aggregates_the_day_before_writing(self, tmp_path):
-        written = self._run(
-            tmp_path,
-            {
-                "temporal_aggregation": {
-                    "freq": "1min",
-                    "method": "mean",
-                    "integer_method": "first",
-                }
-            },
-        )
-        assert [ds.attrs["File Hash"] for ds in written] == ["A", "B"]
-        a, b = written
-        np.testing.assert_array_equal(
-            a["epoch"].values,
-            np.array(["2025-01-01T00:00", "2025-01-01T00:01"], dtype="datetime64[ns]"),
-        )
-        # 00:01 bin: last 6 epochs of a (SNR 12..17) and first 6 of b (0..5).
-        assert a["SNR"].values[1, 0] == np.mean([*range(12, 18), *range(6)])
-        assert b["SNR"].values[0, 0] == np.mean(range(6, 18))
-
-
-def test_check_sp3_availability_is_deprecated():
-    """The sensor gate moved to canvod-airflow; the canvodpy copy warns."""
-    import datetime
-    import sys
-    import types
-
+@pytest.mark.parametrize(
+    ("task", "replacement"),
+    [
+        ("check_rinex", "check_day"),
+        ("check_sbf", "check_day"),
+        ("fetch_aux_data", "process_day"),
+        ("process_rinex", "process_day"),
+        ("process_sbf", "process_day"),
+        ("cleanup", "process_day"),
+        ("check_sp3_availability", r"canvod\.airflow\.sensors\.check_sp3_availability"),
+    ],
+)
+def test_removed_task_raises_with_its_replacement(task, replacement):
     from canvodpy.workflows import tasks
 
-    day = datetime.date.today() - datetime.timedelta(days=20)
+    from canvod.utils.tools import RemovedError
 
-    class _Poke:
-        def __init__(self, is_done, xcom_value):
-            self.is_done = is_done
-            self.xcom_value = xcom_value
-
-    exceptions = types.ModuleType("airflow.exceptions")
-    exceptions.AirflowSkipException = RuntimeError
-    base = types.ModuleType("airflow.sensors.base")
-    base.PokeReturnValue = _Poke
-    fake = {
-        "airflow": types.ModuleType("airflow"),
-        "airflow.exceptions": exceptions,
-        "airflow.sensors": types.ModuleType("airflow.sensors"),
-        "airflow.sensors.base": base,
-    }
-    with (
-        patch.dict(sys.modules, fake),
-        patch.object(tasks, "load_config", side_effect=OSError),
-        pytest.warns(
-            FutureWarning,
-            match=r"Use `canvod\.airflow\.sensors\.check_sp3_availability`",
-        ),
+    with pytest.raises(
+        RemovedError, match=f"removed in v2\\.0\\.0\\. Use `{replacement}"
     ):
-        result = tasks.check_sp3_availability(str(day))
-    # Unreadable settings fall back to "final", ready 14 days after the day.
-    assert result.is_done is True
-    assert result.xcom_value["product_type"] == "final"
+        getattr(tasks, task)("Fangorn", "2025001")
+
+
+def test_removed_tasks_are_importable_but_not_exported():
+    import canvodpy.workflows as workflows
+    from canvodpy.workflows import check_rinex, process_rinex  # noqa: F401
+
+    assert {"check_rinex", "process_rinex", "cleanup"}.isdisjoint(workflows.__all__)

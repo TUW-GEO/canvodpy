@@ -249,8 +249,7 @@ def _gnss_cadences(
     """The VOD cadence of each day, and why the other days have none.
 
     A VOD epoch is an epoch of both groups, so the coarser of their two
-    cadences gives every VOD epoch of the day a slot (as
-    :meth:`~canvodpy.vod_computer.VodComputer._gnss_cadences`).
+    cadences gives every VOD epoch of the day a slot.
 
     Raises
     ------

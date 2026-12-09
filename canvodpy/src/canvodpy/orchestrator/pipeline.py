@@ -9,7 +9,6 @@ import os
 import queue
 import threading
 import time as _time
-import warnings
 from collections import Counter, defaultdict
 from collections.abc import Callable, Generator, Hashable, Iterable, Sequence
 from concurrent.futures import (
@@ -65,10 +64,11 @@ from canvod.utils.logging import (
 )
 from canvod.utils.tools import (
     YYYYDOY,
+    RemovedError,
     canvodpy_version,
-    deprecated,
-    deprecated_argument,
     file_hash,
+    removed,
+    removed_argument,
 )
 from canvodpy.logging.logging_config import active_log_dir, ensure_file_logging
 from canvodpy.orchestrator.discovery import (
@@ -117,7 +117,7 @@ from canvodpy.orchestrator.processor import (
 )
 from canvodpy.orchestrator.resources import (
     MemoryMonitor,
-    deprecate_no_effect_arguments,
+    remove_no_effect_arguments,
     run_measured,
 )
 from canvodpy.orchestrator.run_dates import NothingStoredError
@@ -529,13 +529,12 @@ class PipelineOrchestrator:
     #: The run's worker pool (:meth:`worker_pool`), once a thread asked for it.
     _pool: _LokyPool | None = None
 
-    @deprecate_no_effect_arguments
-    @deprecated_argument(
+    @remove_no_effect_arguments
+    @removed_argument(
         "days_per_batch",
-        "The 'days_per_batch' argument of PipelineOrchestrator() is left over "
-        "from development and will be removed with the next major version. A "
-        "run derives its days per unit from the memory budget; until then the "
-        "argument caps them. Remove the argument.",
+        "The 'days_per_batch' argument of PipelineOrchestrator() was deprecated in v1.0.0 "
+        "and removed in v2.0.0. A run derives its days per unit from the "
+        "memory budget. Remove the argument.",
     )
     def __init__(
         self,
@@ -559,14 +558,11 @@ class PipelineOrchestrator:
         run: ActiveRun | None = None,
     ) -> None:
         if config is None:
-            warnings.warn(
-                "Creating PipelineOrchestrator without config= is left over "
-                "from development and will be removed with the next major "
-                "version. Pass config=canvod.config.load_config() instead.",
-                FutureWarning,
-                stacklevel=2,
+            raise RemovedError(
+                "Creating PipelineOrchestrator without config= was deprecated "
+                "in v1.0.0 and removed in v2.0.0. Pass "
+                "config=canvod.config.load_config() instead."
             )
-            config = load_config()
         self._config = config
         self.site = site
         self._on_group_written = on_group_written
@@ -596,11 +592,7 @@ class PipelineOrchestrator:
         self.dry_run = dry_run
         # The deprecated cap on the days per unit, from the argument or the
         # settings; None: the memory budget alone sets them (ADR 0021).
-        self._days_per_batch_cap = (
-            days_per_batch
-            if days_per_batch is not None
-            else config.processing.params.days_per_batch
-        )
+        self._days_per_batch_cap = config.processing.params.days_per_batch
         # Set by _size_to_memory when a run starts.
         self.unit_days = 1
         self._threads_per_worker = threads_per_worker
@@ -3087,93 +3079,13 @@ class PipelineOrchestrator:
         )
 
 
-@deprecated(
-    "SingleReceiverProcessor is left over from development and will be removed with the next major version. "
-    "Its process() method raises NotImplementedError. Use "
-    "canvodpy.Site(<site>).pipeline().process_date(<YYYYDOY>) instead."
+@removed(
+    "SingleReceiverProcessor was deprecated in v0.4.0 and removed in "
+    "v2.0.0. Use canvodpy.Site(<site>).pipeline().process_date(<YYYYDOY>)"
+    " instead."
 )
 class SingleReceiverProcessor:
-    """Process a single receiver for one day.
-
-    Parameters
-    ----------
-    receiver_name : str
-        Actual receiver name (e.g., 'canopy_01', 'reference_01')
-    receiver_type : str
-        Receiver type ('canopy' or 'reference')
-    data_dir : Path
-        Directory containing RINEX files
-    yyyydoy : YYYYDOY
-        Date to process
-    site : GnssResearchSite
-        Research site
-    n_max_workers : int
-        Maximum parallel workers
-
-    """
-
-    def __init__(
-        self,
-        receiver_name: str,
-        receiver_type: str,
-        data_dir: Path,
-        yyyydoy: YYYYDOY,
-        site: GnssResearchSite,
-        n_max_workers: int = 12,
-        reader_name: str = "rinex3",
-    ) -> None:
-        self.receiver_name = receiver_name
-        self.receiver_type = receiver_type
-        self.data_dir = data_dir
-        self.yyyydoy = yyyydoy
-        self.site = site
-        self.n_max_workers = n_max_workers
-        self.reader_name = reader_name
-        self._logger = structlog.get_logger(__name__).bind(
-            receiver=receiver_name,
-            date=yyyydoy.to_str(),
-        )
-
-    def _get_rinex_files(self) -> list[Path]:
-        """Get sorted list of GNSS data files, as the run selects them.
-
-        Delegates to :func:`canvodpy.orchestrator.discovery.discover_files`.
-        """
-        receiver_cfg = self.site._site_config.receivers.get(self.receiver_name)
-        day = ReceiverDay(
-            self.receiver_name,
-            self.data_dir,
-            self.yyyydoy.to_str(),
-            recipe_file(self.site.site_name, receiver_cfg.recipe)
-            if receiver_cfg
-            else None,
-        )
-        return [found.path for found in discover_files(day, self.reader_name)]
-
-    def process(self, keep_vars: list[str] | None = None) -> xr.Dataset:
-        """Refuse: this class can no longer process a receiver.
-
-        Use ``canvodpy.Site(<site>).pipeline().process_date(<YYYYDOY>)``,
-        which returns the dataset of every receiver of the site for that
-        day, keyed by receiver name.
-
-        Parameters
-        ----------
-        keep_vars : list[str], optional
-            Ignored.
-
-        Raises
-        ------
-        NotImplementedError
-            Always.
-        """
-        msg = (
-            "SingleReceiverProcessor.process() no longer works: it relied on "
-            "a processor method that has been removed. Use "
-            f"canvodpy.Site({self.site.site_name!r}).pipeline().process_date("
-            f"{self.yyyydoy.to_str()!r})[{self.receiver_name!r}] instead."
-        )
-        raise NotImplementedError(msg)
+    """Removed in v2.0.0; raises ``RemovedError``."""
 
 
 if __name__ == "__main__":

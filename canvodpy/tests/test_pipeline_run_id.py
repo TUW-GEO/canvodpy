@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from canvodpy.orchestrator.pipeline import PipelineOrchestrator
 
+from canvod.config import load_config
 from canvod.utils.logging import get_run_id, new_run_id, reset_run_id, set_run_id
 
 
@@ -20,7 +21,7 @@ def make_orchestrator():
         def _make() -> PipelineOrchestrator:
             site = MagicMock()
             site.site_name = "ExampleSite"
-            return PipelineOrchestrator(site)
+            return PipelineOrchestrator(site, config=load_config())
 
         yield _make
 
@@ -84,7 +85,7 @@ def test_no_run_id_left_when_checks_fail():
             side_effect=ValueError("no receivers"),
         ),
         pytest.raises(ValueError, match="no receivers"),
-        PipelineOrchestrator(site) as orchestrator,
+        PipelineOrchestrator(site, config=load_config()) as orchestrator,
     ):
         orchestrator.preview_processing_plan()
     assert get_run_id() is None

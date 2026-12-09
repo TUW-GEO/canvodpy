@@ -7,7 +7,7 @@ GNSS store).
 
 - ``compute_day()`` / ``compute_day_all()`` — from the per-day datasets
   yielded by ``Pipeline.process_range()``. Loads them into memory, then
-  computes. Writing with them (``write=True``) is deprecated.
+  computes, without writing: writing with them was removed in v2.0.0.
 - ``compute_days()``: from the site's GNSS Icechunk store, the VOD phase
   (ADR 0021): one task per analysis pair and day in the worker pool, one
   commit per unit of days (:mod:`canvodpy.orchestrator.vod_phase`).
@@ -19,9 +19,7 @@ GNSS store).
   range into memory, drop duplicate epochs, sort, then compute.
 
 All of them compute with :func:`compute_vod` (the calculator, which aligns
-canopy and reference on their shared epochs and signals). ``compute_day()``
-and ``compute_day_all()`` write (deprecated) with ``_write()`` (one commit per
-day for all analyses written together, after the VOD store metadata).
+canopy and reference on their shared epochs and signals).
 
 Examples
 --------
@@ -46,7 +44,6 @@ Custom calculator::
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Sequence
 from concurrent.futures import Executor
 from datetime import datetime
@@ -54,11 +51,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import structlog
 
-from canvod.config.models import (
-    PREPROCESSING_ATTR,
-    vod_preprocessing_record,
-)
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import RemovedError, removed
 from canvodpy.orchestrator.vod_phase import (
     VOD_UNIT_DAYS,
     VodPair,
@@ -68,12 +61,12 @@ from canvodpy.orchestrator.vod_phase import (
 )
 from canvodpy.vod_calculation import compute_vod
 
-#: Why writing VOD from per-day datasets is deprecated (#427).
-_DAY_WRITE_DEPRECATED = (
-    "Writing VOD with VodComputer.{method}() is left over from development "
-    "and will be removed with the next major version. Pass write=False to "
-    "compute only, and write VOD with VodComputer.compute_days(<days>) or "
-    "`canvodpy run`, which compute it from the GNSS store."
+#: Writing VOD from per-day datasets (#427), removed in v2.0.0 (ADR 0027).
+_DAY_WRITE_REMOVED = (
+    "Writing VOD with VodComputer.{method}() was deprecated in v1.0.0 and "
+    "removed in v2.0.0. Pass write=False to compute only, and write VOD with "
+    "VodComputer.compute_days(<days>) or `canvodpy run`, which compute it "
+    "from the GNSS store."
 )
 
 if TYPE_CHECKING:
@@ -243,40 +236,13 @@ class VodComputer:
             return defaults
         return {**defaults, **self._calculator_params}
 
-    @deprecated(
-        "`check_preprocessing` is left over from development: the VOD write now "
-        "checks the content-settings hash of the GNSS store the VOD is computed "
-        "from (check_gnss_hash), and each group's preprocessing is compared at "
-        "write time. It will be removed with the next major version. Use "
-        "check_gnss_hash instead."
+    @removed(
+        "`check_preprocessing` was deprecated in v1.0.0 and removed in "
+        "v2.0.0: the VOD write checks the content-settings hash of the "
+        "GNSS store. Use check_gnss_hash instead."
     )
-    def check_preprocessing(self, analysis_names: list[str]) -> None:
-        """Refuse a run before processing if a VOD group holds other preprocessing.
-
-        Compares ``processing.preprocessing`` with the GNSS preprocessing
-        behind the results in each analysis's VOD store group
-        (``{calculator}/{analysis}``). :meth:`write_day` compares again at
-        write time; this check stops a run before it processes any data,
-        e.g. when a new GNSS store with other settings would feed an
-        existing VOD store.
-
-        Raises
-        ------
-        PreprocessingMismatchError
-            If a group holds results of data preprocessed differently.
-        """
-        from canvod.config import load_config
-        from canvod.ops import planned_settings
-        from canvod.store_metadata import store_exists
-
-        if not store_exists(self._site.vod_store_path):
-            return  # a first run: no results yet to compare with
-        settings = planned_settings(load_config().processing.preprocessing)
-        vod_store = self._site._site.vod_store
-        for analysis_name in analysis_names:
-            vod_store.check_settings_match(
-                f"{self._calculator_name}/{analysis_name}", settings
-            )
+    def check_preprocessing(self, *args: object, **kwargs: object) -> None:
+        """Removed in v2.0.0; raises ``RemovedError``."""
 
     def check_gnss_hash(self) -> None:
         """Refuse a VOD write from a GNSS store with other content settings.
@@ -330,7 +296,8 @@ class VodComputer:
         analysis_name : str
             Configured VOD analysis name (e.g. ``"canopy_01_vs_reference_01"``).
         write : bool
-            If ``True`` (default), write result to the VOD store.
+            Must be ``False``. Writing VOD from per-day datasets was removed
+            in v2.0.0: ``True``, the default, raises ``RemovedError``.
 
         Returns
         -------
@@ -344,15 +311,9 @@ class VodComputer:
         ValueError
             If ``analysis_name`` is not configured.
         """
-        vod_ds = self._compute_from_datasets(datasets, analysis_name)
         if write:
-            warnings.warn(
-                _DAY_WRITE_DEPRECATED.format(method="compute_day"),
-                FutureWarning,
-                stacklevel=2,
-            )
-            self._write_day(datasets, {analysis_name: vod_ds})
-        return vod_ds
+            raise RemovedError(_DAY_WRITE_REMOVED.format(method="compute_day"))
+        return self._compute_from_datasets(datasets, analysis_name)
 
     def compute_day_all(
         self,
@@ -370,7 +331,8 @@ class VodComputer:
             Per-receiver datasets keyed by store group name (e.g. from
             ``process_range()``).  May be Dask-backed.
         write : bool
-            If ``True`` (default), write the results to the VOD store.
+            Must be ``False``. Writing VOD from per-day datasets was removed
+            in v2.0.0: ``True``, the default, raises ``RemovedError``.
 
         Returns
         -------
@@ -382,60 +344,21 @@ class VodComputer:
         KeyError
             If a required receiver group is not in ``datasets``.
         """
+        if write:
+            raise RemovedError(_DAY_WRITE_REMOVED.format(method="compute_day_all"))
         results = {
             name: self._compute_from_datasets(datasets, name)
             for name in self._site.vod_analyses
         }
-        if write:
-            warnings.warn(
-                _DAY_WRITE_DEPRECATED.format(method="compute_day_all"),
-                FutureWarning,
-                stacklevel=2,
-            )
-            if results:
-                self._write_day(datasets, results)
         return results
 
-    @deprecated(
-        "VodComputer.write_day() is left over from development and will be "
-        "removed with the next major version. Use "
-        "VodComputer.compute_days(<days>) or `canvodpy run`, which compute "
-        "and write VOD from the GNSS store."
+    @removed(
+        "VodComputer.write_day() was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use VodComputer.compute_days(<days>) or `canvodpy run`, "
+        "which compute and write VOD from the GNSS store."
     )
-    def write_day(
-        self,
-        datasets: dict[str, xr.Dataset],
-        results: dict[str, xr.Dataset],
-    ) -> dict[str, Any]:
-        """Write VOD results computed from ``datasets`` in one commit.
-
-        Parameters
-        ----------
-        datasets : dict[str, xr.Dataset]
-            The per-day datasets the results were computed from; their
-            epochs select the GNSS files recorded as the VOD's sources.
-        results : dict[str, xr.Dataset]
-            VOD dataset per analysis name, e.g. from
-            ``compute_day(..., write=False)``.
-
-        Returns
-        -------
-        dict[str, VodWriteResult]
-            Store write result per ``{calculator}/{analysis}`` group.
-        """
-        return self._write_day(datasets, results)
-
-    def _write_day(
-        self,
-        datasets: dict[str, xr.Dataset],
-        results: dict[str, xr.Dataset],
-    ) -> dict[str, Any]:
-        """Write VOD results computed from ``datasets`` in one commit."""
-        entries = []
-        for name, vod_ds in results.items():
-            canopy_ds, sky_ds = self._aligned_pair(datasets, name)
-            entries.append((name, vod_ds, canopy_ds, sky_ds))
-        return self._write(entries)
+    def write_day(self, *args: object, **kwargs: object) -> None:
+        """Removed in v2.0.0; raises ``RemovedError``."""
 
     def compute_bulk(
         self,
@@ -465,7 +388,8 @@ class VodComputer:
         end : datetime, optional
             End of time range filter.
         write : bool
-            If ``True`` (default), write result to the VOD store.
+            Must be ``False``. Writing VOD from per-day datasets was removed
+            in v2.0.0: ``True``, the default, raises ``RemovedError``.
 
         Returns
         -------
@@ -626,7 +550,8 @@ class VodComputer:
         end : datetime, optional
             End of time range filter.
         write : bool
-            If ``True`` (default), write the results to the VOD store.
+            Must be ``False``. Writing VOD from per-day datasets was removed
+            in v2.0.0: ``True``, the default, raises ``RemovedError``.
 
         Returns
         -------
@@ -787,213 +712,6 @@ class VodComputer:
             variables=list(vod_ds.data_vars),
         )
         return vod_ds
-
-    def _write(
-        self,
-        entries: list[tuple[str, xr.Dataset, xr.Dataset, xr.Dataset]],
-    ) -> dict[str, Any]:
-        """Write VOD results, one commit per day, after checking the store metadata.
-
-        The results of all analyses for one day share a commit. When the
-        GNSS groups of an analysis are day blocks, its VOD store group is
-        too (ADR 0016), each day at the cadence of its GNSS data
-        (:meth:`_gnss_cadences`); writing a day again replaces it.
-
-        Parameters
-        ----------
-        entries : list of tuple
-            ``(analysis_name, vod_ds, canopy_ds, sky_ds)`` per analysis;
-            ``canopy_ds``/``sky_ds`` are the aligned inputs, whose epoch
-            range selects the GNSS files recorded as sources.
-
-        Returns
-        -------
-        dict[str, VodWriteResult]
-            Store write result per ``{calculator}/{analysis}`` group, of
-            the group's last day.
-        """
-        import numpy as np
-
-        days = np.unique(
-            np.concatenate(
-                [vod_ds.epoch.values.astype("M8[D]") for _, vod_ds, *_ in entries]
-            )
-        )
-        # Build every item first: that refuses receivers preprocessed
-        # differently before anything touches the store.
-        day_items = []
-        for day in days:
-            day_entries = []
-            for name, vod_ds, canopy_ds, sky_ds in entries:
-                vod_day = self._day_of(vod_ds, day)
-                if vod_day.sizes["epoch"]:
-                    day_entries.append(
-                        (
-                            name,
-                            vod_day,
-                            self._day_of(canopy_ds, day),
-                            self._day_of(sky_ds, day),
-                        )
-                    )
-            day_items.append(self._day_items(day, day_entries))
-
-        ensure_vod_store_metadata(
-            self._site, self._calculator_name, [name for name, *_ in entries]
-        )
-        results: dict[str, Any] = {}
-        with warnings.catch_warnings():
-            # The deprecated paths warn their caller once, not here again.
-            warnings.simplefilter("ignore", FutureWarning)
-            for items in day_items:
-                results.update(self._site._site.store_vod_analyses_batch(items=items))
-        for analysis_name, *_ in entries:
-            self.log.info(
-                "vod_written_to_store",
-                analysis=analysis_name,
-                model=self._calculator_name,
-                days=len(day_items),
-            )
-        return results
-
-    @staticmethod
-    def _day_of(ds: xr.Dataset, day: Any) -> xr.Dataset:
-        """The epochs of ``ds`` on ``day``, in the order they are stored."""
-        import numpy as np
-
-        return ds.isel(epoch=np.flatnonzero(ds.epoch.values.astype("M8[D]") == day))
-
-    def _gnss_cadences(self, analysis_name: str, day: Any) -> dict[Any, float] | None:
-        """Cadence of the VOD of ``day``: that of its GNSS day blocks.
-
-        A VOD epoch is an epoch of both the canopy and the reference group,
-        so each group's cadence gives every VOD epoch of the day its own
-        slot; the coarser of the two gives the fewer slots. ``None`` when
-        neither group exists.
-
-        Raises
-        ------
-        LayoutError
-            If a group of the analysis was written by appending (the GNSS
-            store needs ``canvodpy store migrate-layout`` first), or has no
-            block for ``day``.
-        """
-        from canvod.store.day_blocks import day_blocks, holds_day_blocks
-        from canvod.store_metadata.layout import LayoutError
-        from canvod.store_metadata.location import store_command
-
-        analysis_cfg = self._get_analysis_config(analysis_name)
-        groups = (analysis_cfg.canopy_receiver, analysis_cfg.reference_store_group)
-        cadences = []
-        gnss_store = self._site._site.gnss_store
-        with gnss_store.readonly_session() as session:
-            for group in groups:
-                if not holds_day_blocks(session.store, group):
-                    if not gnss_store.group_exists(group):
-                        continue
-                    command = store_command(
-                        "migrate-layout", self._site.name, "gnss_store"
-                    )
-                    msg = (
-                        f"GNSS group '{group}' was written by appending, so "
-                        f"the VOD of {analysis_name} has no day blocks to "
-                        f"follow. Move the GNSS store to day blocks first:\n"
-                        f"  {command}"
-                    )
-                    raise LayoutError(msg)
-                blocks = day_blocks(session.store, group)
-                if day not in blocks:
-                    msg = (
-                        f"GNSS group '{group}' has no block for {day}, so the "
-                        f"VOD of {analysis_name} on {day} has no cadence."
-                    )
-                    raise LayoutError(msg)
-                cadences.append(blocks[day].cadence_s)
-        return {day: max(cadences)} if cadences else None
-
-    def _day_items(
-        self,
-        day: Any,
-        entries: list[tuple[str, xr.Dataset, xr.Dataset, xr.Dataset]],
-    ) -> list[dict[str, Any]]:
-        """Store items of one day's VOD results, one per analysis.
-
-        Raises
-        ------
-        PreprocessingMismatchError
-            If canopy and reference were preprocessed differently.
-        """
-        research_site = self._site._site
-        gnss_store_path = str(research_site.gnss_store.store_path)
-        self.check_gnss_hash()
-
-        items = []
-        for analysis_name, vod_ds, canopy_ds, sky_ds in entries:
-            analysis_cfg = self._get_analysis_config(analysis_name)
-            canopy_name = analysis_cfg.canopy_receiver
-            ref_name = analysis_cfg.reference_receiver
-            # Raises PreprocessingMismatchError if canopy and reference were
-            # preprocessed differently.
-            record = vod_preprocessing_record(
-                {
-                    canopy_name: research_site.preprocessing_records_for(
-                        canopy_name, canopy_ds
-                    ),
-                    ref_name: research_site.preprocessing_records_for(
-                        analysis_cfg.reference_store_group, sky_ds
-                    ),
-                }
-            )
-            items.append(
-                {
-                    "vod_dataset": self._prepare_for_store(vod_ds).assign_attrs(
-                        {PREPROCESSING_ATTR: record}
-                    ),
-                    "analysis_name": analysis_name,
-                    "calculator_name": self._calculator_name,
-                    "calculator_params": self._effective_calculator_params(),
-                    "source_file_hashes": {
-                        canopy_name: research_site.source_file_hashes_for(
-                            canopy_name, canopy_ds
-                        ),
-                        ref_name: research_site.source_file_hashes_for(
-                            analysis_cfg.reference_store_group, sky_ds
-                        ),
-                    },
-                    "source_gnss_stores": {
-                        canopy_name: gnss_store_path,
-                        ref_name: gnss_store_path,
-                    },
-                    "commit_message": (
-                        f"VOD {analysis_name} {self._date_label(vod_ds)}"
-                    ),
-                    "cadences": self._gnss_cadences(analysis_name, day),
-                }
-            )
-        return items
-
-    def _prepare_for_store(self, vod_ds: xr.Dataset) -> xr.Dataset:
-        """Drop encodings inherited from the inputs and rechunk.
-
-        String coordinates are converted by the store itself
-        (``MyIcechunkStore._normalize_encodings``).
-        """
-        vod_ds = vod_ds.copy(deep=False)
-        for name in vod_ds.variables:
-            vod_ds[name].encoding = {}
-        return vod_ds.chunk(self._rechunk)
-
-    @staticmethod
-    def _date_label(vod_ds: xr.Dataset) -> str:
-        """``YYYYDOY`` of the first epoch, or ``YYYYDOY-YYYYDOY`` for a range."""
-        import pandas as pd
-
-        if not vod_ds.sizes.get("epoch", 0):
-            return "empty"
-        first = pd.Timestamp(vod_ds.epoch.values.min())
-        last = pd.Timestamp(vod_ds.epoch.values.max())
-        start = f"{first.year}{first.day_of_year:03d}"
-        end = f"{last.year}{last.day_of_year:03d}"
-        return start if start == end else f"{start}-{end}"
 
     # ------------------------------------------------------------------
     # Helpers

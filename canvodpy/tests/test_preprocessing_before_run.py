@@ -75,20 +75,3 @@ def test_orchestrator_refuses_other_preprocessing_before_reading(site_settings):
     orchestrator._config = other
     with pytest.raises(ContentSettingsError, match=r"processing\.preprocessing"):
         orchestrator._check_content_settings_before_run()
-
-
-def test_vod_computer_checks_each_analysis_group(monkeypatch):
-    from canvodpy.vod_computer import VodComputer
-
-    import canvod.config
-
-    _settings(monkeypatch, canvod.config)
-    monkeypatch.setattr("canvod.store_metadata.store_exists", lambda _: True)
-    store = _Store(refuse="tau_omega/canopy_01_vs_reference_01")
-    site = SimpleNamespace(
-        name="fangorn", vod_store_path=None, _site=SimpleNamespace(vod_store=store)
-    )
-    computer = VodComputer(site, calculator="tau_omega")
-    with pytest.raises(PreprocessingMismatchError):
-        computer.check_preprocessing(["canopy_01_vs_reference_01"])
-    assert store.checked == [("tau_omega/canopy_01_vs_reference_01", PLANNED)]

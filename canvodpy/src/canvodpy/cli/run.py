@@ -256,6 +256,14 @@ def _report_vod_unit(unit, reporter) -> int:
     return sum(len(written) for written in report.written.values())
 
 
+#: The error of ``--days-per-batch``, removed in v2.0.0 (ADR 0027); the
+#: option stays hidden so that giving it fails with this message, as a
+#: usage error (exit code 2).
+DAYS_PER_BATCH_REMOVED = (
+    "--days-per-batch was deprecated in v1.0.0 and removed in v2.0.0. The run "
+    "sizes its units of days from max_memory_gb; remove the option."
+)
+
 #: Exit code of a run that finished with failed receiver-days (#334). 2 is taken: typer exits with 2 on a usage error.
 EXIT_DAYS_FAILED = 3
 
@@ -343,7 +351,7 @@ def _main_impl(args: SimpleNamespace) -> int:
 
     show_banner()  # interactive terminals only, as the progress display
 
-    from canvodpy.api import Site, _passed
+    from canvodpy.api import Site
 
     site_name: str = args.site
     site = Site(site_name)
@@ -356,7 +364,6 @@ def _main_impl(args: SimpleNamespace) -> int:
         on_discovery_start, on_discovery_end = _discovery_callbacks(print)
         with site.pipeline(
             n_workers=args.workers,
-            **_passed(days_per_batch=args.days_per_batch),
             dry_run=True,
             on_discovery_start=on_discovery_start,
             on_discovery_end=on_discovery_end,
@@ -407,7 +414,6 @@ def _process_days(
     args: SimpleNamespace, config: CanvodConfig, site: Site, start: str, end: str
 ) -> int:
     """Process the site's receiver-days from start to end, with their VOD."""
-    from canvodpy.api import _passed
     from canvodpy.cli.dashboard import day_count, make_reporter
     from canvodpy.vod_computer import VodComputer
 
@@ -513,7 +519,6 @@ def _process_days(
             stage = "pipeline_process"
             with site.pipeline(
                 n_workers=args.workers,
-                **_passed(days_per_batch=args.days_per_batch),
                 dry_run=False,
                 on_group_written=_on_group_written,
                 label=args.label,
@@ -691,10 +696,7 @@ def run(
         typer.Option(
             "--days-per-batch",
             hidden=True,
-            help=(
-                "Deprecated, removed in v2.0.0: the run sizes its units of "
-                "days from the memory budget. Only caps the days per unit."
-            ),
+            help="Removed in v2.0.0; giving it fails.",
         ),
     ] = None,
     config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
@@ -788,6 +790,9 @@ def run(
         raise typer.Exit(code=1)
     from canvodpy.orchestrator.run_dates import NothingStoredError, check_run_dates
 
+    if days_per_batch is not None:
+        print(f"Error: {DAYS_PER_BATCH_REMOVED}", file=sys.stderr)
+        raise typer.Exit(code=2)
     try:
         check_run_dates(start, end, update_to_latest=update_to_latest)
     except ValueError as e:
@@ -802,7 +807,6 @@ def run(
         label=label,
         dry_run=dry_run,
         workers=workers,
-        days_per_batch=days_per_batch,
         config=config,
         ephemeris_source=ephemeris_source.value if ephemeris_source else None,
         vod_calculator=vod_calculator.value,
