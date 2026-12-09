@@ -183,6 +183,8 @@ def test_a_commit_rebased_onto_another_runs_commit(store):
 
 def test_a_log_book_written_anew_is_read_whole_again(store):
     _commit_day(store, {CANOPY: [_row(CANOPY, 1, q) for q in range(4)]}, [1])
+    # The state learns committed rows at the next commit.
+    _commit_day(store, {CANOPY: [_row(CANOPY, 1, 4)]}, [1])
     # The table written anew with other rows (as restore_metadata_table does).
     session = store.repo.writable_session("main")
     root = zarr.open_group(session.store, mode="a")
@@ -193,11 +195,13 @@ def test_a_log_book_written_anew_is_read_whole_again(store):
     assert REREAD == [CANOPY]
 
 
-def test_a_failed_commit_drops_the_state(store, monkeypatch):
+def test_a_failed_commit_leaves_the_state(store, monkeypatch):
     _commit_day(store, {CANOPY: [_row(CANOPY, 1, 0)]}, [1])
+    _commit_day(store, {CANOPY: [_row(CANOPY, 1, 1)]}, [1])
+    (state,) = summary_state_module._states.values()
     session = store.repo.writable_session("main")
     store.append_metadata_bulk(
-        group_name=CANOPY, rows=[_row(CANOPY, 1, 1)], session=session
+        group_name=CANOPY, rows=[_row(CANOPY, 1, 2)], session=session
     )
 
     def fail(*args, **kwargs):
@@ -208,6 +212,8 @@ def test_a_failed_commit_drops_the_state(store, monkeypatch):
         commit_with_rebase(
             session, "fails", store_path=store.store_path, config=store.settings
         )
-    assert not summary_state_module._states
-    _commit_day(store, {CANOPY: [_row(CANOPY, 1, 2)]}, [1])
+    # The state knows the two committed rows, not the failed commit's.
+    assert state._groups[CANOPY].rows == 2
+    _commit_day(store, {CANOPY: [_row(CANOPY, 1, 3)]}, [1])
     _assert_summary_is_a_full_rebuild(store)
+    assert not REREAD

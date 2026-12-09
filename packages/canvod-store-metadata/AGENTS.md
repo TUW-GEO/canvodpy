@@ -16,7 +16,7 @@ canvod-store (`{group}/metadata/table`).
 | `io.py` | Write a new store's metadata, read a snapshot's; `commit_with_rebase`, the one commit function |
 | `snapshot.py` | What every commit writes: group summaries of the groups it changed, root copy, commit metadata, lockfile text in the reserved group `canvod`; the snapshot summary as read (`store_summary`); the store-form check (`check_store_format`) |
 | `figures.py` | The group summary of one data group (`summarize_group`, ADR 0026), the attributes a commit writes into it (`group_attributes`), and the store-wide figures combined from group summaries (`store_updates`); `snapshot.store_summary` uses them when every data group keeps one, otherwise the summary in the root group (snapshots before v2.0.0) |
-| `summary_state.py` | The group summaries kept per process, store, and branch, updated from the log-book rows each commit adds (ADR 0021) |
+| `summary_state.py` | The group summaries kept per process, store, and branch, updated from the log-book rows each commit adds (ADR 0021); the state follows only committed rows, so a failed commit leaves it as it was (ADR 0026) |
 | `validate.py` | Checks against the schema and the standards |
 | `catalog.py` | The STAC catalog of all stores under a data root (ADR 0015), on pystac: `write_catalog`, `build_catalog`, `store_item`. The STAC functions in `inventory.py` are the older per-store form, deprecated and removed in v2.0.0 (#243); `validate_all(store_path=)` warns about a catalog link without its item |
 | `inventory.py`, `show.py`, `summary.py` | Several stores at once; reports |
