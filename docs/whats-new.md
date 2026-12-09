@@ -7,9 +7,9 @@ description: The changes canVODpy v2.0.0, v1.1.0 and v1.0.0 bring, by area
 
 ## v2.0.0
 
-!!! warning "Upgrading from 1.x?"
+!!! warning "Upgrading from 0.x or 1.x?"
 
-    A v2.0.0 run refuses a store written with canVODpy 1.x until
+    A v2.0.0 run refuses a store written with canVODpy 0.x or 1.x until
     `canvodpy store migrate SITE` has moved it, and code left over from
     development is removed. [Upgrading](guides/upgrading.md) has the
     commands, the removed code and settings, and what replaces each.
