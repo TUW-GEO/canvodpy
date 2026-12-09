@@ -65,7 +65,8 @@ def _failures(ds: xr.Dataset, root_attrs: dict[str, Any], path: Path) -> list[st
     from compliance_checker.runner import CheckSuite, ComplianceChecker
 
     # The group's own attributes (its canvod:group_summary, ADR 0026) follow
-    # the same rule as the root's.
+    # the same rule as the root's. That drops list values too; neither CF nor
+    # ACDD checks a list-valued group attribute.
     ds = ds.copy()
     ds.attrs = _netcdf_attrs(ds.attrs) | _netcdf_attrs(root_attrs)
     ds.to_netcdf(path / "day.nc")
