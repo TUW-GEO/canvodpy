@@ -557,7 +557,7 @@ Directory for downloaded auxiliary files (SP3, CLK) and transient Zarr caches. R
 
 #### `processing.storage.shared_aux_cache_dir` {#processing-storage-shared_aux_cache_dir}
 
-Folder of an orbit and clock cache that several sites share (SP3 and CLK, interpolated). null (default): no shared cache; each site's cache is in `aux_data_dir` and rebuilt every run. Orbit and clock products are the same for every site, so sites that point at the same folder share one cache entry per agency, product and date instead of each building its own. With `ephemeris_source` broadcast the orbits of the navigation files are cached there too, one entry per date and content of the navigation files: receivers with the same files share it, and a changed or added file gives a new one.
+Folder of an orbit and clock cache that several sites share (SP3 and CLK, interpolated). null (default): no shared cache; each site's cache is in `aux_data_dir` and rebuilt every run. Orbit and clock products are the same for every site, so sites that point at the same folder share one cache entry per agency, product and date instead of each building its own. With `ephemeris_source` broadcast the orbits of the navigation files are cached there too, one entry per date and content of the navigation files: receivers with the same files share it, and a changed or added file gives a new one. Sites can run at the same time: when two build the same entry, the one that finishes second uses the other's. This was tested on a local folder; on a network mount it hasn't been tested yet.
 
 - Type: path, or null
 - Default: `null`

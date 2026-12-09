@@ -176,3 +176,84 @@ def test_the_orbits_for_the_shared_cache_keep_all_signals(
         RinexDataProcessor._initialize_aux_pipeline(fake_self)
 
     assert create_standard.call_args.kwargs["keep_sids"] == expected
+
+
+def test_a_site_whose_entry_another_site_promoted_first_uses_that_entry(
+    tmp_path: Path,
+) -> None:
+    # Two sites miss the same day: while this one writes its entry, the
+    # other promotes its own. A directory can't be renamed onto a non-empty
+    # one, so this site's promotion fails; its day must still succeed.
+    fake_self = _fake_self(tmp_path)
+    cache_root = tmp_path / "aux_cache.zarr"
+
+    def populate(group: str) -> None:
+        (cache_root / group / "c").mkdir(parents=True)
+        (cache_root / FINGERPRINT / "2025001" / "c").mkdir(parents=True)
+
+    store_path, group = RinexDataProcessor._shared_aux_cache_entry(
+        fake_self, cache_root, FINGERPRINT, "2025001", populate
+    )
+
+    assert (store_path, group) == (cache_root, f"{FINGERPRINT}/2025001")
+    assert list((cache_root / FINGERPRINT).glob(".tmp-*")) == []
+    fake_self._logger.error.assert_not_called()
+
+
+def test_a_failed_promotion_without_an_entry_still_fails_the_day(
+    tmp_path: Path,
+) -> None:
+    fake_self = _fake_self(tmp_path)
+    cache_root = tmp_path / "aux_cache.zarr"
+
+    def populate(group: str) -> None:
+        (cache_root / group).mkdir(parents=True)
+
+    with (
+        mock.patch.object(Path, "rename", side_effect=PermissionError("denied")),
+        pytest.raises(PermissionError),
+    ):
+        RinexDataProcessor._shared_aux_cache_entry(
+            fake_self, cache_root, FINGERPRINT, "2025001", populate
+        )
+
+    assert not (cache_root / FINGERPRINT / "2025001").exists()
+    assert list((cache_root / FINGERPRINT).glob(".tmp-*")) == []
+
+
+def _populate_in_a_process(cache_root: Path, barrier, results) -> None:
+    # Both processes have written their entry before either promotes it
+    fake_self = SimpleNamespace(_logger=mock.MagicMock())
+
+    def populate(group: str) -> None:
+        (cache_root / group / "c").mkdir(parents=True)
+        barrier.wait(timeout=30)
+
+    try:
+        RinexDataProcessor._shared_aux_cache_entry(
+            fake_self, cache_root, FINGERPRINT, "2025001", populate
+        )
+        results.put("ok")
+    except Exception as e:
+        results.put(f"{type(e).__name__}: {e}")
+
+
+def test_two_processes_that_miss_the_same_day_both_succeed(tmp_path: Path) -> None:
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    barrier = ctx.Barrier(2)
+    results = ctx.Queue()
+    cache_root = tmp_path / "aux_cache.zarr"
+    processes = [
+        ctx.Process(target=_populate_in_a_process, args=(cache_root, barrier, results))
+        for _ in range(2)
+    ]
+    for p in processes:
+        p.start()
+    for p in processes:
+        p.join(timeout=120)
+
+    assert sorted(results.get(timeout=5) for _ in processes) == ["ok", "ok"]
+    assert (cache_root / FINGERPRINT / "2025001" / "c").is_dir()
+    assert list((cache_root / FINGERPRINT).glob(".tmp-*")) == []
