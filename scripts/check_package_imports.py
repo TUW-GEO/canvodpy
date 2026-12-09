@@ -25,6 +25,9 @@ still finds an example that imports what the package doesn't install; the
 part that reads the files is not checked. The other examples run in full,
 so one that downloads would make the check need the network.
 
+A module removed in a major release raises ``RemovedError`` (canvod-utils)
+on import, naming its replacement (ADR 0027); that counts as expected.
+
 Optional extras are not installed by this check, so a submodule that an
 optional extra provides (``canvod.viz.widgets`` behind the ``widgets``
 extra) is skipped rather than reported as a missing declared dependency.
@@ -58,6 +61,16 @@ except Exception as exc:
     sys.exit(1)
 excluded = sys.argv[2:]
 failed = 0
+
+
+def removed(exc):
+    # A removed module raises canvod.utils' RemovedError on import (ADR 0027)
+    return any(
+        cls.__name__ == "RemovedError" and cls.__module__.startswith("canvod.utils")
+        for cls in type(exc).__mro__
+    )
+
+
 for name, where in json.loads(os.environ.get("DEFERRED_IMPORTS", "{}")).items():
     try:
         importlib.import_module(name)
@@ -70,6 +83,8 @@ for mod in pkgutil.walk_packages(pkg.__path__, sys.argv[1] + "."):
     try:
         importlib.import_module(mod.name)
     except Exception as exc:
+        if removed(exc):
+            continue
         failed += 1
         print(f"  {mod.name}: {type(exc).__name__}: {exc}")
 sys.exit(1 if failed else 0)
