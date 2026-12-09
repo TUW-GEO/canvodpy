@@ -50,7 +50,9 @@ recipes run these from the command line (`just metadata-show <store>`,
   a new `FORM_VERSION` and a migration step in `migration.py` that the
   command takes (`move_to_group_summaries` moves 2.0.0 to 3.0.0; its
   commit is the only one that changes `metadata_version` in the root
-  copy, which `check_root_copy` accepts). Tests make a store in the old
+  copy: it passes `form_before`, and `check_root_copy` accepts the old
+  form only then, so a root copy put back to an older form by canvodpy
+  1.x is refused after the move). Tests make a store in the old
   form with `testing.write_form_2`.
 - A GNSS store's content settings (ADR 0019) are a fixed field of its
   repository metadata, written when the store is created; only a receiver

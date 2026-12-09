@@ -1261,6 +1261,7 @@ def move_to_group_summaries(
             store_path=store_path,
             config=config,
             repository=moved,
+            form_before=old,
         )
         repo.set_metadata(moved)
         _logger.info(

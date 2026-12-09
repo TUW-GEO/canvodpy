@@ -16,9 +16,13 @@ from canvod.store_metadata import open_repository
 from canvod.store_metadata.figures import GROUP_SUMMARY_ATTR
 from canvod.store_metadata.migration import move_to_group_summaries
 from canvod.store_metadata.schema import FORM_VERSION
-from canvod.store_metadata.snapshot import SNAPSHOT_SUMMARY_ATTR, store_summary
+from canvod.store_metadata.snapshot import (
+    SNAPSHOT_SUMMARY_ATTR,
+    root_copy,
+    store_summary,
+)
 from canvod.store_metadata.summary import _observation_groups
-from canvod.store_metadata.testing import give_test_metadata, write_form_2
+from canvod.store_metadata.testing import FORM_2, give_test_metadata, write_form_2
 
 
 @pytest.fixture
@@ -137,4 +141,28 @@ def test_a_store_in_the_current_form_is_not_moved(tmp_path, settings):
     tip = open_repository(path).lookup_branch("main")
 
     assert move_to_group_summaries(path, config=settings) is None
+    assert open_repository(path).lookup_branch("main") == tip
+
+
+def test_a_root_copy_put_back_to_the_old_form_is_refused(tmp_path):
+    """After the move, a root group in the old form is refused again.
+
+    canvodpy 1.x doesn't know the current form: a 1.x install committing
+    to a moved store would write a root copy in the form 2.0.0. Only the
+    move's own commit may change the form of the root copy.
+    """
+    path = _old_form_store(tmp_path)
+    settings = _settings(tmp_path)
+    move_to_group_summaries(path, config=settings)
+    repo = open_repository(path)
+    session = repo.writable_session("main")
+    root = zarr.open_group(session.store, mode="a")
+    old = {**repo.get_metadata(), "metadata_version": FORM_2}
+    root.attrs.put({**dict(root.attrs), **root_copy(old)})
+    session.commit("Root copy, as canvodpy 1.x committed it (test)")
+    tip = repo.lookup_branch("main")
+
+    with pytest.raises(ValueError, match="differs from its repository metadata"):
+        _commit(path, settings)
+
     assert open_repository(path).lookup_branch("main") == tip

@@ -775,9 +775,9 @@ def maintain_due(
 
 
 _REPLACED_BY_MIGRATE = (
-    "`canvodpy store {command}` takes one step of the migration only and "
-    "will be removed with the next major version. Use `canvodpy store "
-    "migrate SITE`, which takes every step a store needs."
+    "`canvodpy store {command}` takes one step of the migration only; it is "
+    "deprecated in v2.0.0 and will be removed in the next major version. "
+    "Use `canvodpy store migrate SITE`, which takes every step a store needs."
 )
 
 
