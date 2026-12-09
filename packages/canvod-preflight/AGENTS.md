@@ -9,7 +9,7 @@ named time spans overlap. canvodpy's file discovery and canvod-filemap
 | Path (under `src/canvod/preflight/`) | What |
 |---|---|
 | `convention.py` | `CanVODFilename`, the field types, `find_overlaps`: the truth for the convention |
-| `mapping.py`, `validator.py`, `patterns.py`, `config_models.py`, `cli.py` | Deprecated (mapping and validation API, the `canvod-preflight` command); replaced by naming recipes and `canvodpy config validate` |
+| `mapping.py`, `validator.py`, `patterns.py`, `config_models.py`, `cli.py` | Removed in v2.0.0 (ADR 0027): the modules raise `RemovedError` on import, the `canvod-preflight` command exits with the replacement; `__init__.py` keeps stubs of their names. Deleted in v3.0.0 |
 
 Background: `docs/principles.md` (convention), `docs/packages/naming/overview.md`.
 
