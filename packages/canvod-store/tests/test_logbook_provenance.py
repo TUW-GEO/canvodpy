@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 import xarray as xr
 import zarr
-from _helpers import new_gnss_store, new_vod_store
+from _helpers import new_gnss_store, new_vod_store, write_appended
 
 
 def _make_dataset(start: str, n_epochs: int, file_hash: str) -> xr.Dataset:
@@ -66,11 +66,7 @@ def _column_lengths(store, group: str) -> dict[str, int]:
 @pytest.fixture
 def store(tmp_path: Path):
     s = new_gnss_store(tmp_path / "gnss")
-    s.write_initial_group(
-        dataset=_make_dataset("2025-01-01T00:00:00", 12, "h_day1"),
-        group_name="canopy_01",
-        commit_message="initial",
-    )
+    write_appended(s, "canopy_01", _make_dataset("2025-01-01T00:00:00", 12, "h_day1"))
     return s
 
 
@@ -142,30 +138,10 @@ def test_source_file_hashes_ignores_skipped_audit_rows(store) -> None:
     assert hashes == ["h1", "h2"]
 
 
-def test_overwrite_keeps_epoch_monotonic(store) -> None:
-    store.append_to_group(
-        dataset=_make_dataset("2025-01-02T00:00:00", 12, "h_day2"),
-        group_name="canopy_01",
-    )
-    # Replace day 1, which lies before the latest stored data (day 2)
-    replacement = _make_dataset("2025-01-01T00:00:00", 10, "h_day1")
-    store.overwrite_file_in_group(
-        dataset=replacement,
-        group_name="canopy_01",
-        rinex_hash="h_day1",
-        start=np.datetime64("2025-01-01T00:00:00", "ns"),
-        end=np.datetime64("2025-01-01T23:59:59", "ns"),
-    )
-
-    epochs = store.read_group("canopy_01").epoch.values
-    assert len(epochs) == 10 + 12
-    assert np.all(np.diff(epochs) > np.timedelta64(0, "ns"))
-
-
 def test_vod_log_book_records_skip(tmp_path: Path) -> None:
     vod = new_vod_store(tmp_path / "site" / "vod_store")
     group = "tau_omega/canopy_01_vs_reference_01"
-    vod.write_initial_group(_make_dataset("2025-01-02T00:00", 4, "h1"), group)
+    write_appended(vod, group, _make_dataset("2025-01-02T00:00", 4, "h1"))
 
     with vod.readonly_session("main") as session:
         df = vod.load_metadata(session.store, group)

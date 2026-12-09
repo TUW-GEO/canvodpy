@@ -51,14 +51,13 @@ def _make_dataset(slot: int, n_epochs: int = 20) -> xr.Dataset:
 
 def _write_synthetic_store(store_path, n_slots: int = 2) -> None:
     from canvod.store import MyIcechunkStore
+    from canvod.store.testing import write_appended
     from canvod.store_metadata.testing import give_test_metadata
 
     icestore = MyIcechunkStore(give_test_metadata(store_path), store_type="gnss_store")
     for slot in range(n_slots):
-        icestore.write_or_append_group(
-            _make_dataset(slot),
-            "canopy_01",
-            commit_message=f"slot {slot}",
+        write_appended(
+            icestore, "canopy_01", _make_dataset(slot), commit_message=f"slot {slot}"
         )
     # MyIcechunkStore.__init__ calls load_config() (outside any CliRunner env
     # patch) to read IcechunkConfig defaults. If the real local

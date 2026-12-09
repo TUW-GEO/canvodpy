@@ -11,7 +11,6 @@ guide).
 | `store.py` | `MyIcechunkStore`: sessions, group writes and appends, the metadata table, dedup checks, VOD writes, maintenance (`maintenance_due`, `compact_manifests`, expiry, GC), branches and tags |
 | `manager.py` | `GnssResearchSite`: a site's observation and VOD stores |
 | `viewer.py` | `IcechunkStoreViewer`: inspection and summaries |
-| `reader.py` | `IcechunkDataReader`: deprecated second ingestion path, not used by any run |
 | `comparison.py` | `compare_stores`, `StoreComparison`: compare two stores with `xarray.testing` within fixed, science-based tolerances; every attribute except `VOLATILE_ATTRIBUTES` must match (spec #318) |
 | `zarr_concurrency.py` | Zarr async concurrency cap (shared or network mounts) |
 
@@ -70,9 +69,7 @@ Background: `docs/packages/store/overview.md`,
   chunks. Forked writes check the hash and the time span again at the
   tip, right before the commit (#351): with `skip`, a file over epochs
   another file filled meanwhile stops the run (`StoredOverlapError`).
-  The old append path (`append_to_group`, `write_or_append_group`,
-  `write_or_append_vod_group` and the other deprecated writers) is for
-  groups written by appending only. A group keeps the epoch chunk
+  A group keeps the epoch chunk
   it was created with (`stored_epoch_chunk`); the settings apply to new
   groups only.
 - canvod-store does not import `canvodpy`.

@@ -9,7 +9,12 @@ from __future__ import annotations
 
 import pytest
 import yaml
-from _helpers import make_synthetic_dataset, new_gnss_store, new_vod_store
+from _helpers import (
+    make_synthetic_dataset,
+    new_gnss_store,
+    new_vod_store,
+    write_appended,
+)
 
 from canvod.config import loader
 from canvod.store import open_gnss_store, open_vod_store
@@ -21,7 +26,7 @@ GROUP = "canopy_01"
 def written_store(tmp_path):
     """A GNSS store with one group, written with the made-up settings."""
     store = new_gnss_store(tmp_path / "gnss")
-    store.write_initial_group(make_synthetic_dataset(slot=0), GROUP)
+    write_appended(store, GROUP, make_synthetic_dataset(slot=0))
     return store.store_path
 
 
@@ -70,7 +75,7 @@ def test_writing_without_settings_is_refused_and_names_config_init(
     before = store.repo.lookup_branch("main")
 
     with pytest.raises(FileNotFoundError, match="canvodpy config init"):
-        store.write_initial_group(make_synthetic_dataset(slot=0), "canopy_02")
+        write_appended(store, "canopy_02", make_synthetic_dataset(slot=0))
 
     assert store.repo.lookup_branch("main") == before
 

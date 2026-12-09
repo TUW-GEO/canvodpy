@@ -14,6 +14,7 @@ from _helpers import (
     make_synthetic_vod_dataset,
     new_gnss_store,
     new_vod_store,
+    write_appended,
 )
 
 from canvod.store import MyIcechunkStore, open_gnss_store, open_vod_store
@@ -70,9 +71,9 @@ def appended(tmp_path: Path) -> tuple[MyIcechunkStore, xr.Dataset, xr.Dataset]:
     later = make_synthetic_dataset(slot=4, day="2025-01-02")
     first = make_synthetic_dataset(slot=0, day="2025-01-01")
     again = make_synthetic_dataset(slot=0, seed=7, day="2025-01-01")
-    store.write_initial_group(later, GROUP)
-    store.append_to_group(first, GROUP, action="append")
-    store.append_to_group(again, GROUP, action="overwrite")
+    write_appended(store, GROUP, later)
+    write_appended(store, GROUP, first, action="append")
+    write_appended(store, GROUP, again, action="overwrite")
     assert not is_day_block_group(_attrs(store, GROUP))
     return store, again, later
 
@@ -236,8 +237,8 @@ def test_each_day_keeps_its_cadence(tmp_path: Path) -> None:
         epoch=seven.epoch.values[0] + np.arange(180) * np.timedelta64(7, "s")
     )
     seven.epoch.attrs["time_system"] = "GPS"
-    store.write_initial_group(five, GROUP)
-    store.append_to_group(seven, GROUP, action="append")
+    write_appended(store, GROUP, five)
+    write_appended(store, GROUP, seven, action="append")
 
     migrate_layout(store.store_path, config=store.settings)
 

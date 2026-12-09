@@ -12,7 +12,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
-from _helpers import make_synthetic_dataset, new_gnss_store
+from _helpers import make_synthetic_dataset, new_gnss_store, write_appended
 
 _GROUP = "canopy_01"
 _DAYS = ["2027-01-01", "2025-01-01", "2026-01-01"]
@@ -24,9 +24,7 @@ def _write(store, days: list[str], slots: tuple[int, ...] = (0,)) -> None:
         for day in days
         for slot in slots
     ]
-    store.write_initial_group(datasets[0], _GROUP)
-    for ds in datasets[1:]:
-        store.append_to_group(ds, _GROUP)
+    write_appended(store, _GROUP, *datasets)
 
 
 @pytest.fixture
@@ -96,11 +94,5 @@ def test_late_file_of_a_day_reads_in_time_order(tmp_path) -> None:
     store = new_gnss_store(tmp_path / "late")
     _write(store, ["2025-01-01"], slots=(1, 2, 0))
     epochs = _epochs(store.read_group(_GROUP, date="2025001"))
-    assert len(epochs) == 12
-    assert np.all(epochs[:-1] < epochs[1:])
-
-
-def test_deduplicated_read_is_in_time_order(out_of_order) -> None:
-    epochs = _epochs(out_of_order.read_group_deduplicated(_GROUP))
     assert len(epochs) == 12
     assert np.all(epochs[:-1] < epochs[1:])

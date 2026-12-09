@@ -9,7 +9,7 @@ import icechunk
 import numpy as np
 import pytest
 import xarray as xr
-from _helpers import make_synthetic_dataset, new_gnss_store
+from _helpers import make_synthetic_dataset, new_gnss_store, write_appended
 
 from canvod.config.models import GridAssignmentConfig, PreprocessingConfig
 from canvod.grids import create_hemigrid
@@ -111,7 +111,7 @@ def test_a_grid_and_cells_another_run_wrote_meanwhile_are_kept(
         store_grid(create_hemigrid("equal_area", angular_resolution=10.0), store, NAME)
         ds = make_synthetic_dataset(0)
         ds[f"cell_id_{NAME}"] = xr.full_like(ds["S1C"], 3.0, dtype=float)
-        store.write_initial_group(ds, "canopy_01")
+        write_appended(store, "canopy_01", ds)
         monkeypatch.setattr(grid_storage, "grid_stored", real_grid_stored)
         return stored
 
@@ -122,7 +122,7 @@ def test_a_grid_and_cells_another_run_wrote_meanwhile_are_kept(
 
 
 def test_the_grids_are_no_data_groups(store) -> None:
-    store.write_initial_group(make_synthetic_dataset(0), "canopy_01")
+    write_appended(store, "canopy_01", make_synthetic_dataset(0))
     write_settings_grid(store, _settings(grid=True))
 
     assert "grids" in store.list_groups()
@@ -162,7 +162,7 @@ def test_a_grid_the_data_refer_to_is_not_replaced(store) -> None:
     store_grid(grid, store, NAME)
     ds = make_synthetic_dataset(0)
     ds[f"cell_id_{NAME}"] = xr.full_like(ds["S1C"], 3.0, dtype=float)
-    store.write_initial_group(ds, "canopy_01")
+    write_appended(store, "canopy_01", ds)
 
     with pytest.raises(ValueError, match="canopy_01"):
         store_grid(create_hemigrid("equal_angle", angular_resolution=10.0), store, NAME)

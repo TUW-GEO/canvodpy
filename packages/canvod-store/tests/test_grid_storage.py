@@ -338,29 +338,6 @@ class TestConcurrentAccess:
         assert grid1.grid_type == grid2.grid_type
 
 
-class TestOldGridsNames:
-    """The canvod.grids names are left over from development."""
-
-    def test_store_and_load_warn_and_delegate(
-        self, vod_store, small_equal_area_grid
-    ) -> None:
-        import canvod.grids
-
-        with pytest.warns(FutureWarning, match="canvod.store.store_grid"):
-            canvod.grids.store_grid(small_equal_area_grid, vod_store, "old_name")
-        with pytest.warns(FutureWarning, match="canvod.store.load_grid"):
-            grid = canvod.grids.load_grid(vod_store, "old_name")
-        assert grid.ncells == small_equal_area_grid.ncells
-
-    def test_analysis_storage_warns_and_returns_store_class(self, vod_store) -> None:
-        from canvod.grids.analysis import AnalysisStorage as OldAnalysisStorage
-        from canvod.store import AnalysisStorage
-
-        with pytest.warns(FutureWarning, match="canvod.store.AnalysisStorage"):
-            storage = OldAnalysisStorage(vod_store.store_path)
-        assert isinstance(storage, AnalysisStorage)
-
-
 def test_store_and_load_log_instead_of_printing(
     vod_store, small_equal_area_grid, monkeypatch
 ) -> None:

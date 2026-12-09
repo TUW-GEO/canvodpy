@@ -74,7 +74,6 @@ from canvod.store_metadata.summary import cadence_ranges
 from canvod.utils.logging import get_run_id, stage_timer
 from canvod.utils.tools import (
     canvodpy_version,
-    deprecated,
     removed,
     sanitize_directory,
 )
@@ -847,21 +846,6 @@ class MyIcechunkStore:
             encoding[str(var)] = {"chunks": chunk_shape}
         return encoding
 
-    def _for_group_creation(
-        self, ds: xr.Dataset
-    ) -> tuple[xr.Dataset, dict[str, dict[str, tuple[int, ...]]]]:
-        """Return ``ds`` and the ``encoding=`` for a write that creates a group.
-
-        The encoding sets the stored chunks to ``self.chunk_strategy`` (see
-        :meth:`chunk_encoding_for`). A Dask-backed ``ds`` is rechunked to the
-        same chunks, because a Dask chunk that spans two stored chunks can't
-        be written safely.
-        """
-        if ds.chunks and self.chunk_strategy:
-            strategy = self.chunk_strategy.items()
-            ds = ds.chunk({dim: size for dim, size in strategy if dim in ds.dims})
-        return ds, self.chunk_encoding_for(ds)
-
     def _clean_ds_store(self) -> None:
         """Remove .DS_Store files from the store directory tree.
 
@@ -1204,7 +1188,7 @@ class MyIcechunkStore:
         in that flat list is always ``False`` even when the group exists.
         Confirmed 2026-07-21: this previously caused every VOD write after
         a group's first to take the ``mode="w"`` (full overwrite) branch in
-        :meth:`write_or_append_vod_group` instead of appending, silently
+        the VOD writer of that time instead of appending, silently
         destroying all previously-written VOD data on each subsequent
         write. Zarr's ``Group.__contains__`` supports slash-separated
         nested paths directly, so this works for both flat GNSS receiver
@@ -1558,71 +1542,14 @@ class MyIcechunkStore:
             )
             return ds
 
-    @deprecated(
-        "`read_group_deduplicated()` is left over from development and will be "
-        "removed with the next major version. Day blocks hold every epoch once; "
-        "use `read_group()` instead."
+    @removed(
+        "`read_group_deduplicated()` was deprecated in v1.0.0 and removed in v2.0.0. "
+        "Day blocks hold every epoch once; use `read_group()` instead."
     )
-    def read_group_deduplicated(
-        self,
-        group_name: str,
-        branch: str = "main",
-        keep: str = "last",
-        time_slice: slice | None = None,
-        chunks: dict[str, Any] | None = None,
-        drop_empty: bool = False,
-    ) -> xr.Dataset:
+    def read_group_deduplicated(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Day blocks hold every epoch once; use `read_group()`
+        instead.
         """
-        Read a group with one entry per epoch: the one written last.
-
-        A group written with the ``unsafe_append`` strategy can hold an epoch
-        more than once, when a file was appended again. Appends go to the
-        end of the group, so the last entry of an epoch is the one written
-        last.
-
-        Parameters
-        ----------
-        group_name : str
-            Name of the group to read.
-        branch : str, default "main"
-            Repository branch.
-        keep : str, default "last"
-            Which entry of a duplicate epoch to keep; only ``"last"``.
-        time_slice : slice | None, optional
-            Optional time slice for filtering.
-        chunks : dict[str, Any] | None, optional
-            Chunking specification (uses config defaults if None).
-        drop_empty : bool, default False
-            Drop the empty slots of a day-block group (see :meth:`read_group`).
-
-        Returns
-        -------
-        xr.Dataset
-            Dataset with every epoch once.
-
-        Raises
-        ------
-        ValueError
-            If ``keep`` is not ``"last"``.
-        """
-
-        if keep != "last":
-            raise ValueError("Currently only 'last' is supported for keep parameter.")
-
-        ds = self.read_group(
-            group_name,
-            branch=branch,
-            time_slice=time_slice,
-            chunks=chunks,
-            drop_empty=drop_empty,
-        )
-        n_read = ds.sizes["epoch"]
-        ds = ds.drop_duplicates("epoch", keep="last")
-        self._logger.info(
-            f"Read group '{group_name}' without duplicate epochs: dropped "
-            f"{n_read - ds.sizes['epoch']} of {n_read} entries"
-        )
-        return ds
 
     def _cleanse_dataset_attrs(self, dataset: xr.Dataset) -> xr.Dataset:
         """Remove attributes not to store (:func:`cleanse_dataset_attrs`)."""
@@ -1776,63 +1703,15 @@ class MyIcechunkStore:
         )
         raise RuntimeError(msg) from last_error
 
-    @deprecated(
-        "`write_initial_group()` is left over from development and will be "
-        "removed with the next major version. Runs write files into day blocks "
-        "(ADR 0016); write files with `canvodpy run` or "
+    @removed(
+        "`write_initial_group()` was deprecated in v1.0.0 and removed in v2.0.0. Runs"
+        " write files into day blocks (ADR 0016); write files with `canvodpy run` or "
         "`Site(<site>).pipeline()` instead."
     )
-    def write_initial_group(
-        self,
-        dataset: xr.Dataset,
-        group_name: str,
-        branch: str = "main",
-        commit_message: str | None = None,
-    ) -> None:
-        """Write initial data to a new group."""
-        if self.group_exists(group_name, branch):
-            raise ValueError(f"Group '{group_name}' already exists.")
-
-        dataset = self._normalize_encodings(dataset)
-
-        rinex_hash = dataset.attrs.get("File Hash")
-        if rinex_hash is None:
-            raise ValueError("Dataset missing 'File Hash' attribute")
-        start = dataset.epoch.min().values
-        end = dataset.epoch.max().values
-
-        if commit_message is None:
-            version = canvodpy_version()
-            commit_message = f"[v{version}] Initial commit to group '{group_name}'"
-
-        dataset, encoding = self._for_group_creation(dataset)
-        with self.writable_session(branch) as session:
-            self._to_icechunk(
-                dataset, session, group=group_name, mode="w", encoding=encoding
-            )
-            zroot = zarr.open_group(session.store, mode="a")
-            self._append_metadata_row(
-                zroot=zroot,
-                group_name=group_name,
-                rinex_hash=rinex_hash,
-                start=start,
-                end=end,
-                snapshot_id="",
-                action="write",
-                commit_msg=commit_message,
-                dataset_attrs=dataset.attrs,
-            )
-            commit_with_rebase(
-                session,
-                _with_run_id(commit_message),
-                store_path=self.store_path,
-                config=self.settings,
-            )
-
-        self._logger.info(
-            f"Created group '{group_name}' with {len(dataset.epoch)} epochs, "
-            f"hash={rinex_hash}"
-        )
+    def write_initial_group(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Runs write files into day blocks (ADR 0016); write
+        files with `canvodpy run` or `Site(<site>).pipeline()` instead.
+        """
 
     def backup_metadata_table(
         self,
@@ -2052,75 +1931,15 @@ class MyIcechunkStore:
                 mode="w",
             )
 
-    @deprecated(
-        "`overwrite_file_in_group()` is left over from development and will be "
-        "removed with the next major version. Runs write files into day blocks "
-        "(ADR 0016); write files with `canvodpy run` or "
-        "`Site(<site>).pipeline()` instead."
+    @removed(
+        "`overwrite_file_in_group()` was deprecated in v1.0.0 and removed in v2.0.0. "
+        "Runs write files into day blocks (ADR 0016); write files with `canvodpy run`"
+        " or `Site(<site>).pipeline()` instead."
     )
-    def overwrite_file_in_group(
-        self,
-        dataset: xr.Dataset,
-        group_name: str,
-        rinex_hash: str,
-        start: np.datetime64,
-        end: np.datetime64,
-        branch: str = "main",
-        commit_message: str | None = None,
-    ) -> None:
-        """Overwrite a file's contribution to the group (same hash, new epoch range).
-
-        The group's epochs outside ``[start, end]`` and ``dataset`` are merged
-        and rewritten in epoch order, so ``epoch`` stays monotonic when the
-        replaced range lies before the latest stored data. The log book and
-        the other metadata datasets are kept (:meth:`rewrite_group`).
+    def overwrite_file_in_group(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Runs write files into day blocks (ADR 0016); write
+        files with `canvodpy run` or `Site(<site>).pipeline()` instead.
         """
-
-        dataset = self._normalize_encodings(dataset)
-
-        # --- Step 3: rewrite store ---
-        with self.writable_session(branch) as session:
-            ds_from_store = xr.open_zarr(
-                session.store, group=group_name, consolidated=False
-            ).compute(
-                scheduler="synchronous"
-            )  # synchronous avoids Dask serialization error
-
-            mask = (ds_from_store.epoch.values < start) | (
-                ds_from_store.epoch.values > end
-            )
-            ds_rewrite = xr.concat(
-                [ds_from_store.isel(epoch=mask), dataset],
-                dim="epoch",
-                combine_attrs="override",
-            ).sortby("epoch")
-            self.rewrite_group(session, group_name, ds_rewrite, [(start, end)])
-
-            if commit_message is None:
-                version = canvodpy_version()
-                commit_message = (
-                    f"[v{version}] Overwrote file {rinex_hash} in group '{group_name}'"
-                )
-            commit_message = _with_run_id(commit_message)
-
-            zroot = zarr.open_group(session.store, mode="a")
-            self._append_metadata_row(
-                zroot=zroot,
-                group_name=group_name,
-                rinex_hash=rinex_hash,
-                start=start,
-                end=end,
-                snapshot_id="",
-                action="overwrite",
-                commit_msg=commit_message,
-                dataset_attrs=dataset.attrs,
-            )
-            commit_with_rebase(
-                session,
-                commit_message,
-                store_path=self.store_path,
-                config=self.settings,
-            )
 
     def get_group_info(self, group_name: str, branch: str = "main") -> dict[str, Any]:
         """
@@ -2499,252 +2318,25 @@ class MyIcechunkStore:
         stored = icechunk.Repository.fetch_config(self.location.storage())
         return None if stored is None else stored.compression
 
-    @deprecated(
-        "`append_to_group()` is left over from development and will be removed "
-        "with the next major version. Runs write files into day blocks (ADR "
-        "0016); write files with `canvodpy run` or `Site(<site>).pipeline()` "
-        "instead."
-    )
-    def append_to_group(
-        self,
-        dataset: xr.Dataset,
-        group_name: str,
-        append_dim: str = "epoch",
-        branch: str = "main",
-        action: str = "write",
-        commit_message: str | None = None,
-    ) -> None:
-        """Append data to an existing group."""
-        if not self.group_exists(group_name, branch):
-            raise ValueError(
-                f"Group '{group_name}' does not exist. Use write_initial_group() first."
-            )
-
-        dataset = self._normalize_encodings(dataset)
-
-        rinex_hash = dataset.attrs.get("File Hash")
-        if rinex_hash is None:
-            raise ValueError("Dataset missing 'File Hash' attribute")
-        start = dataset.epoch.min().values
-        end = dataset.epoch.max().values
-
-        # Guard: check hash + temporal overlap before appending
-        exists, matches = self.metadata_row_exists(
-            group_name, rinex_hash, start, end, branch
-        )
-        if exists and action != "overwrite":
-            self._logger.warning(
-                "append_blocked_by_guardrail",
-                group=group_name,
-                hash=rinex_hash[:16],
-                range=f"{start} → {end}",
-                reason="hash_or_temporal_overlap",
-                matching_files=matches.height if not matches.is_empty() else 0,
-            )
-            return
-
-        if commit_message is None and action == "write":
-            version = canvodpy_version()
-            commit_message = f"[v{version}] Wrote to group '{group_name}'"
-        elif commit_message is None and action == "append":
-            version = canvodpy_version()
-            commit_message = f"[v{version}] Appended to group '{group_name}'"
-        elif commit_message is None:
-            version = canvodpy_version()
-            commit_message = f"[v{version}] {action} to group '{group_name}'"
-
-        with self.writable_session(branch) as session:
-            self._to_icechunk(dataset, session, group=group_name, append_dim=append_dim)
-            zroot = zarr.open_group(session.store, mode="a")
-            self._append_metadata_row(
-                zroot=zroot,
-                group_name=group_name,
-                rinex_hash=rinex_hash,
-                start=start,
-                end=end,
-                snapshot_id="",
-                action=action,
-                commit_msg=commit_message,
-                dataset_attrs=dataset.attrs,
-            )
-            commit_with_rebase(
-                session,
-                _with_run_id(commit_message),
-                store_path=self.store_path,
-                config=self.settings,
-            )
-
-        if action == "append":
-            self._logger.info(
-                f"Appended {len(dataset.epoch)} epochs to group '{group_name}', "
-                f"hash={rinex_hash}"
-            )
-        elif action == "write":
-            self._logger.info(
-                f"Wrote {len(dataset.epoch)} epochs to group '{group_name}', "
-                f"hash={rinex_hash}"
-            )
-        else:
-            self._logger.info(
-                f"Action '{action}' completed for group '{group_name}', "
-                f"hash={rinex_hash}"
-            )
-
-    @deprecated(
-        "`write_or_append_group()` is left over from development and will be "
-        "removed with the next major version. Runs write files into day blocks "
-        "(ADR 0016); write files with `canvodpy run` or "
+    @removed(
+        "`append_to_group()` was deprecated in v1.0.0 and removed in v2.0.0. Runs "
+        "write files into day blocks (ADR 0016); write files with `canvodpy run` or "
         "`Site(<site>).pipeline()` instead."
     )
-    def write_or_append_group(
-        self,
-        dataset: xr.Dataset,
-        group_name: str,
-        append_dim: str = "epoch",
-        branch: str = "main",
-        commit_message: str | None = None,
-        dedup: bool = False,
-        metadata_datasets: dict[str, xr.Dataset] | None = None,
-    ) -> bool:
-        """Write or append a dataset to a group.
-
-        By default (``dedup=False``) no guardrails are applied — suitable for
-        VOD stores and other derived-data stores where rinex-style dedup does
-        not apply.
-
-        When ``dedup=True`` the method runs a full hash-match + temporal-overlap
-        check (via :meth:`should_skip_file`) **before** opening a write session.
-        This makes the store the authoritative final gate for RINEX/SBF ingest
-        paths, backstopping any pre-checks in the caller.
-
-        If the group does not exist, creates it (``mode='w'``).
-        If it exists, appends along ``append_dim``.
-
-        Parameters
-        ----------
-        dataset : xr.Dataset
-            Dataset to write or append.
-        group_name : str
-            Target Icechunk group.
-        append_dim : str, default "epoch"
-            Dimension along which to append when the group already exists.
-        branch : str, default "main"
-            Icechunk branch to write to.
-        commit_message : str or None
-            Commit message.  Auto-generated if ``None``.
-        dedup : bool, default False
-            When ``True``, check for duplicate hash or temporal overlap before
-            writing.  If the dataset would be a duplicate, the write is skipped,
-            a warning is logged, and ``False`` is returned.  Set to ``True`` for
-            RINEX/SBF ingest; leave ``False`` for VOD and derived-data stores.
-        metadata_datasets : dict[str, xr.Dataset] or None
-            Per-file metadata datasets (e.g. ``{"sbf_obs": meta_ds}``) added
-            to ``{group_name}/metadata/<name>`` in the same commit as
-            *dataset*, see :meth:`write_metadata_parts`.
-
-        Returns
-        -------
-        bool
-            ``True`` if the dataset was written, ``False`` if skipped
-            (only possible when ``dedup=True``).
+    def append_to_group(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Runs write files into day blocks (ADR 0016); write
+        files with `canvodpy run` or `Site(<site>).pipeline()` instead.
         """
-        if dedup:
-            file_hash = dataset.attrs.get("File Hash")
-            time_start = dataset.epoch.min().values
-            time_end = dataset.epoch.max().values
-            skip, reason = self.should_skip_file(
-                group_name=group_name,
-                file_hash=file_hash,
-                time_start=time_start,
-                time_end=time_end,
-                branch=branch,
-            )
-            if skip:
-                self._logger.warning(
-                    "write_or_append_group skipped duplicate",
-                    group=group_name,
-                    reason=reason,
-                    file_hash=file_hash,
-                )
-                return False
 
-        self.check_preprocessing_matches(group_name, dataset, branch)
-        dataset = self._normalize_encodings(dataset)
-
-        if self.group_exists(group_name, branch):
-            with self.writable_session(branch) as session:
-                self._to_icechunk(
-                    dataset, session, group=group_name, append_dim=append_dim
-                )
-                for name, meta_ds in (metadata_datasets or {}).items():
-                    self.write_metadata_parts([meta_ds], group_name, name, session)
-                if commit_message is None:
-                    commit_message = f"Appended to group '{group_name}'"
-                commit_message = _with_run_id(commit_message)
-                self._log_group_write(
-                    session, group_name, dataset, "append", commit_message
-                )
-                commit_with_rebase(
-                    session,
-                    commit_message,
-                    store_path=self.store_path,
-                    config=self.settings,
-                )
-            self._logger.info(
-                f"Appended {len(dataset.epoch)} epochs to group '{group_name}'"
-            )
-        else:
-            dataset, encoding = self._for_group_creation(dataset)
-            with self.writable_session(branch) as session:
-                self._to_icechunk(
-                    dataset, session, group=group_name, mode="w", encoding=encoding
-                )
-                for name, meta_ds in (metadata_datasets or {}).items():
-                    self.write_metadata_parts([meta_ds], group_name, name, session)
-                if commit_message is None:
-                    commit_message = f"Created group '{group_name}'"
-                commit_message = _with_run_id(commit_message)
-                self._log_group_write(
-                    session, group_name, dataset, "write", commit_message
-                )
-                commit_with_rebase(
-                    session,
-                    commit_message,
-                    store_path=self.store_path,
-                    config=self.settings,
-                )
-            self._logger.info(
-                f"Created group '{group_name}' with {len(dataset.epoch)} epochs"
-            )
-        return True
-
-    def _log_group_write(
-        self,
-        session: Any,
-        group_name: str,
-        dataset: xr.Dataset,
-        action: str,
-        commit_message: str,
-    ) -> None:
-        """Log-book row of a :meth:`write_or_append_group` write, in its session.
-
-        Records the file hash, epoch range, attributes and preprocessing
-        record of ``dataset``, so the write is traceable and the duplicate
-        check of later writes sees it.
+    @removed(
+        "`write_or_append_group()` was deprecated in v1.0.0 and removed in v2.0.0. "
+        "Runs write files into day blocks (ADR 0016); write files with `canvodpy run`"
+        " or `Site(<site>).pipeline()` instead."
+    )
+    def write_or_append_group(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Runs write files into day blocks (ADR 0016); write
+        files with `canvodpy run` or `Site(<site>).pipeline()` instead.
         """
-        self._append_metadata_row(
-            zroot=zarr.open_group(session.store, mode="a"),
-            group_name=group_name,
-            rinex_hash=str(dataset.attrs.get("File Hash", "")),
-            start=dataset.epoch.min().values,
-            end=dataset.epoch.max().values,
-            snapshot_id="",
-            action=action,
-            commit_msg=commit_message,
-            dataset_attrs=dict(dataset.attrs),
-            canonical_name=dataset.attrs.get("canonical_name"),
-            physical_path=dataset.attrs.get("physical_path"),
-        )
 
     def _append_metadata_row(
         self,
@@ -2838,9 +2430,8 @@ class MyIcechunkStore:
     ) -> None:
         """Standalone metadata-row append: commits on its own.
 
-        For ingest paths (write_initial_group, append_to_group) use
-        _append_metadata_row directly inside the data-write session to avoid
-        an extra commit per file.
+        Writers use _append_metadata_row directly inside the data-write
+        session to avoid an extra commit per file.
         """
         message = f"Appended metadata row for {group_name}, hash={rinex_hash}"
         session = self._writable(branch)
@@ -3146,171 +2737,16 @@ class MyIcechunkStore:
             return True, "hash_match"
         return True, "temporal_overlap"
 
-    @deprecated(
-        "`write_or_append_vod_group()` is left over from development and will "
-        "be removed with the next major version. It cannot write into VOD "
-        "groups made of day blocks (ADR 0016); use "
-        "`write_or_append_vod_groups_batch()` with the day's `cadences` "
-        "instead."
+    @removed(
+        "`write_or_append_vod_group()` was deprecated in v1.0.0 and removed in "
+        "v2.0.0. It could not write into VOD groups made of day blocks (ADR 0016); "
+        "use `write_or_append_vod_groups_batch()` with the day's `cadences` instead."
     )
-    def write_or_append_vod_group(
-        self,
-        dataset: xr.Dataset,
-        group_name: str,
-        source_file_hashes: dict[str, str],
-        source_gnss_stores: dict[str, str],
-        calculator_name: str,
-        calculator_params: dict | None = None,
-        append_dim: str = "epoch",
-        branch: str = "main",
-        commit_message: str | None = None,
-        dedup: bool = True,
-    ) -> bool:
-        """Write or append a VOD analysis dataset, with its own metadata ledger.
-
-        ``group_name`` is expected to be ``{model}/{analysis_name}`` (e.g.
-        ``"tau_omega_zeroth_order/canopy_01_vs_reference_01"``): the model
-        layer disambiguates results from different VOD calculators sharing
-        the same analysis pair. Data write and metadata-row write happen in
-        one Icechunk commit, mirroring :meth:`append_to_group`.
-
-        Parameters
-        ----------
-        dataset : xr.Dataset
-            Computed VOD dataset to write or append.
-        group_name : str
-            Target ``{model}/{analysis_name}`` group.
-        source_file_hashes : dict[str, str]
-            ``{receiver_name: "File Hash"}`` for every receiver the
-            computation read from — the dedup key (no single hash exists
-            for a two-receiver computation).
-        source_gnss_stores : dict[str, str]
-            ``{receiver_name: gnss_store_path}`` — provenance back to the
-            GNSS store(s) the inputs came from.
-        calculator_name : str
-            Registered ``VODFactory`` name (e.g. ``"tau_omega"``).
-        append_dim : str, default "epoch"
-        branch : str, default "main"
-        commit_message : str or None
-            Auto-generated if ``None``.
-        dedup : bool, default True
-            When ``True``, skip the write if this exact source-hash
-            combination was already written, or if the incoming epoch
-            range temporally overlaps an existing row. Set ``False`` to
-            force a write regardless (e.g. explicit overwrite/reprocessing).
-
-        Returns
-        -------
-        bool
-            ``True`` if written, ``False`` if skipped as a duplicate.
-
-        Raises
-        ------
-        ValueError
-            If ``dataset`` does not meet the VOD dataset contract
-            (:func:`canvod.readers.base.validate_vod_dataset`).
+    def write_or_append_vod_group(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. It could not write into VOD groups made of day blocks
+        (ADR 0016); use `write_or_append_vod_groups_batch()` with the day's
+        `cadences` instead.
         """
-        validate_vod_dataset(dataset)
-        self.check_preprocessing_matches(group_name, dataset, branch)
-        self._check_vod_calculator(
-            group_name, calculator_name, calculator_params, branch
-        )
-        start = dataset.epoch.min().values
-        end = dataset.epoch.max().values
-
-        if dedup:
-            skip, reason = self.should_skip_vod_write(
-                group_name=group_name,
-                source_file_hashes=source_file_hashes,
-                time_start=start,
-                time_end=end,
-                branch=branch,
-            )
-            if skip:
-                self._logger.warning(
-                    "write_or_append_vod_group_skipped_duplicate",
-                    group=group_name,
-                    reason=reason,
-                    calculator=calculator_name,
-                )
-                return False
-
-        dataset = self._normalize_encodings(dataset)
-        action = "append" if self.group_exists(group_name, branch) else "write"
-        if commit_message is None:
-            version = canvodpy_version()
-            commit_message = (
-                f"[v{version}] {action} VOD group '{group_name}' "
-                f"(calculator={calculator_name})"
-            )
-        # The log-book row must carry the message the commit actually gets.
-        commit_message = _with_run_id(commit_message)
-
-        with self.writable_session(branch) as session:
-            self._logger.info(
-                "icechunk_write_data_started",
-                group=group_name,
-                action=action,
-                n_data_vars=len(dataset.data_vars),
-                data_vars=list(dataset.data_vars.keys()),
-                n_epochs=int(dataset.sizes.get("epoch", 0)),
-                approx_size_mb=round(dataset.nbytes / 1e6, 2),
-            )
-            t_write_start = time.perf_counter()
-            try:
-                if action == "append":
-                    self._to_icechunk(
-                        dataset, session, group=group_name, append_dim=append_dim
-                    )
-                else:
-                    self._to_icechunk(
-                        dataset,
-                        session,
-                        group=group_name,
-                        mode="w",
-                        encoding=self.chunk_encoding_for(dataset),
-                    )
-            except Exception:
-                self._logger.error(
-                    "icechunk_write_data_error",
-                    group=group_name,
-                    action=action,
-                    elapsed_seconds=round(time.perf_counter() - t_write_start, 2),
-                )
-                raise
-            self._logger.info(
-                "icechunk_write_data_succeeded",
-                group=group_name,
-                action=action,
-                elapsed_seconds=round(time.perf_counter() - t_write_start, 2),
-            )
-            zroot = zarr.open_group(session.store, mode="a")
-            self._append_vod_metadata_row(
-                zroot=zroot,
-                group_name=group_name,
-                source_file_hashes=source_file_hashes,
-                source_gnss_stores=source_gnss_stores,
-                start=start,
-                end=end,
-                snapshot_id="",
-                action=action,
-                commit_msg=commit_message,
-                calculator_name=calculator_name,
-                dataset_attrs=dict(dataset.attrs),
-                calculator_params=calculator_params,
-            )
-            commit_with_rebase(
-                session,
-                commit_message,
-                store_path=self.store_path,
-                config=self.settings,
-            )
-
-        self._logger.info(
-            f"{action.capitalize()}d VOD group '{group_name}' "
-            f"({len(dataset.epoch)} epochs, calculator={calculator_name})"
-        )
-        return True
 
     def _check_vod_calculator(
         self,
@@ -3379,7 +2815,7 @@ class MyIcechunkStore:
     ) -> tuple[VodWriteResult | None, VodWritePlan | None]:
         """Dedup-check + normalize one VOD write ahead of a forked batch.
 
-        Mirrors the pre-write half of `write_or_append_vod_group`, minus the
+        The dedup check and normalization of one VOD write, without the
         session/write/commit -- `group_name`-scoped only (its own metadata
         table), zero cross-group reads, so safe to run for every item in a
         batch before any fork exists. Returns `(skip_result, None)` if this
@@ -4050,9 +3486,8 @@ class MyIcechunkStore:
         in Airflow task functions as an early-exit optimization.
 
         This method is an early-exit optimization: it avoids opening a write
-        session for files that are already present.  Pass ``dedup=True`` to
-        :meth:`write_or_append_group` to make the store the authoritative
-        final gate (runs the same check again before writing).
+        session for files that are already present. Forked writes check the
+        hash and time span again at the tip, right before the commit (#351).
 
         Checks performed (in order):
 
@@ -5505,21 +4940,21 @@ def open_vod_store(store_path: StoreLocation | Path | str) -> MyIcechunkStore:
     return MyIcechunkStore(store_path=store_path, store_type="vod_store")
 
 
-@deprecated(
-    "create_gnss_store() is left over from development and will be removed "
-    "with the next major version. "
-    "It opens a store and never creates one; use open_gnss_store() instead."
+@removed(
+    "create_gnss_store() was deprecated in v1.0.0 and removed in v2.0.0. It opened a "
+    "store and never created one; use open_gnss_store() instead."
 )
-def create_gnss_store(store_path: Path) -> MyIcechunkStore:
-    """Deprecated: use :func:`open_gnss_store`, which this calls."""
-    return open_gnss_store(store_path)
+def create_gnss_store(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. It opened a store and never created one; use
+    open_gnss_store() instead.
+    """
 
 
-@deprecated(
-    "create_vod_store() is left over from development and will be removed "
-    "with the next major version. "
-    "It opens a store and never creates one; use open_vod_store() instead."
+@removed(
+    "create_vod_store() was deprecated in v1.0.0 and removed in v2.0.0. It opened a "
+    "store and never created one; use open_vod_store() instead."
 )
-def create_vod_store(store_path: Path) -> MyIcechunkStore:
-    """Deprecated: use :func:`open_vod_store`, which this calls."""
-    return open_vod_store(store_path)
+def create_vod_store(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. It opened a store and never created one; use
+    open_vod_store() instead.
+    """

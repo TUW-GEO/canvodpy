@@ -14,6 +14,8 @@ from pathlib import Path
 import numpy as np
 import xarray as xr
 
+from canvod.store.testing import write_appended as write_appended
+
 # ---------------------------------------------------------------------------
 # Paths
 # ---------------------------------------------------------------------------

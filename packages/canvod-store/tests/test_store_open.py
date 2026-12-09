@@ -8,7 +8,6 @@ import pytest
 
 from canvod.store import (
     MyIcechunkStore,
-    create_gnss_store,
     open_gnss_store,
     open_vod_store,
 )
@@ -32,18 +31,6 @@ def test_an_existing_store_opens(tmp_path):
     path = give_test_metadata(tmp_path / "fangorn" / "gnss")
 
     assert open_gnss_store(path).store_path == path
-
-
-def test_create_gnss_store_is_deprecated_and_only_opens(tmp_path):
-    path = tmp_path / "fangorn" / "gnss"
-
-    with (
-        pytest.warns(FutureWarning, match="open_gnss_store"),
-        pytest.raises(FileNotFoundError),
-    ):
-        create_gnss_store(path)
-
-    assert not path.exists()
 
 
 def test_a_store_whose_id_does_not_fit_its_folder_opens_with_a_warning(tmp_path):

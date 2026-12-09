@@ -120,14 +120,6 @@ Each package declares its dependencies in its `pyproject.toml`.
 imports the `canvodpy` umbrella package. `canvod-utils` depends on no other
 canVODpy package.
 
-One exception remains: `VODCalculator.from_icechunkstore()` in
-`canvod-vod` imports `canvod-store`, which `canvod-vod` doesn't declare.
-The method is left over from development and is removed with the
-next major version. The old names `store_grid`, `load_grid`, and
-`AnalysisStorage` in `canvod-grids` also import `canvod-store`; they
-moved to `canvod-store` and are removed with the next major version
-as well.
-
 ---
 
 ## The filename says what the file holds

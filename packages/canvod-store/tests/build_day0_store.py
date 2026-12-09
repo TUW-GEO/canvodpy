@@ -31,6 +31,7 @@ from _helpers import (  # noqa: E402
     GROUP,
     _array_checksum,
     make_synthetic_dataset,
+    write_appended,
 )
 
 
@@ -51,14 +52,9 @@ def build_store(store_path: Path) -> dict:
     # Pass explicit commit_message to work around Bug B4 (inverted branch means
     # action="append" produces None commit_message → session.commit(None) fails).
     # Once B4 is fixed this will no longer be necessary.
-    store.write_initial_group(datasets[0], group_name=GROUP)
+    write_appended(store, GROUP, datasets[0])
     for i, ds in enumerate(datasets[1:], start=1):
-        store.append_to_group(
-            ds,
-            group_name=GROUP,
-            action="append",
-            commit_message=f"[day0] append slot {i}",
-        )
+        write_appended(store, GROUP, ds, action="append")
 
     # --- Read back and capture snapshot ---
     ds_full = store.read_group(GROUP).compute()
