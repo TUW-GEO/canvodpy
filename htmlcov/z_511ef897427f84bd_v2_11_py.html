@@ -54,9 +54,9 @@
             </div>
         </aside>
         <h2>
-            <span class="text">749 statements &nbsp;</span>
+            <span class="text">745 statements &nbsp;</span>
             <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">597<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">152<span class="text"> missing</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">148<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_511ef897427f84bd_v3_04_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 19:55 +0000
+            created at 2026-12-09 20:46 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -154,7 +154,7 @@
     <p class="run run2"><span class="n"><a id="t72" href="#t72">72</a></span><span class="t">    <span class="nam">_v2_tracking_code</span><span class="op">,</span>&nbsp;</span><span class="r"></span></p>
     <p class="run run2"><span class="n"><a id="t73" href="#t73">73</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t74" href="#t74">74</a></span><span class="t"><span class="key">from</span> <span class="nam">canvod</span><span class="op">.</span><span class="nam">readers</span><span class="op">.</span><span class="nam">gnss_specs</span><span class="op">.</span><span class="nam">signals</span> <span class="key">import</span> <span class="nam">SignalIDMapper</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t75" href="#t75">75</a></span><span class="t"><span class="key">from</span> <span class="nam">canvod</span><span class="op">.</span><span class="nam">utils</span><span class="op">.</span><span class="nam">tools</span> <span class="key">import</span> <span class="nam">bytes_hash</span><span class="op">,</span> <span class="nam">canvodpy_version</span><span class="op">,</span> <span class="nam">deprecated</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t75" href="#t75">75</a></span><span class="t"><span class="key">from</span> <span class="nam">canvod</span><span class="op">.</span><span class="nam">utils</span><span class="op">.</span><span class="nam">tools</span> <span class="key">import</span> <span class="nam">bytes_hash</span><span class="op">,</span> <span class="nam">canvodpy_version</span><span class="op">,</span> <span class="nam">removed</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t76" href="#t76">76</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t77" href="#t77">77</a></span><span class="t"><span class="com"># --------------------------------------------------------------------------- #</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t78" href="#t78">78</a></span><span class="t"><span class="com"># Constants</span>&nbsp;</span><span class="r"></span></p>
@@ -1831,29 +1831,15 @@
     <p class="pln"><span class="n"><a id="t1749" href="#t1749">1749</a></span><span class="t"><span class="com"># --------------------------------------------------------------------------- #</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1750" href="#t1750">1750</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t1751" href="#t1751">1751</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1752" href="#t1752">1752</a></span><span class="t"><span class="op">@</span><span class="nam">deprecated</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1753" href="#t1753">1753</a></span><span class="t">    <span class="str">&quot;canvod.readers.rinex.v2_11._register_factory() is left over from &quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1754" href="#t1754">1754</a></span><span class="t">    <span class="str">&quot;development and will be removed with the next major version. It never &quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1755" href="#t1755">1755</a></span><span class="t">    <span class="str">&quot;registered anything. Rnxv2Obs is registered as &#x27;rinex2&#x27; when canvodpy &quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1756" href="#t1756">1756</a></span><span class="t">    <span class="str">&quot;is imported; nothing needs to be called instead.&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t1757" href="#t1757">1757</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t1758" href="#t1758">1758</a></span><span class="t"><span class="key">def</span> <span class="nam">_register_factory</span><span class="op">(</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1759" href="#t1759">1759</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Dead code, kept only to emit a deprecation notice before removal.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1760" href="#t1760">1760</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1761" href="#t1761">1761</a></span><span class="t"><span class="str">    ``canvod.readers.base`` has no ``ReaderFactory`` -- the import below</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1762" href="#t1762">1762</a></span><span class="t"><span class="str">    always raises ``ImportError`` and is silently swallowed, so this has</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1763" href="#t1763">1763</a></span><span class="t"><span class="str">    never actually registered anything. ``Rnxv2Obs`` is registered for</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1764" href="#t1764">1764</a></span><span class="t"><span class="str">    real by ``canvodpy``&#x27;s own ``_register_builtin_components()`` under</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1765" href="#t1765">1765</a></span><span class="t"><span class="str">    the name ``&quot;rinex2&quot;`` (not ``&quot;rinex_v2&quot;``); canvod-readers cannot</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1766" href="#t1766">1766</a></span><span class="t"><span class="str">    import ``canvodpy.factories.ReaderFactory`` directly since canvodpy</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1767" href="#t1767">1767</a></span><span class="t"><span class="str">    depends on canvod-readers, not the other way around.</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1768" href="#t1768">1768</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1769" href="#t1769">1769</a></span><span class="t">    <span class="key">import</span> <span class="nam">contextlib</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1770" href="#t1770">1770</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1771" href="#t1771">1771</a></span><span class="t">    <span class="key">with</span> <span class="nam">contextlib</span><span class="op">.</span><span class="nam">suppress</span><span class="op">(</span><span class="nam">ImportError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1772" href="#t1772">1772</a></span><span class="t">        <span class="key">from</span> <span class="nam">canvod</span><span class="op">.</span><span class="nam">readers</span><span class="op">.</span><span class="nam">base</span> <span class="key">import</span> <span class="nam">ReaderFactory</span>  <span class="com"># ty: ignore[missing-module-member]</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t1773" href="#t1773">1773</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t1774" href="#t1774">1774</a></span><span class="t">        <span class="nam">ReaderFactory</span><span class="op">.</span><span class="nam">register</span><span class="op">(</span><span class="str">&quot;rinex_v2&quot;</span><span class="op">,</span> <span class="nam">Rnxv2Obs</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1752" href="#t1752">1752</a></span><span class="t"><span class="op">@</span><span class="nam">removed</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1753" href="#t1753">1753</a></span><span class="t">    <span class="str">&quot;canvod.readers.rinex.v2_11._register_factory() was deprecated in v1.0.0 and &quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1754" href="#t1754">1754</a></span><span class="t">    <span class="str">&quot;removed in v2.0.0. It never registered anything. Rnxv2Obs is registered as &quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1755" href="#t1755">1755</a></span><span class="t">    <span class="str">&quot;&#x27;rinex2&#x27; when canvodpy is imported; nothing needs to be called instead.&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run run2"><span class="n"><a id="t1756" href="#t1756">1756</a></span><span class="t"><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t1757" href="#t1757">1757</a></span><span class="t"><span class="key">def</span> <span class="nam">_register_factory</span><span class="op">(</span><span class="op">*</span><span class="nam">args</span><span class="op">:</span> <span class="nam">Any</span><span class="op">,</span> <span class="op">**</span><span class="nam">kwargs</span><span class="op">:</span> <span class="nam">Any</span><span class="op">)</span> <span class="op">-&gt;</span> <span class="nam">Any</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1758" href="#t1758">1758</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Removed in v2.0.0. It never registered anything. Rnxv2Obs is registered as</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1759" href="#t1759">1759</a></span><span class="t"><span class="str">    &#x27;rinex2&#x27; when canvodpy is imported; nothing needs to be called instead.</span>&nbsp;</span><span class="r"></span></p>
+    <p class="pln"><span class="n"><a id="t1760" href="#t1760">1760</a></span><span class="t"><span class="str">    &quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -1863,7 +1849,7 @@
             <a class="nav" href="z_511ef897427f84bd_v3_04_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 19:55 +0000
+            created at 2026-12-09 20:46 +0000
         </p>
     </div>
 </footer>
