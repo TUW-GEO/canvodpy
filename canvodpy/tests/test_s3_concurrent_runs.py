@@ -127,8 +127,14 @@ def _events(config_dir: Path, name: str) -> list[dict]:
     """The events ``name`` of a run's log."""
     found = []
     for log in (config_dir / "logs").rglob("agent*.json*"):
-        for line in log.read_text().splitlines():
-            event = json.loads(line)
+        lines = log.read_text().splitlines()
+        for i, line in enumerate(lines):
+            try:
+                event = json.loads(line)
+            except ValueError:
+                if i == len(lines) - 1:
+                    continue  # a running run is still writing this line
+                raise
             if event.get("event") == name:
                 found.append(event)
     return found
@@ -237,12 +243,13 @@ def test_maintenance_while_two_runs_write(tmp_path, monkeypatch) -> None:
     b = _run_folder(tmp_path / "b", stores, {r: [DAYS[1]] for r in pair})
     monkeypatch.setenv("CANVOD_CONFIG_DIR", str(a))
 
-    runs = [
-        _start(a, DAYS[0], DAYS[0], "--no-vod"),
-        _start(b, DAYS[1], DAYS[1], "--no-vod"),
-    ]
-    writing = lambda: any(run.poll() is None for run in runs)  # noqa: E731
-    while writing():  # until the runs have created the store
+    # Run b starts once run a has committed and a rewrite of the manifests
+    # followed that commit: then maintenance lies between the runs'
+    # commits for sure, not only if a half-second loop happens to hit the
+    # window between them.
+    runs = [_start(a, DAYS[0], DAYS[0], "--no-vod")]
+    writing = lambda: len(runs) < 2 or any(run.poll() is None for run in runs)  # noqa: E731
+    while runs[0].poll() is None:  # until run a has created the store
         if store_exists(f"{stores}/{testing.SITE_KEY}/gnss"):
             break
         time.sleep(0.2)
@@ -255,14 +262,21 @@ def test_maintenance_while_two_runs_write(tmp_path, monkeypatch) -> None:
             maintained.append(_maintain(a))
 
     # Expiry and garbage collection (CLI) on one thread, rewrites of the
-    # manifests on this one, every half second: often enough to land
-    # between the runs' commits, not so often that the S3 emulator gives
-    # up (back to back, RustFS answers some with InternalError).
+    # manifests on this one, every half second: not so often that the S3
+    # emulator gives up (back to back, RustFS answers some with
+    # InternalError).
     thread = threading.Thread(target=maintain)
     thread.start()
+    a_committed = False
     while writing():
         store.compact_manifests()
         compactions += 1
+        if len(runs) < 2 and a_committed:
+            runs.append(_start(b, DAYS[1], DAYS[1], "--no-vod"))
+        # read after the rewrite: the next rewrite follows a's commit
+        a_committed = a_committed or bool(_events(a, "batch_write_complete"))
+        if len(runs) < 2 and runs[0].poll() is not None and not a_committed:
+            break  # run a ended without a commit: its output says why
         time.sleep(0.5)
     thread.join(timeout=600)
     for run in runs:
