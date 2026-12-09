@@ -227,13 +227,26 @@ the command, before its groups are moved.
 
 `canvodpy run` writes to both stores; in your own code, read from them.
 
+Since v2.0.0 several runs may write one store at the same time
+(*concurrent runs*, [ADR 0026](../../adr/0026-concurrent-runs.md)). Each
+run commits on its own. A run whose commit lands after another's rebases
+onto it; when both changed the same arrays, it plans its unit again and
+writes it on top. Where the store lives decides who may write it at the
+same time:
+
+| Store on | Concurrent runs |
+|---|---|
+| S3, or a service that speaks its API | Yes, from any number of computers. Icechunk's conditional writes keep two commits from overwriting each other; the service must support them ([Conditional writes](../../guides/s3.md#conditional-writes)). |
+| A local folder | Yes, on this computer. Every commit first takes the store's commit lock, the file `.canvodpy-commit.lock` in the store directory, so commits take turns. |
+| A network mount (NFS, SMB) | No. Write the store from one computer only. |
+
 On a file system, Icechunk can't detect two commits at the same time: both
 can report success while Icechunk loses one of them
-([Icechunk: storage](https://icechunk.io/en/stable/guides/storage/)). So
-every commit to a store first takes the store's commit lock, the file
-`.canvodpy-commit.lock` in the store directory. A commit from another
-thread or process, for example a second run or a scheduler task, waits
-until the lock is free. Write a store from one computer only.
+([Icechunk: storage](https://icechunk.io/en/stable/guides/storage/)). The
+commit lock covers this between the threads and processes of one
+computer, for example a second run or a scheduler task: a commit waits
+until the lock is free. It doesn't cover two computers that write one
+folder on a network mount.
 
 Two Icechunk warnings don't apply to these stores, so canVODpy hides them:
 that the file system is not safe for concurrent commits (the commit lock
@@ -492,11 +505,12 @@ stops a marimo that doesn't respond. It needs
 [uv](https://docs.astral.sh/uv/) on the PATH. For every option, see the
 [command-line reference](../../api/cli.md).
 
-On a store on S3, maintenance is a dry run only: another machine may be
-writing to the store, so `canvodpy store maintain` reports what it would
-do and `--execute` is refused, and `canvodpy store maintain-due` reports
-a due store without changing it. See
-[ADR 0019](../../adr/0019-content-settings-and-several-writers.md).
+Maintenance may run while runs on this machine or another write the
+store, both on a local store and on S3. It takes no lock: expiry and
+garbage collection keep at least 7 days of history, longer than a run
+writes before it commits, and canVODpy tries a rewrite of the manifests
+again when a run's commit came first. Run the maintenance of one store
+from one machine at a time. See [ADR 0026](../../adr/0026-concurrent-runs.md).
 
 ## Grids and analysis results
 

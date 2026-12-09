@@ -63,7 +63,6 @@ from canvod.store_metadata.io import (
 from canvod.store_metadata.layout import LayoutError
 from canvod.store_metadata.location import (
     SITE_MIGRATE_COMMAND,
-    S3StoreLocation,
     StoreLocation,
     open_repository,
     repository_config,
@@ -153,15 +152,34 @@ class BranchMovedError(RuntimeError):
 
 
 class MaintenanceOnS3Error(RuntimeError):
-    """Maintenance on a store on S3 is not supported yet (#357).
+    """No longer raised: maintenance runs on stores on S3 since v2.0.0.
 
-    Deliberately not a ``ValueError``: nothing records it as a failed file
-    and carries on. A store on S3 may be written by several machines, and
-    maintenance only knows the runs of its own machine
-    (``is_pipeline_running``), so a maintenance action that changes the
-    store is refused. A garbage-collection dry run and ``maintenance_due``
-    still work: they change nothing.
+    canVODpy 1.x refused maintenance that changes a store on S3 (#357).
+    Since v2.0.0 maintenance runs while other runs write the store, on any
+    machine (ADR 0026, #741). The class stays so that code catching it
+    keeps working; it goes with the next major version.
     """
+
+
+#: The fewest days of history that expiry and garbage collection keep. A
+#: run's write session must not be older: garbage collection would delete
+#: the chunks it wrote and has not committed yet, and expiry the snapshot
+#: it commits onto (``Repository.garbage_collect`` and
+#: ``Repository.expire_snapshots``, icechunk 2.4.1). Maintenance takes no
+#: lock across machines (ADR 0026), so this margin is what keeps it safe
+#: next to runs.
+MIN_MAINTENANCE_DAYS = 7
+
+
+def _check_maintenance_days(days: int) -> None:
+    """Refuse a retention shorter than :data:`MIN_MAINTENANCE_DAYS`."""
+    if days < MIN_MAINTENANCE_DAYS:
+        msg = (
+            f"Maintenance keeps at least {MIN_MAINTENANCE_DAYS} days of "
+            f"history, so that it can't delete what a run is still writing; "
+            f"got {days} days."
+        )
+        raise ValueError(msg)
 
 
 def _json_log_row(row: dict[str, Any]) -> dict[str, Any]:
@@ -3775,28 +3793,6 @@ class MyIcechunkStore:
         )
         return overlapping
 
-    def _refuse_maintenance_on_s3(self, action: str) -> None:
-        """Refuse a maintenance action on a store on S3 (#357).
-
-        On S3 a store can be written by several machines at once, and
-        maintenance only knows the runs of its own machine, so an action
-        that changes the store is refused. The dry run (``dry_run=True``)
-        and ``maintenance_due`` keep working: they change nothing.
-
-        Raises
-        ------
-        MaintenanceOnS3Error
-            If the store is on S3.
-        """
-        if isinstance(self.location, S3StoreLocation):
-            raise MaintenanceOnS3Error(
-                f"{action} on a store on S3 is not supported yet: another "
-                "machine may be writing to the store, and maintenance only "
-                "knows the runs of its own machine. Nothing was changed. "
-                "A dry run (garbage_collect(dry_run=True), or `canvodpy "
-                "store maintain` without --execute) still works."
-            )
-
     def expire_old_snapshots(
         self,
         days: int | None = None,
@@ -3816,17 +3812,18 @@ class MyIcechunkStore:
         lets a caller run GC exactly once via ``maintenance()`` instead of
         twice per call.
 
-        Never invoke this automatically inside the pipeline's write path:
-        it's an administrative operation, not safe to run casually
-        alongside active writes. Use a generous ``days`` margin (weeks to
-        months, not hours) so it can never touch anything from an
-        in-flight write session.
+        Never invoke this inside the pipeline's write path: it's an
+        administrative operation. It may run while runs write the store,
+        on this machine or another (ADR 0026): ``days`` is at least
+        :data:`MIN_MAINTENANCE_DAYS`, longer than any run's write session.
+        Run one expiry or garbage collection at a time.
 
         Parameters
         ----------
         days : int | None, optional
-            Number of days to retain snapshots. Defaults to 90 (weeks-to-
-            months cadence).
+            Number of days to retain snapshots, at least
+            :data:`MIN_MAINTENANCE_DAYS`. Defaults to 90 (weeks-to-months
+            cadence).
         branch : str, default "main"
             Branch to apply expiration on.
         delete_expired_branches : bool, default False
@@ -3846,11 +3843,13 @@ class MyIcechunkStore:
         ------
         FileNotFoundError
             If the store was opened without settings.
+        ValueError
+            If ``days`` is shorter than :data:`MIN_MAINTENANCE_DAYS`.
         """
         self._require_settings()
-        self._refuse_maintenance_on_s3("Expiring old snapshots")
         if days is None:
             days = 90
+        _check_maintenance_days(days)
         cutoff = datetime.now(UTC) - timedelta(days=days)
 
         self._logger.info(
@@ -3886,19 +3885,18 @@ class MyIcechunkStore:
         backlog: there's no documented cost model for GC time/memory at
         scale, so a first-ever run's duration is unknown until measured.
 
-        **Not safe to run casually alongside active writes** — the cutoff
-        must predate the start of any concurrently-running write session,
-        and only one expire/GC operation should run at a time. Icechunk
-        does have self-protection against races with *new* commits arriving
-        mid-run (it restarts, bounded retries, rather than deleting
-        something a concurrent writer needs), but that's not a substitute
-        for a generous cutoff margin.
+        It may run while runs write the store, on this machine or another
+        (ADR 0026): the cutoff must predate the start of every write
+        session still running, so ``days`` is at least
+        :data:`MIN_MAINTENANCE_DAYS`. Run one expiry or garbage collection
+        at a time.
 
         Parameters
         ----------
         days : int, default 90
             Objects older than this (by the same write-time semantics as
-            ``expire_old_snapshots``) are eligible for deletion.
+            ``expire_old_snapshots``) are eligible for deletion; at least
+            :data:`MIN_MAINTENANCE_DAYS`, also for a dry run.
         dry_run : bool, default False
             Report what would be deleted without deleting anything.
 
@@ -3912,10 +3910,11 @@ class MyIcechunkStore:
         FileNotFoundError
             If the store was opened without settings, also for a dry run,
             so maintenance behaves one way.
+        ValueError
+            If ``days`` is shorter than :data:`MIN_MAINTENANCE_DAYS`.
         """
         self._require_settings()
-        if not dry_run:
-            self._refuse_maintenance_on_s3("Garbage collection")
+        _check_maintenance_days(days)
         cutoff = datetime.now(UTC) - timedelta(days=days)
         with commit_lock(self.store_path):
             summary = self.repo.garbage_collect(
@@ -4165,11 +4164,10 @@ class MyIcechunkStore:
         (:func:`canvod.store_metadata.rewrite_manifests`).
 
         Like ``expire_old_snapshots()``/``garbage_collect()``, this is an
-        administrative operation -- never call it while a pipeline run is
-        active against this branch (ordinary commit conflict-retry
-        semantics apply, but a still-draining worker pool committing
-        per-file would just make every retry lose, burning cycles for
-        nothing).
+        administrative operation. It may run while runs write the store
+        (ADR 0026): it changes no data, so a run's commit rebases over it,
+        and a rewrite that loses to a run's commit is tried again
+        (:func:`canvod.store_metadata.rewrite_manifests`).
 
         Does **not** shrink on-disk manifest count by itself -- confirmed
         empirically (2026-07-20, throwaway store, 300 commits): compaction
@@ -4191,7 +4189,6 @@ class MyIcechunkStore:
         str
             Snapshot ID of the compaction commit.
         """
-        self._refuse_maintenance_on_s3("Compacting manifests")
         self._logger.info(
             f"Compacting manifests on store '{self.store_type}' (branch '{branch}')"
         )
@@ -4719,7 +4716,6 @@ class MyIcechunkStore:
         list[str]
             Names of deleted branches
         """
-        self._refuse_maintenance_on_s3("Cleaning up stale branches")
         if keep_patterns is None:
             keep_patterns = ["main", "dev"]
 
@@ -4836,15 +4832,17 @@ class MyIcechunkStore:
         automatic schedule until ``garbage_collect(dry_run=True)`` has been
         checked against the real store and, if using keeper tags,
         ``create_tag()`` cost at scale has been confirmed.
-        Not safe during active writes — see ``expire_old_snapshots``/
-        ``garbage_collect`` docstrings for the concurrency caveats.
+        It may run while runs write the store, on any machine (ADR 0026);
+        see ``expire_old_snapshots``/``garbage_collect`` for the margin
+        that makes this safe.
 
         Parameters
         ----------
         expire_days : int
-            Days of snapshot history to keep. Default 90 (weeks-to-months
-            cadence, not the previous 7-day default — 7 days is far too
-            aggressive for a store under sustained daily writes).
+            Days of snapshot history to keep, at least
+            :data:`MIN_MAINTENANCE_DAYS`. Default 90 (weeks-to-months
+            cadence; the minimum is far too aggressive for a store under
+            sustained daily writes).
         cleanup_branches : bool
             Remove stale temporary branches.
         run_gc : bool
@@ -4863,7 +4861,7 @@ class MyIcechunkStore:
             Summary of maintenance actions.
         """
         self._require_settings()
-        self._refuse_maintenance_on_s3("Maintenance")
+        _check_maintenance_days(expire_days)
         self._logger.info(f"Starting maintenance on {self.store_type}")
 
         results = {"expired_snapshots": 0, "deleted_branches": [], "gc_summary": None}

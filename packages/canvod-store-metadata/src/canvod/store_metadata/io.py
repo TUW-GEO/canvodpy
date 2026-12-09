@@ -569,6 +569,11 @@ def rewrite_manifests(
     In a store without repository metadata the compaction records only
     Icechunk's own metadata, as :func:`commit_with_rebase` does.
 
+    Maintenance takes no lock across machines (ADR 0026): when a run
+    commits while the manifests are rewritten, Icechunk refuses the
+    rewrite, and it is tried again on the new tip, up to
+    :data:`CONFLICT_TRIES` times with :func:`wait_after_conflict` between.
+
     Parameters
     ----------
     config
@@ -578,6 +583,11 @@ def rewrite_manifests(
     -------
     str
         Snapshot ID of the compaction commit.
+
+    Raises
+    ------
+    icechunk.ConflictError
+        If other commits still came first after :data:`CONFLICT_TRIES` tries.
     """
     with commit_lock(store_path):
         repo = open_repository(store_path)
@@ -594,9 +604,25 @@ def rewrite_manifests(
             store_lockfile(
                 repo, branch, repository, store_path=store_path, config=config
             )
-        return repo.rewrite_manifests(
-            message, branch=branch, metadata=metadata, commit_method="new_commit"
-        )
+
+        def rewrite() -> str:
+            return repo.rewrite_manifests(
+                message, branch=branch, metadata=metadata, commit_method="new_commit"
+            )
+
+        for attempt in range(1, CONFLICT_TRIES):
+            try:
+                return rewrite()
+            except icechunk.ConflictError as err:
+                seconds = wait_after_conflict(attempt)
+                _logger.info(
+                    "rewrite_manifests_conflict_retrying",
+                    store=str(store_path),
+                    attempt=attempt,
+                    waited_seconds=round(seconds, 1),
+                    error=str(err),
+                )
+        return rewrite()
 
 
 def read_repository_metadata(store_path: StoreLocation | Path | str) -> dict[str, Any]:
@@ -784,8 +810,8 @@ def _field_exists(model: Any, key: str) -> bool:
 
 @removed(
     "update_metadata() was deprecated in v1.0.0 and removed in v2.0.0. Every commit "
-    "now writes the snapshot summary; change a store's description with "
-    "amend_metadata()."
+    "now writes the group summaries of the groups it changes; change a store's "
+    "description with amend_metadata()."
 )
 def update_metadata(*args: Any, **kwargs: Any) -> Any:
     """Removed in v2.0.0. Every commit now writes the snapshot summary; change a

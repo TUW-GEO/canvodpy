@@ -59,7 +59,7 @@ REMOVED = [
         "update_metadata",
         None,
         "v1.0.0",
-        "Every commit now writes the snapshot summary",
+        "Every commit now writes the group summaries",
     ),
     (
         "canvod.store_metadata.schema",

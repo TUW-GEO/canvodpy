@@ -261,7 +261,7 @@ class TestMaintenanceDue:
             root.create_group("canopy")
             session.commit("test commit")
 
-        expired = store.expire_old_snapshots(days=0)
+        expired = store.expire_old_snapshots(days=7)
         assert expired == set()  # nothing eligible (root/tip protected)
 
         due = store.maintenance_due(expire_interval_days=45, gc_delay_days=20)
@@ -278,7 +278,7 @@ class TestMaintenanceDue:
             root.create_group("canopy")
             session.commit("test commit")
 
-        store.expire_old_snapshots(days=0)
+        store.expire_old_snapshots(days=7)
 
         not_yet = store.maintenance_due(expire_interval_days=45, gc_delay_days=20)
         assert not_yet["gc_due"] is False, "delay hasn't elapsed yet"
@@ -297,13 +297,13 @@ class TestMaintenanceDue:
             root.create_group("canopy")
             session.commit("test commit")
 
-        store.expire_old_snapshots(days=0)
+        store.expire_old_snapshots(days=7)
 
-        store.garbage_collect(days=0, dry_run=True)
+        store.garbage_collect(days=7, dry_run=True)
         still_due = store.maintenance_due(expire_interval_days=45, gc_delay_days=0)
         assert still_due["gc_due"] is True, "dry-run GC must not clear gc_due"
 
-        store.garbage_collect(days=0, dry_run=False)
+        store.garbage_collect(days=7, dry_run=False)
         no_longer_due = store.maintenance_due(expire_interval_days=45, gc_delay_days=0)
         assert no_longer_due["gc_due"] is False
 
@@ -394,6 +394,41 @@ class TestManifestCompaction:
         after = store.read_group("canopy")
         assert before["x"].values.tolist() == after["x"].values.tolist()
         assert before["epoch"].values.tolist() == after["epoch"].values.tolist()
+
+    def test_a_rewrite_that_loses_to_a_run_is_tried_again(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """A run commits while the rewrite of the manifests is under way
+        (ADR 0026, #741): the rewrite is tried again on the new tip."""
+        import icechunk
+
+        from canvod.store_metadata import io as store_io
+
+        store = self._make_fragmented_store(tmp_path, n_commits=3)
+        monkeypatch.setattr(store_io, "CONFLICT_WAIT_SECONDS", 0.0)
+        rewrite = icechunk.Repository.rewrite_manifests
+        calls = 0
+
+        def a_run_commits_first(repo, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                session = repo.writable_session("main")
+                zarr.open_group(session.store, mode="a").create_group("reference")
+                session.commit("a run's commit")
+                raise icechunk.ConflictError("a run committed meanwhile")
+            return rewrite(repo, *args, **kwargs)
+
+        monkeypatch.setattr(
+            icechunk.Repository, "rewrite_manifests", a_run_commits_first
+        )
+
+        store.compact_manifests(branch="main")
+
+        assert calls == 2
+        messages = [s.message for s in store.repo.ancestry(branch="main")]
+        assert messages[0].startswith("Compact manifests")
+        assert messages[1] == "a run's commit"
 
 
 class TestCompactionRecordsCommitMetadata:
@@ -507,8 +542,7 @@ class TestCompactionRecordsCommitMetadata:
 
 
 class TestCleanupStaleBranches:
-    """``cleanup_stale_branches`` deletes stale temp branches on a local
-    store (#357: it must still work as before there; only S3 refuses)."""
+    """``cleanup_stale_branches`` deletes stale temp branches."""
 
     def test_deletes_a_stale_temp_branch_and_keeps_main(self, tmp_path) -> None:
         store_path = tmp_path / "test_site" / "vod_store"
@@ -525,3 +559,27 @@ class TestCleanupStaleBranches:
         branches = store.repo.list_branches()
         assert "_rechunked_temp_abc" not in branches
         assert "main" in branches
+
+
+class TestMaintenanceKeepsSevenDays:
+    """Maintenance runs next to runs without a lock (ADR 0026, #741), so it
+    never keeps less history than a run's write session can last."""
+
+    def test_shorter_retention_is_refused(self, tmp_path: Path) -> None:
+        import pytest
+
+        store_path = tmp_path / "test_site" / "vod_store"
+        store = open_vod_store(create_test_store(store_path))
+        before = [s.id for s in store.repo.ancestry(branch="main")]
+
+        for action in (
+            lambda: store.expire_old_snapshots(days=6),
+            lambda: store.garbage_collect(days=6),
+            lambda: store.garbage_collect(days=6, dry_run=True),
+            lambda: store.maintenance(expire_days=6),
+        ):
+            with pytest.raises(ValueError, match="at least 7 days"):
+                action()
+
+        assert [s.id for s in store.repo.ancestry(branch="main")] == before
+        assert not [u for u in store.repo.ops_log() if "Ran" in str(u.kind)]

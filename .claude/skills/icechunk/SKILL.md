@@ -17,13 +17,16 @@ calling icechunk directly.
 
 ## Facts that matter for canvodpy
 
-- **Storage is the local file system** (an SSD or a network mount, never an
-  object store). Local storage makes no conditional writes
-  (`unsafe_use_conditional_update` is `False`), so icechunk cannot detect
-  two commits to the same branch at the same moment: one can be lost
-  without an error. icechunk itself warns: "The LocalFileSystem storage is
-  not safe for concurrent commits". Rule: one process commits to a branch
-  at a time; parallel work uses fork/merge into one session (below).
+- **Storage is a local file system or S3.** Local storage makes no
+  conditional writes (`unsafe_use_conditional_update` is `False`), so
+  icechunk cannot detect two commits to the same branch at the same
+  moment: one can be lost without an error. icechunk itself warns: "The
+  LocalFileSystem storage is not safe for concurrent commits". canvodpy's
+  commit lock (`commit_lock`, canvod-store-metadata) makes the commits of
+  one machine take turns; a network mount has one writing machine. On S3
+  conditional writes refuse the second commit, and `commit_with_rebase`
+  rebases it (ADR 0026). Inside one process parallel work uses fork/merge
+  into one session (below).
 - **Out-of-date sessions rebase.** A session opened before another commit
   landed on its branch raises `ConflictError` on commit, unless it rebases.
   Every canvodpy commit goes through
@@ -163,8 +166,9 @@ rechunk) only through `MyIcechunkStore.promote_branch`, which raises
 | Compact | `repo.rewrite_manifests(message, branch="main")` | Merges fragmented manifests into a new commit; old manifests go at the next expiry and collection |
 | Size | `repo.total_chunks_storage()`, `repo.chunk_storage_stats()` | Storage used by chunks |
 
-Only one expiry or collection at a time, never while a run writes, and a
-retention window of weeks to months. canvodpy wraps this in
+Only one expiry or collection at a time, with a cutoff older than every
+write session still open (canvodpy keeps at least 7 days, so runs may
+write meanwhile, ADR 0026), and a retention window of weeks to months. canvodpy wraps this in
 `canvodpy store maintain` and `canvodpy store maintain-due`; see the
 `store-safety` guide.
 

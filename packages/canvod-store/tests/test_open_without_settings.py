@@ -93,10 +93,10 @@ def test_tags_are_created_and_deleted_without_settings(written_store, no_setting
 @pytest.mark.parametrize(
     "cleanup",
     [
-        pytest.param(lambda s: s.expire_old_snapshots(days=0), id="expire"),
-        pytest.param(lambda s: s.garbage_collect(days=0), id="gc"),
-        pytest.param(lambda s: s.garbage_collect(days=0, dry_run=True), id="gc-dry"),
-        pytest.param(lambda s: s.maintenance(expire_days=0), id="maintenance"),
+        pytest.param(lambda s: s.expire_old_snapshots(days=7), id="expire"),
+        pytest.param(lambda s: s.garbage_collect(days=7), id="gc"),
+        pytest.param(lambda s: s.garbage_collect(days=7, dry_run=True), id="gc-dry"),
+        pytest.param(lambda s: s.maintenance(expire_days=7), id="maintenance"),
     ],
 )
 def test_expiry_and_garbage_collection_are_refused_without_settings(

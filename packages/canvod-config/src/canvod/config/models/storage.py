@@ -165,7 +165,10 @@ class StorageConfig(_StrictModel):
             "instead of each building its own. With ephemeris_source broadcast "
             "the orbits of the navigation files are cached there too, one entry "
             "per date and content of the navigation files: receivers with the "
-            "same files share it, and a changed or added file gives a new one."
+            "same files share it, and a changed or added file gives a new one. "
+            "Sites can run at the same time: when two build the same entry, "
+            "the one that finishes second uses the other's. This was tested on "
+            "a local folder; on a network mount it hasn't been tested yet."
         ),
     )
     gnss_store_strategy: Literal["skip", "overwrite", "unsafe_append"] = Field(
