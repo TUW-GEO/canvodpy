@@ -81,8 +81,9 @@ machine: several machines share a site's work as concurrent runs, each
 with its share of receivers or days.
 
 **Maintenance** takes no lock across machines: garbage collection keeps
-at least 7 days of objects, longer than any run's session, and a rewrite
-of the manifests is tried again after a conflict.
+at least 7 days of objects, longer than any run's session. Garbage
+collection and a rewrite of the manifests are tried again after a
+conflict.
 
 **Existing stores** move with one `canvodpy store migrate`, which brings a
 store of any older format to this one, step by step (the metadata and
