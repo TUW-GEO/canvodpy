@@ -2,7 +2,6 @@
 
 import time
 from abc import ABC, abstractmethod
-from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
@@ -10,7 +9,10 @@ import structlog
 import xarray as xr
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-from canvod.utils.tools import deprecated, deprecated_argument
+from canvod.utils.tools import (
+    removed,
+    removed_argument,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -78,71 +80,27 @@ class VODCalculator(ABC, BaseModel):
         raise NotImplementedError
 
     @classmethod
-    @deprecated(
-        "VODCalculator.from_icechunkstore() is left over from development and "
-        "will be removed with the next major version. Use "
-        "canvodpy.Site(<site>).vod.compute_bulk(<analysis>, write=False) "
-        "instead, which reads the configured store groups, drops duplicate "
-        "epochs and sorts them."
+    @removed(
+        "VODCalculator.from_icechunkstore() was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use canvodpy.Site(<site>).vod.compute_bulk(<analysis>, write=False) "
+        "instead, which reads the configured store groups, drops duplicate epochs and"
+        " sorts them."
     )
-    def from_icechunkstore(
-        cls,
-        icechunk_store_pth: Path,
-        canopy_group: str,
-        sky_group: str,
-        **open_kwargs: Any,
-    ) -> xr.Dataset:
-        """Convenience method to calculate VOD directly from an IcechunkStore.
-
-        Parameters
-        ----------
-        icechunk_store_pth : Path
-            Path to Icechunk store.
-        canopy_group : str
-            Canopy receiver group name, e.g. ``"canopy_01"``.
-        sky_group : str
-            Reference receiver group name. Runs store a reference receiver
-            once per canopy receiver it is paired with, as
-            ``{reference}_{canopy}``, e.g. ``"reference_01_canopy_01"``.
-        open_kwargs : dict[str, Any]
-            Additional keyword arguments for IcechunkStore.open().
-            Currently unused.
-
-        Returns
-        -------
-        xr.Dataset
-            VOD dataset.
-
-        Notes
-        -----
-        Requires canvod-store to be installed.
+    def from_icechunkstore(cls, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Use canvodpy.Site(<site>).vod.compute_bulk(<analysis>,
+        write=False) instead, which reads the configured store groups, drops
+        duplicate epochs and sorts them.
         """
-        try:
-            from canvod.store import MyIcechunkStore
-            from canvod.store.day_blocks import load_group
-        except ImportError as e:
-            raise ImportError(
-                "canvod-store package required for from_icechunkstore(). "
-                "Install with: uv add canvod-store"
-            ) from e
-
-        store = MyIcechunkStore(icechunk_store_pth)
-
-        # load_group, not xr.open_zarr: it drops the padding of day blocks.
-        with store.readonly_session() as session:
-            canopy_ds = load_group(session.store, canopy_group)
-            sky_ds = load_group(session.store, sky_group)
-
-        return cls.from_datasets(canopy_ds=canopy_ds, sky_ds=sky_ds)
 
     @classmethod
-    @deprecated_argument(
+    @removed_argument(
         "align",
-        "The 'align' argument of from_datasets() is left over from "
-        "development and will be removed with the next major "
-        "version. It is ignored: the calculator always aligns both "
-        "datasets on their shared epochs and signals. Remove the "
-        "argument.",
+        (
+            "The 'align' argument of from_datasets() was deprecated in v1.0.0"
+            " and removed in v2.0.0. It had no effect: the calculator always "
+            "aligns both datasets on their shared epochs and signals. Remove "
+            "the argument."
+        ),
     )
     def from_datasets(
         cls,

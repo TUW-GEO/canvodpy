@@ -22,7 +22,7 @@ Background: `docs/packages/vod/overview.md`.
   `TauOmegaZerothOrder`, they keep the canopy's `cell_id_*` variables.
 - In a run, `VodComputer` (canvodpy) is the only caller: it picks the
   canopy/reference pairs and days and writes the VOD store. Don't build a
-  second VOD path on `from_icechunkstore` or `from_datasets`.
+  second VOD path on `from_datasets`.
 
 ## Tests
 
