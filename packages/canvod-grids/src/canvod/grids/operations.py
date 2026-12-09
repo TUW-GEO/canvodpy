@@ -107,9 +107,10 @@ def add_cell_ids_to_ds_fast(
         Dataset with ``phi(epoch, sid)`` and ``theta(epoch, sid)`` in
         radians.
     grid : GridData
-        Hemisphere grid built with ``create_hemigrid()``. A grid loaded with
-        ``canvod.store.load_grid()`` works for the ring grids only; the others lose the
-        geometry the lookup needs (ValueError).
+        Hemisphere grid built with ``create_hemigrid()`` or loaded with
+        ``canvod.store.load_grid()``. A grid a store holds from before
+        canvod-store 2.0.0 works for the ring grids only; the others lost
+        the geometry the lookup needs (ValueError).
     grid_name : str
         Grid identifier; the output variable is ``cell_id_<grid_name>``.
 

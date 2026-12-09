@@ -415,6 +415,28 @@ class TestSiteConfig:
         defaults.update(overrides)
         return SiteConfig(**defaults)
 
+    @pytest.mark.parametrize("name", ["grids", "canvod"])
+    def test_a_receiver_named_like_a_store_group_is_refused(self, name):
+        with pytest.raises(ValueError, match=f"'{name}' is reserved"):
+            self._make_site(
+                receivers={
+                    name: ReceiverConfig(type="canopy", directory="can/raw"),
+                    "reference_01": ReceiverConfig(
+                        type="reference", directory="ref/raw", paired_canopies="all"
+                    ),
+                }
+            )
+
+    def test_a_vod_analysis_named_like_a_store_group_is_refused(self):
+        with pytest.raises(ValueError, match="'grids' is reserved"):
+            self._make_site(
+                vod_analyses={
+                    "grids": VodAnalysisConfig(
+                        canopy_receiver="canopy_01", reference_receiver="reference_01"
+                    )
+                }
+            )
+
     def test_valid_site(self):
         site = self._make_site()
         assert site.get_base_path() == Path("/data/site")

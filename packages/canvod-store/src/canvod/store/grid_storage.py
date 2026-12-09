@@ -24,10 +24,16 @@ import xarray as xr
 import zarr
 from zarr.errors import GroupNotFoundError
 
-from canvod.grids import create_hemigrid, dataset_to_grid, grid_name, grid_to_dataset
-from canvod.grids._internal.cell_lookup import cell_lookup
+from canvod.grids import (
+    add_cell_ids_to_ds_fast,
+    create_hemigrid,
+    dataset_to_grid,
+    grid_name,
+    grid_to_dataset,
+)
 from canvod.grids._internal.grid_dataset import has_grid_variables
 from canvod.grids.core import GridData
+from canvod.store.day_blocks import data_groups
 from canvod.store_metadata.io import commit_with_rebase
 
 if TYPE_CHECKING:
@@ -53,8 +59,10 @@ def store_grid(
 ) -> str:
     """Write ``grid`` to ``grids/<grid_name>`` in a commit of its own.
 
-    Replaces a grid stored under that name. To write a grid only when the
-    store doesn't have it yet, use :func:`write_grid_once`.
+    Replaces a grid stored under that name, unless a data group holds
+    ``cell_id_<grid_name>``: those cell IDs refer to the stored grid, so it
+    is never replaced. To write a grid only when the store doesn't have it
+    yet, use :func:`write_grid_once`.
 
     Parameters
     ----------
@@ -76,6 +84,11 @@ def store_grid(
     str
         Snapshot ID from the commit.
 
+    Raises
+    ------
+    ValueError
+        If the store holds the grid and a data group holds its cell IDs.
+
     Examples
     --------
     >>> from canvod.grids import create_hemigrid, grid_name
@@ -87,6 +100,14 @@ def store_grid(
     from icechunk.xarray import to_icechunk
 
     group_path = f"{GRIDS_GROUP}/{grid_name}"
+    if grid_stored(store, grid_name, branch):
+        users = _groups_with_cells(store, grid_name, branch)
+        if users:
+            msg = (
+                f"The store's grid {grid_name} is not replaced: the groups "
+                f"{users} hold {CELL_ID_PREFIX}{grid_name}, which refer to it"
+            )
+            raise ValueError(msg)
     with store.writable_session(branch) as session:
         to_icechunk(grid_to_dataset(grid), session, group=group_path, mode="w")
         snapshot_id = commit_with_rebase(
@@ -114,6 +135,21 @@ def grid_stored(store: MyIcechunkStore, grid_name: str, branch: str = "main") ->
         except FileNotFoundError, GroupNotFoundError:
             return False
         return f"{GRIDS_GROUP}/{grid_name}" in root
+
+
+def _groups_with_cells(
+    store: MyIcechunkStore, grid_name: str, branch: str = "main"
+) -> list[str]:
+    """The data groups that hold ``cell_id_<grid_name>``."""
+    variable = f"{CELL_ID_PREFIX}{grid_name}"
+    with store.readonly_session(branch) as session:
+        root = zarr.open_group(session.store, mode="r")
+        return [
+            group
+            for group in data_groups(session.store)
+            if isinstance(member := root[group], zarr.Group)
+            and variable in set(member.array_keys())
+        ]
 
 
 def write_grid_once(
@@ -258,8 +294,8 @@ def add_grid(store: MyIcechunkStore, branch: str = "main") -> list[str]:
     ``cell_id_<grid_name>`` variable of a data group that the store has no
     grid for, the grid is built again from the settings in the group's
     preprocessing record. Before it is written, the observations of the
-    group's first epochs are assigned to its cells again; the grid is
-    written only if they get the cells the store holds.
+    group's first epochs that have cell IDs are assigned to its cells
+    again; the grid is written only if they get the cells the store holds.
 
     Parameters
     ----------
@@ -277,7 +313,8 @@ def add_grid(store: MyIcechunkStore, branch: str = "main") -> list[str]:
     ------
     ValueError
         If no preprocessing record names the settings of a grid, they
-        name several, or the grid built from them assigns the stored
+        name several, no observation of the group has a cell ID to check
+        the grid with, or the grid built from them assigns the stored
         observations to other cells.
     """
     written: list[str] = []
@@ -313,23 +350,33 @@ def add_grid(store: MyIcechunkStore, branch: str = "main") -> list[str]:
 
 
 def _check_cells(ds: xr.Dataset, variable: str, grid: GridData, group: str) -> None:
-    """Refuse a grid that assigns the first stored epochs to other cells."""
-    head = (
-        ds[["phi", "theta", variable]]
-        .isel(epoch=slice(0, _CHECKED_EPOCHS))
-        .transpose("epoch", "sid")
+    """Refuse a grid that assigns stored observations to other cells.
+
+    The check starts at the group's first epoch with a cell ID: the
+    epochs before it (padding, no satellite above the horizon) would let
+    any grid pass. The observations are assigned again as a run assigns
+    them, with :func:`canvod.grids.add_cell_ids_to_ds_fast`.
+    """
+    assigned = np.asarray(ds[variable].notnull().any("sid").values)
+    if not assigned.any():
+        msg = (
+            f"Group '{group}' has {variable}, but no observation has a cell "
+            "ID: the grid built again can't be checked, so it is not written"
+        )
+        raise ValueError(msg)
+    start = int(np.argmax(assigned))
+    head = ds[["phi", "theta", variable]].isel(
+        epoch=slice(start, start + _CHECKED_EPOCHS)
     )
-    phi = np.asarray(head["phi"].values, dtype=float).ravel()
-    theta = np.asarray(head["theta"].values, dtype=float).ravel()
-    stored = np.asarray(head[variable].values, dtype=float).ravel()
-    valid = np.isfinite(phi) & np.isfinite(theta)
-    again = np.full(len(phi), np.nan)
-    again[valid] = cell_lookup(grid)(phi[valid], theta[valid])
+    name = variable.removeprefix(CELL_ID_PREFIX)
+    again = add_cell_ids_to_ds_fast(head[["phi", "theta"]], grid, name)[variable]
+    stored = np.asarray(head[variable].transpose("epoch", "sid").values, dtype=float)
+    again = np.asarray(again.transpose("epoch", "sid").values, dtype=float)
     differ = ~((again == stored) | (np.isnan(again) & np.isnan(stored)))
     if differ.any():
         msg = (
             f"The grid built again for {variable} of group '{group}' assigns "
-            f"{int(differ.sum())} of {len(phi)} stored observations to other "
+            f"{int(differ.sum())} of {differ.size} stored observations to other "
             "cells: it is not the grid the data were assigned to, so it is "
             "not written"
         )

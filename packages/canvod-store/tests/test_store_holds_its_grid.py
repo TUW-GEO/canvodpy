@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import icechunk
 import numpy as np
 import pytest
+import xarray as xr
 from _helpers import make_synthetic_dataset, new_gnss_store
 
 from canvod.config.models import GridAssignmentConfig, PreprocessingConfig
@@ -122,3 +123,55 @@ def test_compare_stores_compares_the_grids(tmp_path: Path) -> None:
 
     store_grid(create_hemigrid("equal_angle", angular_resolution=10.0), new, "g")
     assert any(d.group == "grids/g" for d in compare_stores(reference, new).differences)
+
+
+def test_the_settings_reserve_the_store_groups() -> None:
+    from canvod.config.models.sites import RESERVED_STORE_GROUPS
+    from canvod.store.grid_storage import GRIDS_GROUP
+    from canvod.store_metadata import RESERVED_GROUP
+
+    assert {RESERVED_GROUP, GRIDS_GROUP} == RESERVED_STORE_GROUPS
+
+
+def test_a_grid_the_data_refer_to_is_not_replaced(store) -> None:
+    grid = create_hemigrid("equal_area", angular_resolution=10.0)
+    store_grid(grid, store, NAME)
+    ds = make_synthetic_dataset(0)
+    ds[f"cell_id_{NAME}"] = xr.full_like(ds["S1C"], 3.0, dtype=float)
+    store.write_initial_group(ds, "canopy_01")
+
+    with pytest.raises(ValueError, match="canopy_01"):
+        store_grid(create_hemigrid("equal_angle", angular_resolution=10.0), store, NAME)
+    assert load_grid(store, NAME).grid_type == "equal_area"
+
+
+def test_grid_floats_within_the_platform_tolerance_match(tmp_path: Path) -> None:
+    from canvod.store import comparison
+
+    reference = new_gnss_store(tmp_path / "a" / "gnss_store")
+    new = new_gnss_store(tmp_path / "b" / "gnss_store")
+    grid = create_hemigrid("equal_area", angular_resolution=10.0)
+    store_grid(grid, reference, "g")
+    store_grid(grid, new, "g")
+    ref_ds = comparison._read_grid(reference, "grids/g")
+    nudged = ref_ds.copy(deep=True)
+    nudged["cell_theta"] = nudged["cell_theta"] + 1e-14
+    report = comparison.StoreComparison(groups_in_reference=0, groups_in_new=0)
+    comparison._compare_datasets(
+        "grids/g",
+        ref_ds,
+        nudged,
+        report,
+        float_tolerance=comparison.GRID_FLOAT_TOLERANCE,
+    )
+    assert report.differences == []
+
+    nudged["cell_theta"] = nudged["cell_theta"] + 1e-6
+    comparison._compare_datasets(
+        "grids/g",
+        ref_ds,
+        nudged,
+        report,
+        float_tolerance=comparison.GRID_FLOAT_TOLERANCE,
+    )
+    assert [d.variable for d in report.differences] == ["cell_theta"]

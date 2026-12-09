@@ -150,3 +150,46 @@ def test_add_grid_refuses_a_grid_that_assigns_other_cells(store, monkeypatch) ->
     with pytest.raises(ValueError, match="other cells"):
         add_grid(store)
     assert "grids" not in store.list_groups()
+
+
+def _without_cells_before(store, monkeypatch, epochs: int | None) -> None:
+    """Let add_grid read the group padded in its first ``epochs`` (all: None).
+
+    Padded epochs have no direction and no cell ID.
+    """
+    real = store.read_group
+
+    def read_group(group, **kwargs):
+        ds = real(group, **kwargs).compute()
+        n = epochs if epochs is not None else ds.sizes["epoch"]
+        padded = {}
+        for name in ("phi", "theta", _CELLS):
+            values = ds[name].copy()
+            values[:n] = np.nan
+            padded[name] = values
+        return ds.assign(padded)
+
+    monkeypatch.setattr(store, "read_group", read_group)
+
+
+def test_add_grid_refuses_a_group_without_cell_ids(store, monkeypatch) -> None:
+    assign_grid_cells_in_store(store, _GROUP, "equal_area", 10.0)
+    _drop_grids(store)
+    _without_cells_before(store, monkeypatch, None)
+
+    with pytest.raises(ValueError, match="no observation has a cell ID"):
+        add_grid(store)
+    assert "grids" not in store.list_groups()
+
+
+def test_add_grid_checks_from_the_first_epoch_with_cell_ids(store, monkeypatch) -> None:
+    assign_grid_cells_in_store(store, _GROUP, "equal_area", 10.0)
+    _drop_grids(store)
+    _without_cells_before(store, monkeypatch, 6)  # the first day
+    # Checking the first 6 epochs only would compare padding with padding.
+    monkeypatch.setattr(grid_storage, "_CHECKED_EPOCHS", 6)
+    other = create_hemigrid("equal_angle", angular_resolution=10.0)
+    monkeypatch.setattr(grid_storage, "create_hemigrid", lambda *a, **k: other)
+
+    with pytest.raises(ValueError, match="other cells"):
+        add_grid(store)

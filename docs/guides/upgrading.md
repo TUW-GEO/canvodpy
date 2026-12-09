@@ -289,6 +289,9 @@ All of these are replaced by one entry point: `canvodpy run`, or
   A gridded store written before gets its grid with the next gridded run,
   or with `canvod.store.add_grid`. Nothing changes for stores without grid
   assignment.
+- **`grids` and `canvod` are reserved names**: the stores keep their own
+  groups under them, so the site settings refuse a receiver or VOD
+  analysis named `grids` or `canvod`. Rename it in your settings.
 
 ---
 

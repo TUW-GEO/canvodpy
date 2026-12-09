@@ -235,6 +235,12 @@ def reference_store_group(reference_receiver: str, canopy_receiver: str) -> str:
 
 
 #: File format read by each reader format; ``rinex3_stripped`` reads RINEX 3.
+#: The top-level groups a store keeps for itself: its metadata
+#: (``canvod.store_metadata.RESERVED_GROUP``) and its grids
+#: (``canvod.store.grid_storage.GRIDS_GROUP``). A receiver or VOD analysis
+#: with one of these names would write its group onto them.
+RESERVED_STORE_GROUPS = frozenset({"canvod", "grids"})
+
 _FILE_FORMAT: dict[str, str] = {"rinex3_stripped": "rinex3"}
 
 #: Reader formats of canvodpy itself; plugins add more (:func:`reader_formats`).
@@ -406,6 +412,23 @@ class SiteConfig(_StrictModel):
                 stacklevel=2,
             )
         return data
+
+    @model_validator(mode="after")
+    def _no_reserved_group_names(self) -> SiteConfig:
+        """Refuse a receiver or VOD analysis named like a reserved store group."""
+        for kind, names in (
+            ("receiver", self.receivers),
+            ("VOD analysis", self.vod_analyses or {}),
+        ):
+            for name in names:
+                if name in RESERVED_STORE_GROUPS:
+                    msg = (
+                        f"The {kind} name '{name}' is reserved: the stores keep "
+                        f"their own groups under {sorted(RESERVED_STORE_GROUPS)}. "
+                        "Rename it"
+                    )
+                    raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def validate_paired_canopies_targets(self) -> SiteConfig:
