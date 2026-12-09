@@ -44,7 +44,12 @@ def _use(config, data: Path, stores: Path) -> Path:
 
 
 @pytest.fixture
-def two_days(rosalia_site, tmp_path):
+def two_days(rosalia_site, tmp_path, monkeypatch):
+    # One day per unit, so the run writes the next day while the caller
+    # works on the one before.
+    from canvodpy.orchestrator import memory_budget
+
+    monkeypatch.setattr(memory_budget, "MAX_UNIT_DAYS", 1)
     config, test_site = rosalia_site
     site = config.sites.sites[testing.SITE_KEY]
     site.receivers = dict(test_site._site_config.receivers)
@@ -54,7 +59,7 @@ def two_days(rosalia_site, tmp_path):
 def _pipeline():
     from canvodpy import Site
 
-    return Site(testing.SITE_KEY).pipeline(n_workers=2, days_per_batch=1)
+    return Site(testing.SITE_KEY).pipeline(n_workers=2)
 
 
 def _stored(store_path: Path) -> dict[str, set[str]]:

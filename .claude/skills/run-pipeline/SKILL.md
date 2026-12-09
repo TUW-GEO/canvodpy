@@ -60,7 +60,7 @@ runs, for example the repetitions of a benchmark. See
   doesn't fit the memory budget (`processing.params.max_memory_gb`, or
   the memory available at start). Tell the user the number; don't raise
   the budget for them. The `memory_budget` log line says when the budget
-  lowered the workers or `days_per_batch`
+  lowered the workers or the days per unit
   (`docs/guides/parallel-processing.md`).
 - `just store-info <site>` and `just store-log <site>` show what the
   store holds and its history.
