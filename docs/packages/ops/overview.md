@@ -151,7 +151,7 @@ Assigns each observation to the grid cell that contains its direction
 (`phi`, `theta`); an observation outside every cell gets NaN. The grid is built
 with `create_hemigrid` and its defaults (see
 [canvod-grids](../grids/overview.md)). Adds a `cell_id_<grid_name>` variable
-to the dataset, e.g. `cell_id_equal_area_2.0deg`; a run writes the grid
+to the dataset, for example `cell_id_equal_area_2.0deg`; a run writes the grid
 itself into the store as `grids/<grid_name>` (see
 [canvod-store](../store/overview.md#grids-and-analysis-results)).
 

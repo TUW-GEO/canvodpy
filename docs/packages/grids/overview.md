@@ -196,7 +196,7 @@ bounding boxes, not the true (curved or triangular) cell boundaries.
     `grid_to_dataset` converts `GridData` to an xarray Dataset: the cell
     centers, vertices and solid angles, and everything else the grid
     holds. `dataset_to_grid` gives the same grid back, for every grid
-    type. `grid_name` gives a grid's name, e.g. `equal_area_2.0deg`.
+    type. `grid_name` gives a grid's name, for example `equal_area_2.0deg`.
 
     To save a grid in a store and read it back, use `store_grid` and
     `load_grid` from [canvod-store](../store/overview.md#grids-and-analysis-results).

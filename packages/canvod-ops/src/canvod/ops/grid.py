@@ -192,7 +192,15 @@ def assign_grid_cells_in_store(
     variable = result.result["variable"]
     # The grid first, in a commit of its own: the store holds the grid of
     # every cell_id_<grid_name> it holds (#717)
-    from canvod.store.grid_storage import write_grid_once
+    # canvod-store is not a dependency of canvod-ops; whoever holds a store
+    # has it installed
+    try:
+        from canvod.store.grid_storage import write_grid_once
+    except ImportError as err:
+        raise ImportError(
+            "assign_grid_cells_in_store needs canvod-store: install it "
+            "with 'uv add canvod-store'"
+        ) from err
 
     write_grid_once(
         op._get_grid(), store, variable.removeprefix("cell_id_"), branch=branch
