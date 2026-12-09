@@ -255,12 +255,15 @@ def test_maintenance_while_two_runs_write(tmp_path, monkeypatch) -> None:
             maintained.append(_maintain(a))
 
     # Expiry and garbage collection (CLI) on one thread, rewrites of the
-    # manifests as fast as they go on this one.
+    # manifests on this one, every half second: often enough to land
+    # between the runs' commits, not so often that the S3 emulator gives
+    # up (back to back, RustFS answers some with InternalError).
     thread = threading.Thread(target=maintain)
     thread.start()
     while writing():
         store.compact_manifests()
         compactions += 1
+        time.sleep(0.5)
     thread.join(timeout=600)
     for run in runs:
         output, _ = run.communicate(timeout=900)
