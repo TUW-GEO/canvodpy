@@ -1,7 +1,5 @@
 """Test schema model serialization and round-trip."""
 
-import pytest
-
 from canvod.store_metadata.schema import (
     Creator,
     Environment,
@@ -44,14 +42,6 @@ class TestStoreMetadata:
         assert meta.identity.id == "test/gnss_store"
         assert meta.metadata_version == "1.0.0"
 
-    def test_round_trip_via_root_attrs(self):
-        meta = _make_minimal_metadata()
-        attrs = meta.to_root_attrs()
-        with pytest.warns(FutureWarning, match="read_metadata"):
-            restored = StoreMetadata.from_root_attrs(attrs)
-        assert restored.written_before_migration
-        assert restored.model_copy(update={"written_before_migration": False}) == meta
-
     def test_to_root_attrs_structure(self):
         meta = _make_minimal_metadata()
         attrs = meta.to_root_attrs()
@@ -64,7 +54,6 @@ class TestStoreMetadata:
         meta = _make_minimal_metadata()
         assert meta.publisher == Publisher()
         assert meta.environment == Environment()
-        assert meta.summaries.history == []
         assert meta.instruments.platform == "ground-based GNSS"
 
     def test_json_serialization(self):
@@ -72,7 +61,3 @@ class TestStoreMetadata:
         json_str = meta.model_dump_json()
         restored = StoreMetadata.model_validate_json(json_str)
         assert restored == meta
-
-    def test_from_root_attrs_missing_key(self):
-        with pytest.raises(KeyError):
-            StoreMetadata.from_root_attrs({})

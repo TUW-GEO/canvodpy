@@ -26,7 +26,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 from .identity import STORE_TYPES
 
@@ -684,23 +684,14 @@ class Summaries(BaseModel):
     temporal_resolution_s: float | None = Field(None)
     file_count: int | None = Field(None)
     store_size_mb: float | None = Field(None)
-    history: list[str] = Field(
-        default_factory=list,
-        description="Processing log entries (stores before ADR 0014 only)",
-    )
 
-    def __getattribute__(self, name: str) -> Any:
-        if name == "history":
-            # FutureWarning, which Python shows by default; pydantic's own
-            # field deprecation warns with DeprecationWarning only.
-            warnings.warn(
-                "summaries.history is left over from development and will be "
-                "removed with the next major version. The history of a store is "
-                "its commit log: show_metadata lists it.",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return super().__getattribute__(name)
+    @property
+    @removed(
+        "summaries.history was deprecated in v1.0.0 and removed in v2.0.0. "
+        "The history of a store is its commit log: show_metadata lists it."
+    )
+    def history(self) -> Any:
+        """Removed in v2.0.0. The history of a store is its commit log."""
 
 
 # ── Root model ──────────────────────────────────────────────────────────────
@@ -789,14 +780,15 @@ class StoreMetadata(BaseModel):
         return validate_existing(cls, data)
 
     @classmethod
-    @deprecated(
-        "StoreMetadata.from_root_attrs() is left over from development and will "
-        "be removed with the next major version. Use read_metadata(), which "
-        "reads every snapshot, also those written before the migration."
+    @removed(
+        "StoreMetadata.from_root_attrs() was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use read_metadata(), which reads every snapshot, also those written "
+        "before the migration."
     )
-    def from_root_attrs(cls, attrs: dict[str, Any]) -> StoreMetadata:
-        """Reconstruct from Zarr root attrs dict (the form before ADR 0014)."""
-        return cls._from_old_root_attrs(attrs)
+    def from_root_attrs(cls, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Use read_metadata(), which reads every snapshot, also
+        those written before the migration.
+        """
 
 
 # ── Repository metadata (ADR 0014) ──────────────────────────────────────────

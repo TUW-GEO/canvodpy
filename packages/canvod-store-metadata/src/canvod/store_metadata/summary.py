@@ -8,7 +8,6 @@ being fixed when the store is created.
 from __future__ import annotations
 
 import json
-import warnings
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -595,27 +594,18 @@ def receiver_groups(receivers: Mapping[str, str]) -> dict[str, set[str]]:
 
 
 def _groups_by_receiver(
-    receivers: Mapping[str, str] | Collection[str] | None, names: Collection[str]
+    receivers: Mapping[str, str] | None, names: Collection[str]
 ) -> dict[str, set[str]]:
     """Which of the group ``names`` belong to each receiver."""
     if receivers is None:
         return {}
     if not isinstance(receivers, Mapping):
-        warnings.warn(
-            "Receiver names without their types are left over from development "
-            "and will be removed with the next major version. Pass a mapping "
-            "of receiver name to type (canopy or reference).",
-            FutureWarning,
-            stacklevel=3,
+        msg = (
+            "Receiver names without their types were deprecated in v1.0.0 and "
+            "removed in v2.0.0. Pass a mapping of receiver name to type "
+            "(canopy or reference)."
         )
-        return {
-            receiver: {
-                name
-                for name in names
-                if name == receiver or name.startswith(f"{receiver}_")
-            }
-            for receiver in receivers
-        }
+        raise TypeError(msg)
     return {
         receiver: groups & set(names)
         for receiver, groups in receiver_groups(receivers).items()
@@ -623,7 +613,7 @@ def _groups_by_receiver(
 
 
 def summarize_root(
-    root: zarr.Group, receivers: Mapping[str, str] | Collection[str] | None = None
+    root: zarr.Group, receivers: Mapping[str, str] | None = None
 ) -> dict[str, Any]:
     """Dotted-key updates describing the data under ``root``.
 
@@ -735,7 +725,7 @@ def _summary_updates(
 def summarize_store(
     store_path: StoreLocation | Path | str,
     branch: str = "main",
-    receivers: Mapping[str, str] | Collection[str] | None = None,
+    receivers: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Metadata updates describing the data currently in a store.
 
@@ -749,9 +739,7 @@ def summarize_store(
         The receivers in ``instruments.receivers``, by name, with their type
         (``canopy`` or ``reference``). Each receiver with data in the store
         also gets its per-receiver fields updated, from the groups
-        :func:`receiver_groups` gives it. A collection of names without types
-        is deprecated; it matches the group named after a receiver and any
-        ``{receiver}_*`` group.
+        :func:`receiver_groups` gives it.
 
     Returns
     -------

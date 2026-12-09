@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import sys
 import textwrap
-import warnings
 from pathlib import Path
 from typing import Any
 
@@ -275,17 +274,6 @@ def format_summaries(meta: StoreMetadata) -> str:
     lines.append(_kv("Temporal res (s)", s.temporal_resolution_s))
     lines.append(_kv("File count", s.file_count))
     lines.append(_kv("Store size (MB)", s.store_size_mb))
-    # Only snapshots written before the migration have a stored history;
-    # the history of every other snapshot is its commit log.
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", FutureWarning)
-        history = s.history
-    if history:
-        lines.append("    History (stored before migration):")
-        for entry in history[-10:]:
-            lines.append(f"      {entry}")
-        if len(history) > 10:
-            lines.append(f"      ... +{len(history) - 10} older entries")
     return "\n".join(lines)
 
 

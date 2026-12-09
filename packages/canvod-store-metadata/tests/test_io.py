@@ -18,7 +18,6 @@ from canvod.store_metadata.io import (
     commit_with_rebase,
     metadata_exists,
     read_metadata,
-    update_metadata,
     write_metadata,
 )
 from canvod.store_metadata.schema import (
@@ -118,41 +117,6 @@ class TestIO:
 
     def test_metadata_exists_no_store(self, tmp_path):
         assert not metadata_exists(tmp_path / "nonexistent")
-
-    def test_update_metadata_refuses_repository_fields(self, tmp_path):
-        store_path = _create_store(tmp_path / "store")
-        write_metadata(store_path, _make_metadata())
-
-        with pytest.raises(ValueError, match="only by amendment"):
-            update_metadata(store_path, {"identity.title": "Another title"})
-        assert read_metadata(store_path).identity.title == "Test Store"
-
-    @pytest.mark.parametrize(
-        "key", ["temporal.updated", "summaries.file_count", "processing.software"]
-    )
-    def test_update_metadata_refuses_computed_fields(self, tmp_path, key):
-        store_path = _create_store(tmp_path / "store")
-        write_metadata(store_path, _make_metadata())
-        repo = icechunk.Repository.open(
-            icechunk.local_filesystem_storage(str(store_path))
-        )
-        tip = repo.lookup_branch("main")
-
-        with pytest.raises(ValueError, match=f"{key}.*computed by every commit"):
-            update_metadata(store_path, {key: 5})
-        assert repo.lookup_branch("main") == tip
-
-    def test_update_metadata_without_keys_commits(self, tmp_path):
-        store_path = _create_store(tmp_path / "store")
-        write_metadata(store_path, _make_metadata())
-        repo = icechunk.Repository.open(
-            icechunk.local_filesystem_storage(str(store_path))
-        )
-        tip = repo.lookup_branch("main")
-
-        update_metadata(store_path, {})
-
-        assert repo.lookup_branch("main") != tip
 
     def test_read_missing_raises(self, tmp_path):
         store_path = _create_store(tmp_path / "store")

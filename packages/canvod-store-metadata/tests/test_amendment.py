@@ -8,11 +8,9 @@ import zarr
 
 from canvod.store_metadata import (
     amend_metadata,
-    apply_updates,
     check_receivers,
     check_vod_analyses,
     read_metadata,
-    update_metadata,
     write_metadata,
 )
 from canvod.store_metadata.schema import (
@@ -261,18 +259,6 @@ class TestFailedCommit:
 
         _amend(path, {"identity.title": "Fangorn GNSS"})
         assert len(_repository(path)["amendments"]) == 1
-
-
-class TestDeprecations:
-    def test_update_metadata_warns_and_names_amend_metadata(self, tmp_path):
-        path = _store(tmp_path)
-        with pytest.warns(FutureWarning, match="amend_metadata"):
-            update_metadata(path, {})
-
-    def test_apply_updates_warns_and_still_works(self):
-        with pytest.warns(FutureWarning, match="amend_metadata"):
-            updated = apply_updates(_metadata(), {"identity.title": "x"})
-        assert updated.identity.title == "x"
 
 
 def test_an_amended_vod_stores_hash_covers_gnss_content_hash():
