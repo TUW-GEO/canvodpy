@@ -3,36 +3,39 @@
 from __future__ import annotations
 
 import os
-import warnings
-from typing import Literal
+from typing import ClassVar, Literal
 
 import psutil
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .base import _StrictModel
 
 #: Old names of ephemeris sources, to their current names. ``final`` became
-#: ``precise`` in v1.1.0 (ADR 0023); the old name works until v2.0.0.
+#: ``precise`` in v1.1.0 (ADR 0023) and was removed from the settings in
+#: v2.0.0. A store that recorded the old name still matches a run with the
+#: new one (``canvod.store_metadata.content``).
 RENAMED_EPHEMERIS_SOURCES = {"final": "precise"}
 
 
-def current_ephemeris_source[T](value: T) -> T | Literal["precise"]:
-    """The current name of the ephemeris source ``value``; an old name warns.
+def current_ephemeris_source[T](value: T) -> T:
+    """The ephemeris source ``value``; the removed old name ``final`` raises.
 
     Any other value is returned unchanged for the settings model to check.
+
+    Raises
+    ------
+    ValueError
+        If ``value`` is ``final``, the name of ``precise`` before v1.1.0.
     """
     if value not in RENAMED_EPHEMERIS_SOURCES:
         return value
-    warnings.warn(
-        "The ephemeris source 'final' is now called 'precise': orbits and "
-        "clocks of an analysis center, as final or rapid products "
-        "(processing.aux_data.product_type). The old name will be removed "
-        "with the next major version. Write ephemeris_source: precise in "
-        "your settings.",
-        FutureWarning,
-        stacklevel=2,
+    msg = (
+        "The ephemeris source 'final' was deprecated in v1.1.0 and removed in "
+        "v2.0.0. It is called 'precise' now: orbits and clocks of an analysis "
+        "center, as final or rapid products (processing.aux_data.product_type). "
+        "Write ephemeris_source: precise in your settings."
     )
-    return "precise"
+    raise ValueError(msg)
 
 
 class ProcessingParams(_StrictModel):
@@ -42,6 +45,16 @@ class ProcessingParams(_StrictModel):
     -----
     This is a Pydantic model for configuration validation.
     """
+
+    removed_keys: ClassVar[dict[str, str]] = {
+        "days_per_batch": (
+            "The setting 'processing.params.days_per_batch' was "
+            "deprecated in v1.0.0 and removed in v2.0.0. A run derives "
+            "its days per unit from the memory budget: set "
+            "'processing.params.max_memory_gb' to change it, and remove "
+            "'days_per_batch' from your settings."
+        ),
+    }
 
     resource_mode: Literal["auto", "manual"] = Field(
         "auto",
@@ -134,15 +147,6 @@ class ProcessingParams(_StrictModel):
             "'paired': only process dates where both receivers in an analysis pair have data."
         ),
     )
-    days_per_batch: int | None = Field(
-        None,
-        ge=1,
-        le=30,
-        description=(
-            "Deprecated: a run derives its days per unit from the memory "
-            "budget (ADR 0021). If set, a unit has at most this many days."
-        ),
-    )
     max_memory_gb: float | None = Field(
         None,
         gt=0,
@@ -188,8 +192,7 @@ class ProcessingParams(_StrictModel):
             "product type under aux_data). 'broadcast': use the broadcast "
             "ephemeris the receiver recorded: the SatVisibility angles of SBF "
             "files, or for RINEX files the receiver's navigation files "
-            "(nav_directory); no SP3/CLK download. 'final' is a deprecated "
-            "name for 'precise'."
+            "(nav_directory); no SP3/CLK download."
         ),
     )
     store_sbf_raw_observables: bool = Field(
@@ -215,30 +218,10 @@ class ProcessingParams(_StrictModel):
         ),
     )
 
-    @model_validator(mode="before")
+    @field_validator("ephemeris_source", mode="before")
     @classmethod
-    def _warn_days_per_batch(cls, data: object) -> object:
-        if isinstance(data, dict) and data.get("days_per_batch") is not None:
-            warnings.warn(
-                "The processing setting 'days_per_batch' is left over from "
-                "development and will be removed with the next major version. "
-                "A run derives its days per unit from the memory budget "
-                "(max_memory_gb); until then the setting caps them. Remove it "
-                "from your settings.",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return data
-
-    @model_validator(mode="before")
-    @classmethod
-    def _rename_final_ephemeris(cls, data: object) -> object:
-        if isinstance(data, dict) and "ephemeris_source" in data:
-            data = {
-                **data,
-                "ephemeris_source": current_ephemeris_source(data["ephemeris_source"]),
-            }
-        return data
+    def _refuse_final_ephemeris(cls, value: object) -> object:
+        return current_ephemeris_source(value)
 
     @model_validator(mode="after")
     def validate_resource_mode(self) -> ProcessingParams:

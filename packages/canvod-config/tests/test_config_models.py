@@ -51,24 +51,6 @@ class TestMetadataConfig:
         )
         assert m.author == "Test User"
 
-    def test_store_description_defaults_to_none(self):
-        m = MetadataConfig(
-            author="Test User",
-            email="test@example.com",
-            institution="Test Uni",
-        )
-        assert m.store_description is None
-
-    def test_store_description_is_deprecated_but_still_read(self):
-        with pytest.warns(FutureWarning, match=r"sites\.<name>\.store_description"):
-            m = MetadataConfig(
-                author="Test User",
-                email="test@example.com",
-                institution="Test Uni",
-                store_description="A reference store for TestSite.",
-            )
-        assert m.store_description == "A reference store for TestSite."
-
     def test_invalid_email_raises(self):
         with pytest.raises(ValidationError, match="email"):
             MetadataConfig(
@@ -188,31 +170,8 @@ class TestProcessingParams:
         with pytest.raises(ValidationError):
             ProcessingParams(resource_mode="manual", n_max_threads=101)  # le=100
 
-    def test_days_per_batch_is_deprecated(self):
-        with pytest.warns(FutureWarning, match="days_per_batch"):
-            params = ProcessingParams(days_per_batch=3)
-        assert params.days_per_batch == 3
-
     def test_precise_ephemeris_is_the_default(self):
         assert ProcessingParams().ephemeris_source == "precise"
-
-    def test_final_is_a_deprecated_name_for_precise(self):
-        with pytest.warns(FutureWarning, match="'final'.*'precise'"):
-            params = ProcessingParams(ephemeris_source="final")
-        assert params.ephemeris_source == "precise"
-
-    def test_without_days_per_batch_nothing_warns(self):
-        import warnings
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", FutureWarning)
-            assert ProcessingParams().days_per_batch is None
-
-    def test_days_per_batch_bounds(self):
-        with pytest.raises(ValidationError):
-            ProcessingParams(days_per_batch=0)  # ge=1
-        with pytest.raises(ValidationError):
-            ProcessingParams(days_per_batch=31)  # le=30
 
     def test_nice_priority_bounds(self):
         with pytest.raises(ValidationError):
@@ -361,35 +320,9 @@ class TestReceiverConfig:
         )
         assert rc.paired_canopies == ["canopy_01", "canopy_02"]
 
-    def test_scs_from_deprecated_migrates(self):
-        import warnings
-
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-            rc = ReceiverConfig(type="reference", directory="ref/raw", scs_from="all")
-        assert any(issubclass(x.category, FutureWarning) for x in w)
-        assert rc.paired_canopies == "all"
-
     def test_recipe_only_is_valid(self):
         rc = ReceiverConfig(type="canopy", directory="can/raw", recipe="fangorn_canopy")
         assert rc.recipe == "fangorn_canopy"
-        assert rc.naming is None
-
-    def test_naming_is_deprecated(self):
-        with pytest.warns(FutureWarning, match="receiver setting 'naming'.*recipe"):
-            rc = ReceiverConfig(
-                type="canopy", directory="can/raw", naming={"source_pattern": "auto"}
-            )
-        assert rc.naming == {"source_pattern": "auto"}
-        assert rc.recipe is None
-
-    def test_site_naming_is_deprecated(self):
-        with pytest.warns(FutureWarning, match="site setting 'naming'.*recipe"):
-            SiteConfig(
-                gnss_site_data_root="/data",
-                receivers={"canopy_01": {"type": "canopy", "directory": "c"}},
-                naming={"site_id": testing.SITE_ID, "agency": testing.AGENCY},
-            )
 
 
 # ===================================================================
@@ -467,16 +400,6 @@ class TestSiteConfig:
         site = self._make_site()
         with pytest.raises(ValueError, match="only applies to reference"):
             site.resolve_paired_canopies("canopy_01")
-
-    def test_resolve_scs_from_deprecated(self):
-        import warnings
-
-        site = self._make_site()
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-            result = site.resolve_scs_from("reference_01")
-        assert any(issubclass(x.category, FutureWarning) for x in w)
-        assert result == ["canopy_01"]
 
     def test_paired_canopies_references_nonexistent_canopy_raises(self):
         with pytest.raises(ValidationError, match="not a canopy receiver"):
@@ -638,28 +561,6 @@ class TestStorageConfig:
         assert vod == tmp_path / "fangorn" / "vod"
         assert rollup == tmp_path / "fangorn" / "rollup"
 
-    def test_deprecated_get_rinex_store_path(self, tmp_path):
-        import warnings
-
-        sc = StorageConfig(stores_root_dir=tmp_path)
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-            result = sc.get_rinex_store_path("fangorn")
-        assert any(issubclass(x.category, FutureWarning) for x in w)
-        assert result == tmp_path / "fangorn" / "gnss"
-
-    def test_vod_store_strategy_deprecated(self, tmp_path):
-        with pytest.warns(FutureWarning, match="'vod_store_strategy' is left over"):
-            StorageConfig(stores_root_dir=tmp_path, vod_store_strategy="overwrite")
-
-    def test_vod_store_strategy_unset_no_warning(self, tmp_path):
-        import warnings
-
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", FutureWarning)
-            sc = StorageConfig(stores_root_dir=tmp_path)
-        assert sc.vod_store_strategy is None
-
     @pytest.mark.parametrize(
         ("url", "root"),
         [
@@ -722,18 +623,6 @@ class TestIcechunkConfig:
         assert ic.manifest_splitting_enabled is True
         assert ic.manifest_preload_max_refs == 10_000
         assert ic.manifest_preload_max_arrays_to_scan == 500
-
-    def test_zarr_async_concurrency_deprecated(self):
-        """The Zarr write cap is deprecated and has no effect (#188)."""
-        with pytest.warns(FutureWarning, match="'zarr_async_concurrency' is left over"):
-            ic = IcechunkConfig(zarr_async_concurrency=2)
-        assert ic.zarr_async_concurrency == 2
-
-    def test_zarr_async_concurrency_unset_no_warning(self):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", FutureWarning)
-            ic = IcechunkConfig()
-        assert ic.zarr_async_concurrency is None
 
     def test_compression_level_bounds(self):
         with pytest.raises(ValidationError):

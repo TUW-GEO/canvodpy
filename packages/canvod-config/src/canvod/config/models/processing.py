@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import warnings
+from typing import Any
 
 from pydantic import Field, model_validator
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 from .aux_data import PRECISE_ONLY_SETTINGS, AuxDataConfig
 from .base import _StrictModel
@@ -94,19 +95,17 @@ class ProcessingConfig(_StrictModel):
         return self
 
     @property
-    @deprecated(
-        "ProcessingConfig.processing is left over from development and will be removed with the next major version. "
-        "Use ProcessingConfig.params instead."
+    @removed(
+        "ProcessingConfig.processing was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use ProcessingConfig.params instead."
     )
-    def processing(self) -> ProcessingParams:
-        """Deprecated: use .params instead."""
-        return self.params
+    def processing(self) -> Any:
+        """Removed in v2.0.0: use ``params``."""
 
     @property
-    @deprecated(
-        "ProcessingConfig.compression is left over from development and will be removed with the next major version. "
-        "Use ProcessingConfig.netcdf_compression instead."
+    @removed(
+        "ProcessingConfig.compression was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use ProcessingConfig.netcdf_compression instead."
     )
-    def compression(self) -> NetcdfCompressionConfig:
-        """Deprecated: use .netcdf_compression instead."""
-        return self.netcdf_compression
+    def compression(self) -> Any:
+        """Removed in v2.0.0: use ``netcdf_compression``."""

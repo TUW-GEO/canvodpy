@@ -236,7 +236,7 @@ measured keeping only `SNR`; keeping more observables
 `max_memory_gb` with that margin. The run writes
 its sizes to the log (`memory_budget`): the workers, the days per unit
 (`unit_days`) and what set them (`unit_limit`: `memory`,
-`max_unit_days`, `days_to_run`, or the deprecated `days_per_batch`),
+`max_unit_days` or `days_to_run`),
 the tasks per day and per worker, the estimated peak of a worker and
 the task that sets it (`worker_peak_gb`, `worker_peak_task`: `read`,
 `prepare` or `vod`), as a warning when the budget lowered

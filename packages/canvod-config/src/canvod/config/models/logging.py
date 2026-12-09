@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import warnings
 from pathlib import Path
+from typing import Any, ClassVar
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 from .base import _StrictModel
 
@@ -23,6 +23,15 @@ class LoggingConfig(_StrictModel):
     -----
     This is a Pydantic model for configuration validation.
     """
+
+    removed_keys: ClassVar[dict[str, str]] = {
+        "log_file_name": (
+            "The setting 'processing.logging.log_file_name' was "
+            "deprecated in v1.0.0 and removed in v2.0.0. It had no "
+            "effect: the log files have fixed names under 'log_dir'. "
+            "Remove it from your settings."
+        ),
+    }
 
     log_dir: Path | None = Field(
         None,
@@ -40,33 +49,12 @@ class LoggingConfig(_StrictModel):
             "own files, with its process ID in the name."
         ),
     )
-    log_file_name: str | None = Field(
-        None,
-        description=(
-            "Left over from development; has no effect. Removed with the next "
-            "major version."
-        ),
-    )
     log_path_depth: int = Field(
         6,
         ge=1,
         le=20,
         description="Number of path components to include in log file references",
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _warn_log_file_name(cls, data: object) -> object:
-        if isinstance(data, dict) and data.get("log_file_name") is not None:
-            warnings.warn(
-                "The logging setting 'log_file_name' is left over from development "
-                "and will be removed with the next major version. "
-                "It has no effect: the log files have fixed names under 'log_dir'. "
-                "Remove it from your settings.",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return data
 
     @field_validator("log_dir", mode="before")
     @classmethod
@@ -105,14 +93,9 @@ class LoggingConfig(_StrictModel):
         self.log_dir.mkdir(parents=True, exist_ok=True)
         return self.log_dir
 
-    @deprecated(
-        "`LoggingConfig.get_log_file` is left over from development and will be "
-        "removed with the next major version. Use `get_log_dir` instead."
+    @removed(
+        "`LoggingConfig.get_log_file` was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use `get_log_dir` instead: the log files have fixed names in it."
     )
-    def get_log_file(self) -> Path:
-        """Return a file path in the log folder.
-
-        .. deprecated::
-            Use :meth:`get_log_dir` instead.
-        """
-        return self.get_log_dir() / (self.log_file_name or "canvodpy.log")
+    def get_log_file(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0: use :meth:`get_log_dir`."""

@@ -1,7 +1,7 @@
 """Shared base class for all canvodpy config models."""
 
 import difflib
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
@@ -11,11 +11,17 @@ class _StrictModel(BaseModel):
     """Base for all config models: forbids unknown keys so YAML typos are caught.
 
     An unknown key fails validation with the closest allowed key as a
-    suggestion and the list of allowed keys. Nothing is corrected
-    automatically: the settings file must be fixed.
+    suggestion and the list of allowed keys. A key a major version removed
+    (:attr:`removed_keys`) fails with its own message instead: when it was
+    deprecated and removed, and what replaces it (ADR 0027). Nothing is
+    corrected automatically: the settings file must be fixed.
     """
 
     model_config = ConfigDict(extra="forbid")
+
+    #: Keys of this model that a major version removed, each with the
+    #: message a settings file that still has it fails with.
+    removed_keys: ClassVar[dict[str, str]] = {}
 
     @model_validator(mode="wrap")
     @classmethod
@@ -38,6 +44,16 @@ class _StrictModel(BaseModel):
         error_type = PydanticCustomError(err["type"], err["msg"])
         if err["type"] == "extra_forbidden" and len(err["loc"]) == 1:
             key = str(err["loc"][0])
+            if key in cls.removed_keys:
+                return {
+                    "type": PydanticCustomError(
+                        "removed_setting",
+                        "{message}",
+                        {"message": cls.removed_keys[key]},
+                    ),
+                    "loc": err["loc"],
+                    "input": err["input"],
+                }
             allowed = list(cls.model_fields)
             match = difflib.get_close_matches(key, allowed, n=1)
             hint = f" Did you mean '{match[0]}'?" if match else ""

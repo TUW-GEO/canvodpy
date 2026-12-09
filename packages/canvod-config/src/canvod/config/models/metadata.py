@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import EmailStr, Field, field_validator, model_validator
+from typing import ClassVar
+
+from pydantic import EmailStr, Field, field_validator
 
 from .base import _StrictModel
 
@@ -14,6 +16,15 @@ class MetadataConfig(_StrictModel):
     -----
     This is a Pydantic model for configuration validation.
     """
+
+    removed_keys: ClassVar[dict[str, str]] = {
+        "store_description": (
+            "The setting 'processing.metadata.store_description' was "
+            "deprecated in v1.0.0 and removed in v2.0.0. Set "
+            "'store_description' on each site instead "
+            "(sites.<name>.store_description)."
+        ),
+    }
 
     author: str = Field(
         ...,
@@ -100,13 +111,6 @@ class MetadataConfig(_StrictModel):
             "the store id it gives the store's id in the STAC catalog."
         ),
     )
-    store_description: str | None = Field(
-        None,
-        description=(
-            "Deprecated: one description for the stores of every site. Use "
-            "sites.<name>.store_description instead."
-        ),
-    )
     initials: str | None = Field(
         None,
         description=(
@@ -123,23 +127,6 @@ class MetadataConfig(_StrictModel):
             "false they are recorded as null, for stores that are published."
         ),
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _warn_store_description(cls, data: object) -> object:
-        if isinstance(data, dict) and data.get("store_description") is not None:
-            import warnings
-
-            warnings.warn(
-                "The setting 'processing.metadata.store_description' is left "
-                "over from development and will be removed with the next major "
-                "version: it gives the stores of every site the same "
-                "description. Set 'store_description' on each site instead "
-                "(sites.<name>.store_description).",
-                FutureWarning,
-                stacklevel=2,
-            )
-        return data
 
     def to_attrs_dict(self) -> dict[str, str]:
         """Convert to a dictionary for xarray attributes.
