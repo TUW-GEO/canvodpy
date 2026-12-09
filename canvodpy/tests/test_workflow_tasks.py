@@ -453,6 +453,7 @@ class TestProcessDay:
             [RunUnit(days={"2025001": ("canopy_01", "reference_01_canopy_01")})]
         )
         pipeline.failed_receiver_days = ()
+        pipeline.failed_updates = ()
         site = MagicMock()
         site.pipeline.return_value = pipeline
         with patch("canvodpy.api.Site", return_value=site) as site_cls:

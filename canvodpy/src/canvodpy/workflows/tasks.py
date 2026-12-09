@@ -17,7 +17,8 @@ A daily run calls them in this order::
 from __future__ import annotations
 
 import datetime
-from typing import Any
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import structlog
@@ -28,6 +29,9 @@ from canvod.utils.tools import YYYYDOY, removed
 from canvodpy.orchestrator.discovery import (
     DiscoveredFile,
 )
+
+if TYPE_CHECKING:
+    from canvodpy.orchestrator.derived_updates import UpdateFailure
 
 logger = structlog.get_logger(__name__)
 
@@ -441,6 +445,18 @@ def process_sbf(*args: object, **kwargs: object) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _raise_on_failed_updates(site: str, failures: Sequence[UpdateFailure]) -> None:
+    """Raise if a derived-store updater failed, so the task is retried.
+
+    The source store holds the day; a retry finds it stored and calls the
+    updaters again only for what it writes (ADR 0028).
+    """
+    if failures:
+        lines = "; ".join(failure.describe() for failure in failures)
+        msg = f"Derived-store updates of {site} failed: {lines}; see the log"
+        raise RuntimeError(msg)
+
+
 def process_day(site: str, yyyydoy: str) -> dict:
     """Process one day of all receivers of a site and write the GNSS store.
 
@@ -469,9 +485,9 @@ def process_day(site: str, yyyydoy: str) -> dict:
     ------
     RuntimeError
         If nothing was processed for the day (e.g. no files, or the
-        auxiliary data could not be downloaded), or a receiver-day failed
-        (#334), so an orchestrator retries the task; the log of the run
-        gives the reason.
+        auxiliary data could not be downloaded), a receiver-day failed
+        (#334), or a derived-store updater failed (ADR 0028), so an
+        orchestrator retries the task; the log of the run gives the reason.
     """
     from canvodpy.api import Site
 
@@ -491,6 +507,7 @@ def process_day(site: str, yyyydoy: str) -> dict:
         failed = ", ".join(f"{r} {d}" for r, d in pipeline.failed_receiver_days)
         msg = f"Failed receiver-days of {site}: {failed}; see the log"
         raise RuntimeError(msg)
+    _raise_on_failed_updates(site, pipeline.failed_updates)
 
     return {"site": site, "yyyydoy": day, "groups": groups}
 
@@ -656,6 +673,13 @@ def calculate_vod(site: str, yyyydoy: str) -> dict:
     dict
         ``{"site", "yyyydoy", "analyses": {name: {"mean_vod", "std_vod",
         "n_epochs"}}}``
+
+    Raises
+    ------
+    RuntimeError
+        If a derived-store updater failed on the day's VOD commit (ADR
+        0028), so an orchestrator retries the task; the VOD store holds
+        the day.
     """
     from canvodpy.api import Site
 
@@ -669,7 +693,9 @@ def calculate_vod(site: str, yyyydoy: str) -> dict:
     end_time = datetime.datetime.combine(day_date, datetime.time.max)
 
     logger.info("calculate_vod: %s %s", site, date_obj.to_str())
-    results = Site(site).vod.compute_bulk_all(start=start_time, end=end_time)
+    vod = Site(site).vod
+    results = vod.compute_bulk_all(start=start_time, end=end_time)
+    _raise_on_failed_updates(site, vod.failed_updates)
 
     analyses_result: dict[str, dict] = {}
     for analysis_name, vod_ds in results.items():

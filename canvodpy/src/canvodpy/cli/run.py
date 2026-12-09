@@ -262,7 +262,7 @@ DAYS_PER_BATCH_REMOVED = (
     "sizes its units of days from max_memory_gb; remove the option."
 )
 
-#: Exit code of a run that finished with failed receiver-days (#334). 2 is taken: typer exits with 2 on a usage error.
+#: Exit code of a run that finished with failed receiver-days (#334) or failed derived-store updates (ADR 0028). 2 is taken: typer exits with 2 on a usage error.
 EXIT_DAYS_FAILED = 3
 
 
@@ -274,6 +274,18 @@ def _report_failed_days(failed: list[tuple[str, str, str]]) -> None:
         f"{len(failed)} {noun} failed: {days}. The log says why (human/errors.log).",
         file=sys.stderr,
     )
+
+
+def _report_failed_updates(failed: list[tuple[str, str]]) -> None:
+    """Name the derived-store updates of a run that failed, on stderr (ADR 0028)."""
+    noun = "update" if len(failed) == 1 else "updates"
+    print(
+        f"{len(failed)} derived-store {noun} failed; the stores hold the days, "
+        "the derived stores lag behind. The log says why (human/errors.log).",
+        file=sys.stderr,
+    )
+    for site_name, line in failed:
+        print(f"  {site_name}: {line}", file=sys.stderr)
 
 
 def _discovery_callbacks(
@@ -418,6 +430,7 @@ def _process_days(
     total_days = 0
     total_vod = 0
     failed_days: list[tuple[str, str, str]] = []
+    failed_updates: list[tuple[str, str]] = []
     t_total = time.perf_counter()
 
     from canvodpy.orchestrator.resources import PipelineRunLock
@@ -547,6 +560,9 @@ def _process_days(
                 (site_name, receiver, day)
                 for receiver, day in pipeline.failed_receiver_days
             )
+            failed_updates.extend(
+                (site_name, failure.describe()) for failure in pipeline.failed_updates
+            )
             emit_run_summary(site=site_name, days=site_days, vod_results=site_vod)
         except Exception:
             # See module docstring / logging/run_context.py: this runs
@@ -575,6 +591,9 @@ def _process_days(
 
     if failed_days:
         _report_failed_days(failed_days)
+    if failed_updates:
+        _report_failed_updates(failed_updates)
+    if failed_days or failed_updates:
         return EXIT_DAYS_FAILED
     return 0
 

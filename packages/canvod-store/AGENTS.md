@@ -12,6 +12,7 @@ guide).
 | `manager.py` | `GnssResearchSite`: a site's observation and VOD stores |
 | `viewer.py` | `IcechunkStoreViewer`: inspection and summaries |
 | `comparison.py` | `compare_stores`, `StoreComparison`: compare two stores with `xarray.testing` within fixed, science-based tolerances; every attribute except `VOLATILE_ATTRIBUTES` must match (spec #318) |
+| `derived.py` | `DerivedStoreUpdater`, `StoreCommit`: the contract of derived-store updater plugins (ADR 0028); canvodpy calls them, this package never does |
 | `zarr_concurrency.py` | Zarr async concurrency cap (shared or network mounts) |
 
 Background: `docs/packages/store/overview.md`,

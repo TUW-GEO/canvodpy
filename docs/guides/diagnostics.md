@@ -95,6 +95,7 @@ Most failures don't stop a run. The run logs an error event and goes on:
 | `icechunk_write_failed` | Writing one receiver and day to the GNSS store | Goes on with the next receiver |
 | `read_back_failed` | Reading a written day back from the GNSS store | Goes on with the next receiver |
 | `vod_failed` | Computing the VOD of one receiver pair and day (`canvodpy run` only) | Goes on with the next pair |
+| `derived_store_update_failed` | A derived-store updater plugin, after a commit (ADR 0028) | Goes on with the next updater and unit; the GNSS and VOD stores hold the days |
 
 These events carry the date (`date` or `date_key`) and the receiver, and
 `human/errors.log` holds their tracebacks.
@@ -103,6 +104,9 @@ After `receiver_all_tasks_failed`, `icechunk_write_failed` and
 `read_back_failed`, the receiver-day counts as failed: `canvodpy run`
 names it at the end and exits with code 3, and `process_day` raises an
 error.
+After `derived_store_update_failed`, `canvodpy run` names the updater and
+its package at the end and exits with code 3 too, and `process_day` and
+`calculate_vod` raise an error.
 
 When a store write or read fails with a file system or Icechunk error,
 for example because a network drive lost its connection, the run tries

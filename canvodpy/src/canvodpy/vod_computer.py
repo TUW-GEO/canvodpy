@@ -51,7 +51,13 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import structlog
 
+from canvod.store.derived import StoreCommit
 from canvod.utils.tools import RemovedError, removed
+from canvodpy.orchestrator.derived_updates import (
+    UpdateFailure,
+    update_derived_stores,
+    updaters_installed,
+)
 from canvodpy.orchestrator.vod_phase import (
     VOD_UNIT_DAYS,
     VodPair,
@@ -189,9 +195,19 @@ class VodComputer:
         self._calculator_name = calculator
         self._calculator_params = calculator_params
         self._rechunk = rechunk or {"epoch": 17280, "sid": -1}
+        self._failed_updates: list[UpdateFailure] = []
         self.log = structlog.get_logger(__name__).bind(
             site=site.name, calculator=calculator
         )
+
+    @property
+    def failed_updates(self) -> tuple[UpdateFailure, ...]:
+        """Derived-store updaters that raised on this object's VOD commits.
+
+        In the order they failed; empty with no updater installed (ADR
+        0028). The VOD store holds the days either way.
+        """
+        return tuple(self._failed_updates)
 
     @property
     def calculator_name(self) -> str:
@@ -490,16 +506,41 @@ class VodComputer:
         ):
             # A unit plans from the stores' tips each time, so a transient
             # store error or a lost conflict redoes it, not lose its days.
-            report.extend(
-                call_with_store_retries(
-                    partial(phase.run_unit, unit),
-                    logger=self.log,
-                    first=str(YYYYDOY.from_date(unit[0].astype(object))),
-                    last=str(YYYYDOY.from_date(unit[-1].astype(object))),
-                    op="vod_unit",
-                )
+            unit_report = call_with_store_retries(
+                partial(phase.run_unit, unit),
+                logger=self.log,
+                first=str(YYYYDOY.from_date(unit[0].astype(object))),
+                last=str(YYYYDOY.from_date(unit[-1].astype(object))),
+                op="vod_unit",
             )
+            self._update_derived_stores(unit_report)
+            report.extend(unit_report)
         return report
+
+    def _update_derived_stores(self, unit_report: VodUnitReport) -> None:
+        """Call the derived-store updaters with a committed unit (ADR 0028)."""
+        written = {name: days for name, days in unit_report.written.items() if days}
+        if not written or unit_report.snapshot_id is None:
+            return
+        if not updaters_installed():
+            return
+        commit = StoreCommit(
+            site=self._site.name,
+            store="vod",
+            store_path=self._site.vod_store_path,
+            snapshot_id=unit_report.snapshot_id,
+            days=tuple(
+                sorted(
+                    {
+                        day.astype("M8[D]").astype(object)
+                        for days in written.values()
+                        for day in days
+                    }
+                )
+            ),
+            groups=tuple(f"{self._calculator_name}/{name}" for name in sorted(written)),
+        )
+        self._failed_updates.extend(update_derived_stores(commit, log=self.log))
 
     def gnss_days(
         self,

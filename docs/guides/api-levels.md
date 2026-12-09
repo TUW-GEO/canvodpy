@@ -73,8 +73,10 @@ it stops, for example on an error in the options or the settings. When it finish
 failed receiver-days and exits with 3;
 [What the run does when something fails](diagnostics.md#what-the-run-does-when-something-fails)
 lists the reasons. A receiver-day that is written though some of its
-files failed counts as written. In Python,
-`pipeline.failed_receiver_days` lists the failed receiver-days.
+files failed counts as written. It also exits with 3
+when an installed [derived-store updater](plugins.md#derived-store-updaters)
+failed. In Python, `pipeline.failed_receiver_days` lists the failed
+receiver-days and `pipeline.failed_updates` the failed updates.
 
 !!! example "Try it in a notebook"
 

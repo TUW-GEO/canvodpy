@@ -144,3 +144,4 @@ grayscale
 anonymized
 [Ff]uzzers?
 [Aa]theris
+[Uu]pdaters?

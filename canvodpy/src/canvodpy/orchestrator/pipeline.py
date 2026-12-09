@@ -21,7 +21,7 @@ from concurrent.futures import (
 )
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 from itertools import zip_longest
 from pathlib import Path
@@ -43,6 +43,7 @@ from canvod.ops import preprocess_files
 from canvod.preflight import CanVODFilename
 from canvod.readers import MatchedDirs
 from canvod.store import GnssResearchSite
+from canvod.store.derived import StoreCommit
 from canvod.store.prepare import NO_POSITION_ATTR
 from canvod.store.store import _with_run_id
 from canvod.store_metadata import (
@@ -70,6 +71,11 @@ from canvod.utils.tools import (
     removed_argument,
 )
 from canvodpy.logging.logging_config import active_log_dir, ensure_file_logging
+from canvodpy.orchestrator.derived_updates import (
+    UpdateFailure,
+    update_derived_stores,
+    updaters_installed,
+)
 from canvodpy.orchestrator.discovery import (
     ReceiverDay,
     check_receivers,
@@ -166,6 +172,13 @@ class _DayTasks:
     task_descriptors: list[tuple]
     receiver_file_map: list[tuple[str, list[Path]]]
     canonical_names: dict[Path, str]
+
+
+def _date_of(date_key: str) -> date:
+    """The calendar day of a ``YYYYDOY`` date key."""
+    day = YYYYDOY.from_str(date_key).date
+    assert day is not None, "a YYYYDOY key always has a date"
+    return day
 
 
 def _matched_dirs(
@@ -2316,6 +2329,7 @@ class PipelineOrchestrator:
                 ]
                 doys_succeeded = len(stored)
                 doys_failed = len(batch) - doys_succeeded
+                self._update_derived_stores(batch_date_keys)
                 if stored:
                     yield stored
 
@@ -2778,6 +2792,10 @@ class PipelineOrchestrator:
     #: YYYYDOY)``. A class default, so an orchestrator made without
     #: ``__init__`` (tests) has it too.
     _failed_receiver_days: tuple[tuple[str, str], ...] = ()
+    # Receiver-days written and not yet passed to the derived-store
+    # updaters; taken per unit by _update_derived_stores.
+    _written_receiver_days: tuple[tuple[str, str], ...] = ()
+    _failed_updates: tuple[UpdateFailure, ...] = ()
     # Receiver-days finish in the batch thread, the day-writer thread and
     # the thread preparing the next batch.
     _finish_lock = threading.Lock()
@@ -2794,6 +2812,43 @@ class PipelineOrchestrator:
         """
         return self._failed_receiver_days
 
+    @property
+    def failed_updates(self) -> tuple[UpdateFailure, ...]:
+        """Derived-store updaters that raised on this run's GNSS commits.
+
+        In the order they failed; empty with no updater installed (ADR
+        0028). The GNSS store holds the days either way.
+        """
+        return self._failed_updates
+
+    def _update_derived_stores(self, date_keys: Sequence[str]) -> None:
+        """Call the derived-store updaters with the unit's written days.
+
+        ``date_keys`` are the unit's days; only receiver-days written by
+        this run count. Nothing is called if the unit wrote nothing.
+        """
+        with self._finish_lock:
+            keys = set(date_keys)
+            written = [rd for rd in self._written_receiver_days if rd[1] in keys]
+            self._written_receiver_days = tuple(
+                rd for rd in self._written_receiver_days if rd[1] not in keys
+            )
+        if not written or not updaters_installed():
+            return
+        store = self.site.gnss_store
+        commit = StoreCommit(
+            site=self.site.site_name,
+            store="gnss",
+            store_path=store.store_path,
+            snapshot_id=store.repo.lookup_branch("main"),
+            days=tuple(sorted({_date_of(date_key) for _receiver, date_key in written})),
+            groups=tuple(sorted({receiver for receiver, _date_key in written})),
+        )
+        failures = update_derived_stores(commit, log=self._logger)
+        if failures:
+            with self._finish_lock:
+                self._failed_updates = (*self._failed_updates, *failures)
+
     def _finish_receiver_day(
         self,
         receiver: str,
@@ -2807,6 +2862,11 @@ class PipelineOrchestrator:
             if result == "failed":
                 self._failed_receiver_days = (
                     *self._failed_receiver_days,
+                    (receiver, date_key),
+                )
+            elif result == "written":
+                self._written_receiver_days = (
+                    *self._written_receiver_days,
                     (receiver, date_key),
                 )
             if self._run is not None:

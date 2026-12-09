@@ -454,13 +454,16 @@ def register_plugins() -> None:
     Plugins are declared as entry points (groups ``canvodpy.readers`` and
     ``canvodpy.vod_calculators``, see :mod:`canvod.utils.plugins`) and
     registered under their entry point name, after the built-in components.
+    The derived-store updaters (``canvodpy.derived_store_updaters``) are
+    imported and checked too; runs call them (ADR 0028).
 
     Raises
     ------
     canvod.utils.plugins.PluginError
         If a plugin cannot be imported, does not inherit the required base
         class, takes the name of a built-in component, or (readers) sets no
-        valid ``file_type``. The message names the plugin's package.
+        valid ``file_type``; or if a derived-store updater cannot be used.
+        The message names the plugin's package.
     """
     from canvod.preflight.convention import known_file_types
     from canvod.utils.plugins import (
@@ -492,4 +495,40 @@ def register_plugins() -> None:
                     f"The {group} plugin '{name}' of the package {package} "
                     f"cannot be used: {exc}."
                 ) from exc
+    _check_derived_store_updaters()
     known_file_types()
+
+
+def _check_derived_store_updaters() -> None:
+    """Check the installed derived-store updaters (ADR 0028).
+
+    Raises
+    ------
+    canvod.utils.plugins.PluginError
+        If an updater cannot be imported, does not inherit
+        ``canvod.store.derived.DerivedStoreUpdater``, or leaves ``update``
+        abstract. The message names the plugin's package.
+    """
+    import inspect
+
+    from canvod.store.derived import DerivedStoreUpdater
+    from canvod.utils.plugins import (
+        DERIVED_STORE_UPDATER_GROUP,
+        PluginError,
+        load_plugins,
+        plugin_package,
+    )
+
+    for name, plugin in load_plugins(DERIVED_STORE_UPDATER_GROUP).items():
+        package = plugin_package(DERIVED_STORE_UPDATER_GROUP, name)
+        if not issubclass(plugin, DerivedStoreUpdater):
+            raise PluginError(
+                f"The {DERIVED_STORE_UPDATER_GROUP} plugin '{name}' of the "
+                f"package {package} must inherit "
+                "canvod.store.derived.DerivedStoreUpdater."
+            )
+        if inspect.isabstract(plugin):
+            raise PluginError(
+                f"The {DERIVED_STORE_UPDATER_GROUP} plugin '{name}' of the "
+                f"package {package} does not implement update()."
+            )

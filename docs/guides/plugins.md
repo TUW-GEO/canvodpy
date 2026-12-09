@@ -1,4 +1,4 @@
-# Your own readers and VOD calculators
+# Your own readers, VOD calculators and derived-store updaters
 
 `canvodpy run` can read a file format and compute VOD with a model that
 canvodpy does not ship. Both come from a small Python package of your own,
@@ -250,10 +250,58 @@ canvodpy with an error that names the plugin's package:
 - the reader does not inherit `GNSSDataReader`, the calculator not
   `VODCalculator`;
 - the name is a built-in name, or two installed packages use it;
-- the reader sets no valid `file_type`.
+- the reader sets no valid `file_type`;
+- a derived-store updater does not inherit `DerivedStoreUpdater` or does
+  not implement `update`.
 
 A `reader_format` that is neither built in nor an installed plugin is an
 error when the settings are loaded; the message lists the known formats.
+
+## Derived-store updaters
+
+A plugin can also keep a **derived store** up to date during runs, for
+example a rollup or statistics store computed from the VOD store. Declare
+the updater in the group `canvodpy.derived_store_updaters`:
+
+```toml
+[project.entry-points."canvodpy.derived_store_updaters"]
+my_rollup = "my_canvod_plugin.rollup:MyRollupUpdater"
+```
+
+```python
+# src/my_canvod_plugin/rollup.py
+import icechunk
+
+from canvod.store import DerivedStoreUpdater, StoreCommit
+
+
+class MyRollupUpdater(DerivedStoreUpdater):
+    def update(self, commit: StoreCommit) -> None:
+        if commit.store != "vod":
+            return
+        # Read what the commit wrote, at its snapshot, read-only.
+        storage = icechunk.local_filesystem_storage(str(commit.store_path))
+        repo = icechunk.Repository.open(storage)
+        session = repo.readonly_session(snapshot_id=commit.snapshot_id)
+        ...  # read commit.groups for commit.days, write your own store
+```
+
+Every installed updater runs; there is nothing to name in the settings.
+canvodpy calls `update` once per commit that wrote data, after the
+commit: after each unit of days the run wrote to the GNSS store, and
+after each unit of VOD days. `commit` holds the site, the store (`gnss`
+or `vod`), its location (`store_path`, a local path or an `s3://` URL),
+the snapshot ID after the commit, and the days and groups the commit
+wrote. Read the store at `commit.snapshot_id`, never at the tip of its
+branch, and write only your own store.
+
+If `update` raises, the run logs `derived_store_update_failed` with your
+package's name, goes on, and `canvodpy run` exits with code 3 at the end.
+The GNSS and VOD stores already hold the days. The next run calls your
+updater only for the days it writes, so an updater that must cover every
+day should check its own store against the source store.
+
+The design and its reasons are in ADR 0028.
 
 ## In your own scripts
 
