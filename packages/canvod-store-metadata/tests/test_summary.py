@@ -4,16 +4,10 @@ import icechunk
 import numpy as np
 import pytest
 import zarr
-from test_io import _make_metadata
 
 from canvod.store_metadata import (
-    apply_updates,
-    read_metadata,
     summarize_store,
-    update_metadata,
-    write_metadata,
 )
-from canvod.store_metadata.testing import made_up_metadata
 
 
 def _write_group(
@@ -63,10 +57,14 @@ def _make_store(path):
 def test_summarize_store(tmp_path):
     store_path = _make_store(tmp_path / "store")
 
-    with pytest.warns(FutureWarning, match="mapping of receiver name to type"):
-        updates = summarize_store(
-            store_path, receivers={"canopy_01", "reference_01", "canopy_02"}
-        )
+    updates = summarize_store(
+        store_path,
+        receivers={
+            "canopy_01": "canopy",
+            "reference_01": "reference",
+            "canopy_02": "canopy",
+        },
+    )
 
     assert updates["temporal.time_coverage_start"] == "2025-01-01T00:00:00Z"
     assert updates["temporal.time_coverage_end"] == "2025-01-01T00:59:55Z"
@@ -123,20 +121,6 @@ def test_summary_keeps_receivers_whose_names_extend_each_other_apart(tmp_path):
     assert updates["instruments.receivers.reference_01.epochs"] == 360
 
 
-def test_summary_written_into_metadata(tmp_path):
-    store_path = _make_store(tmp_path / "store")
-    write_metadata(store_path, _make_metadata())
-
-    update_metadata(store_path, {})
-
-    meta = read_metadata(store_path)
-    assert meta.temporal.collected_start == "2025-01-01T00:00:00Z"
-    assert meta.summaries.temporal_resolution_s == 5.0
-    assert meta.spatial.extent_temporal_interval == [
-        ["2025-01-01T00:00:00Z", "2025-01-01T00:59:55Z"]
-    ]
-
-
 def test_empty_store_gives_no_updates(tmp_path):
     repo = icechunk.Repository.create(
         icechunk.local_filesystem_storage(str(tmp_path / "s"))
@@ -148,7 +132,6 @@ def test_empty_store_gives_no_updates(tmp_path):
     updates = summarize_store(tmp_path / "s")
 
     assert updates == {}
-    assert apply_updates(_make_metadata(), updates) == _make_metadata()
 
 
 _DAY = 86400
@@ -224,18 +207,6 @@ def test_receivers_report_their_own_cadences(tmp_path):
     assert updates["instruments.receivers.canopy_01.cadences"][0]["cadence_s"] == 1.0
     assert updates["instruments.receivers.reference_01.cadences"][0]["cadence_s"] == 5.0
     assert updates["summaries.temporal_resolution_s"] == 1.0
-
-
-def test_cadences_written_into_metadata(tmp_path):
-    store_path = _store_with(tmp_path, {"canopy_01": np.arange(0, 600, 5)})
-    write_metadata(store_path, made_up_metadata())
-
-    update_metadata(store_path, {})
-
-    receiver = read_metadata(store_path).instruments.receivers["canopy_01"]
-    assert [(c.start, c.end, c.cadence_s) for c in receiver.cadences] == [
-        ("2025-01-01T00:00:00Z", "2025-01-01T00:09:55Z", 5.0)
-    ]
 
 
 # Day-block groups (ADR 0016) hold a slot for every epoch of a day, with or

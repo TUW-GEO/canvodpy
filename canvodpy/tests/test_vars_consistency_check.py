@@ -22,6 +22,7 @@ import xarray as xr
 from canvodpy.orchestrator.processor import RinexDataProcessor
 
 from canvod.store import MyIcechunkStore
+from canvod.store.testing import write_appended
 from canvod.store_metadata.testing import create_test_store, give_test_metadata
 
 _SIDS = [f"G{i:02d}|L1|C" for i in range(1, 4)]
@@ -102,7 +103,7 @@ def test_new_group_is_a_noop(store: MyIcechunkStore) -> None:
 
 
 def test_matching_vars_logs_nothing(store: MyIcechunkStore) -> None:
-    store.write_initial_group(_make_ds(["S1C", "S2W"], "h0"), "canopy_01")
+    write_appended(store, "canopy_01", _make_ds(["S1C", "S2W"], "h0"))
     proc = _TestProcessor.build(store)
     batch = [(Path("f.rnx"), _make_ds(["S1C", "S2W"], "h1"))]
 
@@ -115,7 +116,7 @@ def test_matching_vars_logs_nothing(store: MyIcechunkStore) -> None:
 
 def test_stale_vars_in_store_warns(store: MyIcechunkStore) -> None:
     """Store has a variable the current batch no longer produces."""
-    store.write_initial_group(_make_ds(["S1C", "S2W"], "h0"), "canopy_01")
+    write_appended(store, "canopy_01", _make_ds(["S1C", "S2W"], "h0"))
     proc = _TestProcessor.build(store)
     batch = [(Path("f.rnx"), _make_ds(["S1C"], "h1"))]
 
@@ -131,7 +132,7 @@ def test_stale_vars_in_store_warns(store: MyIcechunkStore) -> None:
 
 def test_new_vars_in_batch_logs_info(store: MyIcechunkStore) -> None:
     """Batch introduces a variable the store doesn't have yet."""
-    store.write_initial_group(_make_ds(["S1C"], "h0"), "canopy_01")
+    write_appended(store, "canopy_01", _make_ds(["S1C"], "h0"))
     proc = _TestProcessor.build(store)
     batch = [(Path("f.rnx"), _make_ds(["S1C", "S5X"], "h1"))]
 
@@ -155,13 +156,13 @@ def test_matches_xr_open_zarr_ground_truth_after_many_appends(
     zarr-array-metadata approach reports the identical variable set as
     xr.open_zarr would.
     """
-    store.write_initial_group(_make_ds(["S1C", "S2W"], "h0"), "canopy_01")
+    write_appended(store, "canopy_01", _make_ds(["S1C", "S2W"], "h0"))
     for i in range(1, 20):
         ds = _make_ds(["S1C", "S2W"], f"h{i}")
         ds = ds.assign_coords(
             epoch=ds.epoch + i * len(ds.epoch) * np.timedelta64(5, "s")
         )
-        store.append_to_group(ds, "canopy_01", action="append")
+        write_appended(store, "canopy_01", ds, action="append")
 
     with store.readonly_session("main") as session:
         ds_store = xr.open_zarr(session.store, group="canopy_01", consolidated=False)

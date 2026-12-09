@@ -251,6 +251,31 @@ raises it too. The message names the replacement ([ADR 0027](../adr/0027-removed
 | `ProcessingConfig.processing`, `ProcessingConfig.compression` | `params`, `netcdf_compression` |
 | `LoggingConfig.get_log_file()` | `get_log_dir()` |
 | `Pipeline.days_per_batch` | nothing; the run sizes its units of days from `max_memory_gb` |
+| `DataDirMatcher`, `PairDataDirMatcher` | `canvodpy run` finds the files; `canvodpy config validate` checks them |
+| `MyIcechunkStore.write_initial_group()`, `append_to_group()`, `write_or_append_group()`, `overwrite_file_in_group()`, `GnssResearchSite.ingest_receiver_data()` | `canvodpy run` or `Site(<site>).pipeline()`, which write files into day blocks ([ADR 0016](../adr/0016-day-blocks-and-forked-writes.md)) |
+| `MyIcechunkStore.write_or_append_vod_group()` | `write_or_append_vod_groups_batch()` with the day's `cadences` |
+| `MyIcechunkStore.read_group_deduplicated()` | `read_group()`: day blocks hold every epoch once |
+| `create_gnss_store()`, `create_vod_store()` | `open_gnss_store()`, `open_vod_store()` |
+| `canvod.grids.store_grid()`, `load_grid()`, `canvod.grids.analysis.AnalysisStorage` | `canvod.store.store_grid()`, `load_grid()`, `AnalysisStorage` |
+| `add_cell_ids_to_vod()`, `add_cell_ids_to_vod_fast()`, argument `data_var` of `add_cell_ids_to_ds_fast()` | `add_cell_ids_to_ds_fast(ds, grid, grid_name)` |
+| `store_dataset_with_cell_ids()` | `canvod.ops.assign_grid_cells_in_store()` |
+| `GnssResearchSite.calculate_vod()`, `store_vod()`, `store_vod_analysis()`, `store_vod_analyses_batch()` | `Site(<site>).vod.compute_days(<days>)` (writes), `Site(<site>).vod.compute_bulk(<analysis>, write=False)` (computes only) |
+| `VODCalculator.from_icechunkstore()`; argument `align` of `from_datasets()` | `Site(<site>).vod.compute_bulk(<analysis>, write=False)`; leave out `align` |
+| `IcechunkDataReader`, `canvod.store.reader.preprocess_rnx()` | `canvodpy run` or `Site(<site>).pipeline().process_date(<date>)` |
+| `VodDataValidator` | `canvod.readers.validate_vod_dataset` |
+| `scan_stores_as_stac`, `to_stac_collection`, `to_stac_collection_json`, `write_stac_collection`, `write_stac_catalog` | `canvod.store_metadata.build_catalog`, `store_item`, `write_catalog` (or `canvodpy run --write-catalog`) |
+| `apply_updates()`, `update_metadata()` | `amend_metadata()` (`canvodpy store amend`); every commit writes the group summaries of the groups it changes |
+| `StoreMetadata.from_root_attrs()` | `read_metadata()` |
+| `summaries.history` of the store metadata | the commit log (`show_metadata`); the history stored in snapshots from before v1.0.0 is no longer shown |
+| Receiver names without their types in `summarize_root()` and the other summary functions | a mapping of receiver name to type (`canopy` or `reference`) |
+| `canvod.readers.gnss_specs.utils.file_hash`, `isfloat` | `canvod.utils.tools.file_hash`, `isfloat` |
+| `ProductSpec.sampling_rate`, `ProductSpec.duration`, the product fields `sampling_rate`, `duration` and `available_formats`, `AuxFile.generate_filename_based_on_type()` | `ProductSpec.sp3_samplings` and `clk_samplings` (every product file covers one day), `AuxFile.candidate_filenames()` |
+| Arguments `use_velocities` and `fallback_method` of `Sp3Config` | `Sp3Config(method=...)`, which picks `lagrange` or `hermite`; the arguments had no effect |
+| `AugmentationContext`, `AugmentationStep` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
+| `SphericalCoordinateAugmentation`, `AuxDataAugmenter`, the `example_*` functions of `canvod.auxiliary.augmentation` | `canvod.auxiliary.position.add_spherical_coords_to_dataset` |
+| `ClockCorrectionAugmentation` | nothing: it left the data unchanged |
+| `Rnxv3Obs.parse_observation_slice` | `Rnxv3Obs.iter_epochs()`, `to_ds()` |
+| `canvod.readers.rinex.v2_11._register_factory()` | nothing: it never registered anything |
 
 ### Settings removed in v2.0.0
 
@@ -273,49 +298,16 @@ replacement. Nothing rewrites the file: remove or rename the setting.
 
 ## Deprecated
 
-Deprecated code and settings still work in every v1.x release, warn when
-used, and are removed in v2.0.0 ([ADR 0005](../adr/0005-deprecate-until-next-major.md)).
-The rest of the documentation leaves them out.
-
-### Ways to run
-
-All of these are replaced by one entry point: `canvodpy run`, or
-`canvodpy.Site(<site>).pipeline()` in Python
-(see [the command line and Python](api-levels.md)).
-
-| Deprecated | Use instead |
-|---|---|
-| `DataDirMatcher`, `PairDataDirMatcher` | `canvodpy run` finds the files; `canvodpy config validate` checks them |
+Deprecated code still works and is removed with the next major version
+after the release that deprecated it ([ADR 0005](../adr/0005-deprecate-until-next-major.md)).
+The rest of the documentation leaves it out.
 
 ### Python API
 
 | Deprecated | Use instead |
 |---|---|
-| `create_gnss_store()`, `create_vod_store()` | `open_gnss_store()`, `open_vod_store()` |
-| `canvod.grids.store_grid()`, `load_grid()`, `canvod.grids.analysis.AnalysisStorage` | `canvod.store.store_grid()`, `load_grid()`, `AnalysisStorage` |
-| `add_cell_ids_to_vod()`, `add_cell_ids_to_vod_fast()`, argument `data_var` of `add_cell_ids_to_ds_fast()` | `add_cell_ids_to_ds_fast(ds, grid, grid_name)` |
-| `store_dataset_with_cell_ids()` | `canvod.ops.assign_grid_cells_in_store()` |
-| `GnssResearchSite.calculate_vod()`, `store_vod()`, `store_vod_analysis()`, `store_vod_analyses_batch()` | `Site(<site>).vod.compute_days(<days>)` (writes), `Site(<site>).vod.compute_bulk(<analysis>, write=False)` (computes only) |
-| `VODCalculator.from_icechunkstore()`; argument `align` of `from_datasets()` | `Site(<site>).vod.compute_bulk(<analysis>, write=False)`; `align` is ignored |
-| `IcechunkDataReader` | `canvodpy run` or `Site(<site>).pipeline().process_date(<date>)` |
-| `VodDataValidator` | `canvod.readers.validate_vod_dataset` |
-| `scan_stores_as_stac`, `to_stac_collection`, `to_stac_collection_json`, `write_stac_collection`, `write_stac_catalog` | `canvod.store_metadata.build_catalog`, `store_item`, `write_catalog` (or `canvodpy run --write-catalog`) |
-| `apply_updates()`, `update_metadata()` | `amend_metadata()` (`canvodpy store amend`); every commit writes the group summaries of the groups it changes |
-| `StoreMetadata.from_root_attrs()` | `read_metadata()` |
 | `CompressionConfig` | `NetcdfCompressionConfig` |
-| `canvod.readers.gnss_specs.utils.file_hash`, `isfloat` | `canvod.utils.tools.file_hash`, `isfloat` |
-| `ProductSpec.sampling_rate`, `ProductSpec.duration`, `AuxFile.generate_filename_based_on_type()` | `ProductSpec.sp3_samplings` (every product file covers one day), `AuxFile.candidate_filenames` |
-| Arguments `use_velocities` and `fallback_method` of `Sp3Config` (since v1.1.0) | `Sp3Config(method=...)`: the arguments have no effect; `method` picks `lagrange` or `hermite` |
-
-??? note "Internal helpers, rarely used directly"
-
-    | Deprecated | Use instead |
-    |---|---|
-    | `AugmentationContext`, `AugmentationStep` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
-    | `SphericalCoordinateAugmentation`, `AuxDataAugmenter`, the `example_*` functions of `canvod.auxiliary.augmentation` | `canvod.auxiliary.position.add_spherical_coords_to_dataset` |
-    | `ClockCorrectionAugmentation` | nothing: it left the data unchanged |
-    | `Rnxv3Obs.parse_observation_slice` | `Rnxv3Obs.iter_epochs()`, `to_ds()` |
-    | `canvod.readers.rinex.v2_11._register_factory()` | nothing: it never registered anything |
+| `canvod.utils.tools.get_version_from_pyproject()`, `canvod.readers.gnss_specs.utils.get_version_from_pyproject()` (since v2.0.0): they give the version of canvod-utils or canvod-readers, not of canvodpy | `canvod.utils.tools.canvodpy_version()` |
 
 ---
 

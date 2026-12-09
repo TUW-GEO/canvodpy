@@ -327,53 +327,9 @@ class TestTauOmegaZerothOrder:
         # delta_snr = 0, transmissivity = 10^0 = 1, VOD = -ln(1) * cos(theta) = 0
         assert np.allclose(vod_ds["VOD"].values, 0.0, atol=1e-15)
 
-    def test_from_icechunkstore_import_error(self):
-        """Test ImportError with helpful message when canvod-store not installed."""
-        with unittest.mock.patch.dict("sys.modules", {"canvod.store": None}):
-            with (
-                pytest.warns(FutureWarning, match="compute_bulk"),
-                pytest.raises(ImportError, match="canvod-store"),
-            ):
-                TauOmegaZerothOrder.from_icechunkstore(
-                    "/fake/path", "canopy_01", "reference_01_canopy_01"
-                )
-
-    def test_from_icechunkstore_requires_groups(self):
-        """No default groups: the old sky_group default named no stored group."""
-        with (
-            pytest.warns(FutureWarning, match="compute_bulk"),
-            pytest.raises(TypeError, match="sky_group"),
-        ):
-            TauOmegaZerothOrder.from_icechunkstore("/fake/path", "canopy_01")
-
 
 class TestFromDatasets:
     """Test from_datasets classmethod."""
-
-    def test_from_datasets_align_argument_deprecated(self):
-        """The ignored ``align`` argument warns."""
-        canopy_ds = xr.Dataset(
-            {
-                "SNR": (["epoch", "sid"], np.full((10, 5), 10.0)),
-                "phi": (["epoch", "sid"], np.zeros((10, 5))),
-                "theta": (["epoch", "sid"], np.full((10, 5), np.pi / 4)),
-            }
-        )
-        sky_ds = xr.Dataset(
-            {
-                "SNR": (["epoch", "sid"], np.full((10, 5), 20.0)),
-                "phi": (["epoch", "sid"], np.zeros((10, 5))),
-                "theta": (["epoch", "sid"], np.full((10, 5), np.pi / 4)),
-            }
-        )
-
-        with pytest.warns(FutureWarning, match="next major version"):
-            vod_ds = TauOmegaZerothOrder.from_datasets(
-                canopy_ds=canopy_ds, sky_ds=sky_ds, align=False
-            )
-
-        assert isinstance(vod_ds, xr.Dataset)
-        assert "VOD" in vod_ds.data_vars
 
     def test_from_datasets_with_align(self):
         """Test from_datasets with alignment."""

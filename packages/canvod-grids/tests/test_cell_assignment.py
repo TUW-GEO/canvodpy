@@ -20,8 +20,6 @@ from canvod.grids import create_hemigrid
 from canvod.grids._internal.cell_lookup import cell_lookup
 from canvod.grids.operations import (
     add_cell_ids_to_ds_fast,
-    add_cell_ids_to_vod,
-    add_cell_ids_to_vod_fast,
 )
 
 
@@ -389,20 +387,3 @@ class TestSingleImplementation:
         result = add_cell_ids_to_ds_fast(lazy, sample_grid, "g")["cell_id_g"]
         assert result.chunks is not None
         np.testing.assert_array_equal(result.values, expected.values)
-
-    def test_data_var_argument_deprecated(
-        self, sample_grid, sample_vod_dataset
-    ) -> None:
-        with pytest.warns(FutureWarning, match="data_var"):
-            add_cell_ids_to_ds_fast(sample_vod_dataset, sample_grid, "g", "VOD")
-
-    @pytest.mark.parametrize("func", [add_cell_ids_to_vod_fast, add_cell_ids_to_vod])
-    def test_deprecated_names_delegate(
-        self, func, sample_grid, sample_vod_dataset
-    ) -> None:
-        expected = add_cell_ids_to_ds_fast(sample_vod_dataset.copy(), sample_grid, "g")[
-            "cell_id_g"
-        ]
-        with pytest.warns(FutureWarning, match="add_cell_ids_to_ds_fast"):
-            result = func(sample_vod_dataset.copy(), sample_grid, "g")
-        np.testing.assert_array_equal(result["cell_id_g"].values, expected.values)

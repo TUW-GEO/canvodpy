@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import xarray as xr
 import zarr
-from _helpers import GROUP, make_synthetic_dataset
+from _helpers import GROUP, make_synthetic_dataset, write_appended
 
 from canvod.config.models import (
     PREPROCESSING_ATTR,
@@ -38,6 +38,12 @@ def _with_record(slot: int, record: str | None) -> xr.Dataset:
     return ds
 
 
+def _write(store: MyIcechunkStore, ds: xr.Dataset) -> None:
+    """Check the record against the group's log book, then write, as runs do."""
+    store.check_preprocessing_matches(GROUP, ds)
+    write_appended(store, GROUP, ds)
+
+
 def _log_column(store: MyIcechunkStore, group: str, column: str) -> list[str]:
     with store.readonly_session("main") as session:
         table = zarr.open_group(session.store, mode="r")[f"{group}/metadata/table"]
@@ -49,8 +55,8 @@ def test_new_group_accepts_any(tmp_store):
 
 
 def test_record_goes_to_the_log_book_not_the_data(tmp_store):
-    tmp_store.write_or_append_group(_with_record(0, AGGREGATED), group_name=GROUP)
-    tmp_store.write_or_append_group(_with_record(1, AGGREGATED), group_name=GROUP)
+    _write(tmp_store, _with_record(0, AGGREGATED))
+    _write(tmp_store, _with_record(1, AGGREGATED))
 
     assert _log_column(tmp_store, GROUP, "preprocessing") == [AGGREGATED] * 2
     for attrs in _log_column(tmp_store, GROUP, "attrs"):
@@ -65,27 +71,27 @@ def test_record_goes_to_the_log_book_not_the_data(tmp_store):
 
 
 def test_results_may_differ_settings_may_not(tmp_store):
-    tmp_store.write_or_append_group(_with_record(0, AGGREGATED), group_name=GROUP)
+    _write(tmp_store, _with_record(0, AGGREGATED))
     from_1s = preprocessing_record(
         [{**AGGREGATE, "result": {**AGGREGATE["result"], "input_sampling_s": 1.0}}],
         {"canvod-ops": "1.0.1"},
     )
-    tmp_store.write_or_append_group(_with_record(1, from_1s), group_name=GROUP)
+    _write(tmp_store, _with_record(1, from_1s))
 
     other_freq = preprocessing_record(
         [{**AGGREGATE, "settings": {"freq": "30s", "method": "median"}}], SOFTWARE
     )
     with pytest.raises(PreprocessingMismatchError, match="freq=30s"):
-        tmp_store.write_or_append_group(_with_record(2, other_freq), group_name=GROUP)
+        _write(tmp_store, _with_record(2, other_freq))
 
 
 def test_unrecorded_group_counts_as_not_preprocessed(tmp_store):
     """Groups written before the record existed hold unprocessed data."""
-    tmp_store.write_or_append_group(_with_record(0, None), group_name=GROUP)
+    _write(tmp_store, _with_record(0, None))
     assert _log_column(tmp_store, GROUP, "preprocessing") == [""]
     tmp_store.check_preprocessing_matches(GROUP, _with_record(1, NONE))
     with pytest.raises(PreprocessingMismatchError, match="must not mix"):
-        tmp_store.write_or_append_group(_with_record(1, AGGREGATED), group_name=GROUP)
+        _write(tmp_store, _with_record(1, AGGREGATED))
 
 
 def test_format_1_records_stay_readable(tmp_store):
@@ -94,16 +100,16 @@ def test_format_1_records_stay_readable(tmp_store):
         {"canvod_ops_version": "0.4.0", "format_version": 1, "steps": [AGGREGATE]},
         sort_keys=True,
     )
-    tmp_store.write_or_append_group(_with_record(0, format_1), group_name=GROUP)
-    tmp_store.write_or_append_group(_with_record(1, AGGREGATED), group_name=GROUP)
+    _write(tmp_store, _with_record(0, format_1))
+    _write(tmp_store, _with_record(1, AGGREGATED))
     with pytest.raises(PreprocessingMismatchError, match="must not mix"):
-        tmp_store.write_or_append_group(_with_record(2, NONE), group_name=GROUP)
+        _write(tmp_store, _with_record(2, NONE))
 
 
 def test_different_preprocessing_is_refused(tmp_store):
-    tmp_store.write_or_append_group(_with_record(0, AGGREGATED), group_name=GROUP)
+    _write(tmp_store, _with_record(0, AGGREGATED))
     with pytest.raises(PreprocessingMismatchError, match="temporal_aggregate"):
-        tmp_store.write_or_append_group(_with_record(1, NONE), group_name=GROUP)
+        _write(tmp_store, _with_record(1, NONE))
 
 
 def test_mismatch_is_not_a_value_error():
@@ -113,7 +119,7 @@ def test_mismatch_is_not_a_value_error():
 
 def test_pipeline_rows_are_json(tmp_store):
     """Rows of a run (``dataset_attrs`` as a dict) are stored as JSON."""
-    tmp_store.write_or_append_group(_with_record(0, AGGREGATED), group_name=GROUP)
+    _write(tmp_store, _with_record(0, AGGREGATED))
     ds = _with_record(1, AGGREGATED)
     fname = Path("/data/b.rnx")
     row = {
@@ -137,7 +143,7 @@ def test_pipeline_rows_are_json(tmp_store):
 
 
 def test_records_of_a_time_range(tmp_store):
-    tmp_store.write_or_append_group(_with_record(0, AGGREGATED), group_name=GROUP)
+    _write(tmp_store, _with_record(0, AGGREGATED))
     ds = make_synthetic_dataset(slot=0)
     assert tmp_store.preprocessing_records(
         GROUP, ds.epoch.values[0], ds.epoch.values[-1]
@@ -171,7 +177,7 @@ class TestCheckSettingsMatch:
         tmp_store.check_settings_match(GROUP, [])
 
     def test_same_settings_pass_other_settings_refused(self, tmp_store):
-        tmp_store.write_or_append_group(_with_record(0, AGGREGATED), group_name=GROUP)
+        _write(tmp_store, _with_record(0, AGGREGATED))
         same = [{"op": AGGREGATE["op"], "settings": AGGREGATE["settings"]}]
         tmp_store.check_settings_match(GROUP, same)
 

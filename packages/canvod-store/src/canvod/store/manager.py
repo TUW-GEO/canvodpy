@@ -8,32 +8,23 @@ for a research site and provides high-level operations across them.
 from __future__ import annotations
 
 import functools
-import warnings
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
-import xarray as xr
-
-if TYPE_CHECKING:
-    from canvod.vod import VODCalculator
-
 import structlog
+import xarray as xr
 
 from canvod.config.models import VodAnalysisConfig
 from canvod.store.grid_storage import write_settings_grid
-from canvod.store.prepare import prepare_write
 from canvod.store.store import (
     MyIcechunkStore,
-    VodWriteItem,
-    VodWriteResult,
     open_gnss_store,
     open_vod_store,
 )
-from canvod.store_metadata.io import commit_with_rebase
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 
 class GnssResearchSite:
@@ -449,55 +440,15 @@ class GnssResearchSite:
         )
         return repository
 
-    @deprecated(
-        "GnssResearchSite.ingest_receiver_data() is left over from development "
-        "and will be removed with the next major version. Runs write files into "
-        "day blocks (ADR 0016); write files with `canvodpy run` or "
-        "`Site(<site>).pipeline()` instead."
+    @removed(
+        "GnssResearchSite.ingest_receiver_data() was deprecated in v1.0.0 and removed"
+        " in v2.0.0. Runs write files into day blocks (ADR 0016); write files with "
+        "`canvodpy run` or `Site(<site>).pipeline()` instead."
     )
-    def ingest_receiver_data(
-        self, dataset: xr.Dataset, receiver_name: str, commit_message: str | None = None
-    ) -> None:
+    def ingest_receiver_data(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Runs write files into day blocks (ADR 0016); write
+        files with `canvodpy run` or `Site(<site>).pipeline()` instead.
         """
-        Ingest RINEX data for a specific receiver.
-
-        Parameters
-        ----------
-        dataset : xr.Dataset
-            Processed RINEX dataset to store. Its attribute
-            ``"Source Format"`` names the format of the reader that read it,
-            which a new store records.
-        receiver_name : str
-            Name of the receiver (must be configured).
-        commit_message : str, optional
-            Commit message to store with the data.
-
-        Raises
-        ------
-        ValueError
-            If ``receiver_name`` is not configured, or the store is new and
-            the dataset does not name its reader's format.
-        """
-        if receiver_name not in self.receivers:
-            available_receivers = list(self.receivers.keys())
-            raise ValueError(
-                f"Receiver '{receiver_name}' not configured. "
-                f"Available: {available_receivers}"
-            )
-
-        # The format of the reader that read the data, as a run sets it
-        # (``GNSSDataReader.source_format``); a new store refuses None.
-        source_format = dataset.attrs.get("Source Format")
-        dataset = self.add_receiver_metadata(dataset, receiver_name)
-
-        self._logger.info(f"Ingesting RINEX data for receiver '{receiver_name}'")
-
-        self.ensure_store_metadata("gnss_store", [receiver_name], source_format)
-        self.gnss_store.write_or_append_group(
-            dataset=dataset, group_name=receiver_name, commit_message=commit_message
-        )
-
-        self._logger.info(f"Successfully ingested data for receiver '{receiver_name}'")
 
     def source_file_hashes_for(self, group_name: str, ds: xr.Dataset) -> str:
         """Comma-joined hashes of the GNSS files behind ``ds``.
@@ -588,170 +539,25 @@ class GnssResearchSite:
             ds = ds.drop_duplicates("epoch", keep="last")
         return ds
 
-    @deprecated(
-        "GnssResearchSite.store_vod_analysis() is left over from development "
-        "and will be removed with the next major version. Use "
-        "canvodpy.Site(<site>).vod.compute_days(<days>) or `canvodpy vod`, "
-        "which compute and write VOD from the GNSS store."
+    @removed(
+        "GnssResearchSite.store_vod_analysis() was deprecated in v1.0.0 and removed "
+        "in v2.0.0. Use canvodpy.Site(<site>).vod.compute_days(<days>) or `canvodpy "
+        "vod`, which compute and write VOD from the GNSS store."
     )
-    def store_vod_analysis(
-        self,
-        vod_dataset: xr.Dataset,
-        analysis_name: str,
-        calculator_name: str,
-        source_file_hashes: dict[str, str],
-        source_gnss_stores: dict[str, str],
-        commit_message: str | None = None,
-        dedup: bool = True,
-        cadences: Mapping[np.datetime64, float] | None = None,
-    ) -> bool:
+    def store_vod_analysis(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Use canvodpy.Site(<site>).vod.compute_days(<days>) or
+        `canvodpy vod`, which compute and write VOD from the GNSS store.
         """
-        Store VOD analysis results under ``{calculator_name}/{analysis_name}``.
 
-        The model layer disambiguates results from different VOD
-        calculators computed over the same analysis pair. A VOD group made
-        of day blocks (ADR 0016) takes one day per call, with its
-        ``cadences``; ``VodComputer`` writes them that way.
-
-        Parameters
-        ----------
-        vod_dataset : xr.Dataset
-            Dataset containing VOD analysis results.
-        analysis_name : str
-            Name of the analysis (must be configured).
-        calculator_name : str
-            Registered ``VODFactory`` name that produced ``vod_dataset``
-            (e.g. ``"tau_omega"``).
-        source_file_hashes : dict[str, str]
-            ``{receiver_name: "File Hash"}`` for every receiver the
-            computation read from — used as the dedup key (no single hash
-            exists for a two-receiver computation).
-        source_gnss_stores : dict[str, str]
-            ``{receiver_name: gnss_store_path}`` — provenance back to the
-            GNSS store(s) the inputs came from.
-        commit_message : str, optional
-            Commit message to store with the results.
-        dedup : bool, default True
-            Skip the write if this exact source-hash combination was
-            already written, or the epoch range overlaps an existing row.
-        cadences : Mapping[np.datetime64, float], optional
-            ``{day: seconds}``, the cadence of the one day of
-            ``vod_dataset``: the result is written into that day's block,
-            replacing what the block held. ``None`` appends to a group
-            written by appending (from GNSS groups that are not day blocks).
-
-        Returns
-        -------
-        bool
-            ``True`` if written, ``False`` if skipped as a duplicate.
-
-        Raises
-        ------
-        ValueError
-            If ``analysis_name`` is not configured, or ``cadences`` is given
-            and ``vod_dataset`` does not cover exactly that one day.
-        LayoutError
-            If the group is made of day blocks and ``cadences`` is ``None``.
-        """
-        with warnings.catch_warnings():
-            # This method warned its caller already.
-            warnings.simplefilter("ignore", FutureWarning)
-            results = self.store_vod_analyses_batch(
-                [
-                    {
-                        "vod_dataset": vod_dataset,
-                        "analysis_name": analysis_name,
-                        "calculator_name": calculator_name,
-                        "source_file_hashes": source_file_hashes,
-                        "source_gnss_stores": source_gnss_stores,
-                        "commit_message": commit_message,
-                        "cadences": cadences,
-                    }
-                ],
-                dedup=dedup,
-            )
-        return results[f"{calculator_name}/{analysis_name}"].written
-
-    @deprecated(
-        "GnssResearchSite.store_vod_analyses_batch() is left over from "
-        "development and will be removed with the next major version. Use "
-        "canvodpy.Site(<site>).vod.compute_days(<days>) or `canvodpy vod`, "
-        "which compute and write VOD from the GNSS store."
+    @removed(
+        "GnssResearchSite.store_vod_analyses_batch() was deprecated in v1.0.0 and "
+        "removed in v2.0.0. Use canvodpy.Site(<site>).vod.compute_days(<days>) or "
+        "`canvodpy vod`, which compute and write VOD from the GNSS store."
     )
-    def store_vod_analyses_batch(
-        self,
-        items: Sequence[dict[str, Any]],
-        dedup: bool = True,
-    ) -> dict[str, VodWriteResult]:
-        """Store multiple VOD analysis results in one fork/merge batch write.
-
-        Same cross-group parallelization `RinexDataProcessor` uses for GNSS
-        receiver groups, applied to VOD analysis pairs: each pair writes
-        into its own fork concurrently, then one shared commit lands them
-        all at once, instead of one full session-open/write/commit cycle
-        per analysis pair in sequence.
-
-        Parameters
-        ----------
-        items : Sequence[dict]
-            Each dict needs: ``vod_dataset``, ``analysis_name``,
-            ``calculator_name``, ``source_file_hashes``,
-            ``source_gnss_stores``, and optionally ``commit_message`` and
-            ``cadences`` (``{day: seconds}``: write into day blocks, see
-            :class:`~canvod.store.store.VodWriteItem`).
-        dedup : bool, default True
-            Skip a pair whose exact source-hash combination was already
-            written, or whose epoch range overlaps an existing row.
-
-        Returns
-        -------
-        dict[str, VodWriteResult]
-            Keyed by ``{calculator_name}/{analysis_name}`` group name.
-
-        Raises
-        ------
-        ValueError
-            If any ``analysis_name`` is not configured.
+    def store_vod_analyses_batch(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Use canvodpy.Site(<site>).vod.compute_days(<days>) or
+        `canvodpy vod`, which compute and write VOD from the GNSS store.
         """
-        write_items: list[VodWriteItem] = []
-        for entry in items:
-            analysis_name = entry["analysis_name"]
-            if analysis_name not in self.vod_analyses:
-                available_analyses = list(self.vod_analyses.keys())
-                raise ValueError(
-                    f"VOD analysis '{analysis_name}' not configured. "
-                    f"Available: {available_analyses}"
-                )
-            calculator_name = entry["calculator_name"]
-            group_name = f"{calculator_name}/{analysis_name}"
-            self._logger.info(f"Storing VOD analysis results: '{group_name}'")
-            write_items.append(
-                VodWriteItem(
-                    group_name=group_name,
-                    dataset=entry["vod_dataset"],
-                    source_file_hashes=entry["source_file_hashes"],
-                    source_gnss_stores=entry["source_gnss_stores"],
-                    calculator_name=calculator_name,
-                    calculator_params=entry.get("calculator_params"),
-                    commit_message=entry.get("commit_message"),
-                    cadences=entry.get("cadences"),
-                )
-            )
-
-        if items:
-            self.ensure_store_metadata(
-                "vod_store",
-                [entry["analysis_name"] for entry in items],
-                items[0]["calculator_name"],
-            )
-        results = self.vod_store.write_or_append_vod_groups_batch(
-            write_items, dedup=dedup
-        )
-
-        for group_name, result in results.items():
-            if result.written:
-                self._logger.info(f"Successfully stored VOD analysis: '{group_name}'")
-        return results
 
     def read_vod_analysis(
         self,
@@ -863,187 +669,26 @@ class GnssResearchSite:
 
         return canopy_data, reference_data
 
-    @deprecated(
-        "GnssResearchSite.calculate_vod() is left over from development and "
-        "will be removed with the next major version. Use "
-        "canvodpy.Site(<site>).vod.compute_bulk(<analysis>, start=..., "
+    @removed(
+        "GnssResearchSite.calculate_vod() was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Use canvodpy.Site(<site>).vod.compute_bulk(<analysis>, start=..., "
         "end=..., write=False) instead."
     )
-    def calculate_vod(
-        self,
-        analysis_name: str,
-        calculator_class: type[VODCalculator] | None = None,
-        time_range: tuple[datetime, datetime] | None = None,
-        processing_params=None,
-    ) -> xr.Dataset:
+    def calculate_vod(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Use canvodpy.Site(<site>).vod.compute_bulk(<analysis>,
+        start=..., end=..., write=False) instead.
         """
-        Calculate VOD for a configured analysis pair.
 
-        Parameters
-        ----------
-        analysis_name : str
-            Analysis name from config (e.g., 'canopy_01_vs_reference_01')
-        calculator_class : type[VODCalculator], optional
-            VOD calculator class to use. If None, uses TauOmegaZerothOrder.
-        time_range : tuple of datetime, optional
-            (start_time, end_time) for filtering the data
-        processing_params : ProcessingParams, optional
-            Processing parameters controlling derived quantities. If None,
-            falls back to loading from the global config (deprecated path).
-
-        Returns
-        -------
-        xr.Dataset
-            VOD dataset
-
-        Note
-        ----
-        Requires canvod-vod to be installed.
-        """
-        if calculator_class is None:
-            try:
-                from canvod.vod import TauOmegaZerothOrder
-
-                calculator_class = TauOmegaZerothOrder
-            except ImportError as e:
-                raise ImportError(
-                    "canvod-vod package required for VOD calculation. "
-                    "Install with: uv add canvod-vod"
-                ) from e
-
-        canopy_ds, reference_ds = self.prepare_vod_input_data(analysis_name, time_range)
-
-        # Align once so we can access both r arrays for radial_diff before
-        # passing to the calculator (which would otherwise re-align internally).
-        canopy_aligned, reference_aligned = xr.align(
-            canopy_ds, reference_ds, join="inner"
-        )
-
-        # Use the calculator's class method for calculation (alignment already done)
-        vod_ds = calculator_class.from_datasets(canopy_aligned, reference_aligned)
-
-        # Apply config-gated derived quantities
-        if processing_params is None:
-            from canvod.config import load_config as _load_config
-
-            processing_params = _load_config().processing.params
-
-        _params = processing_params
-
-        if not _params.store_delta_snr:
-            vod_ds = vod_ds.drop_vars("delta_snr", errors="ignore")
-
-        if _params.store_radial_diff:
-            if "r" in canopy_aligned and "r" in reference_aligned:
-                radial_diff = canopy_aligned["r"] - reference_aligned["r"]
-                radial_diff.attrs["units"] = "m"
-                radial_diff.attrs["long_name"] = (
-                    "radial distance difference (canopy − reference)"
-                )
-                vod_ds["radial_diff"] = radial_diff
-            else:
-                self._logger.warning(
-                    "store_radial_diff=true but 'r' not present in receiver data; "
-                    "set store_radial_distance=true at ingest time to enable this"
-                )
-
-        # Add metadata
-        analysis_config = self.vod_analyses[analysis_name]
-        vod_ds.attrs["analysis_name"] = analysis_name
-        vod_ds.attrs["canopy_receiver"] = analysis_config.canopy_receiver
-        vod_ds.attrs["reference_receiver"] = analysis_config.reference_receiver
-        vod_ds.attrs["calculator"] = calculator_class.__name__
-        vod_ds.attrs["canopy_hash"] = self.source_file_hashes_for(
-            analysis_config.canopy_receiver, canopy_ds
-        )
-        vod_ds.attrs["reference_hash"] = self.source_file_hashes_for(
-            analysis_config.reference_store_group, reference_ds
-        )
-
-        self._logger.info(
-            f"VOD calculated for {analysis_name} using {calculator_class.__name__}"
-        )
-        return vod_ds
-
-    @deprecated(
-        "GnssResearchSite.store_vod() is left over from development and will "
-        "be removed with the next major version. Use "
-        "canvodpy.Site(<site>).vod.compute_days(<days>) instead, which "
+    @removed(
+        "GnssResearchSite.store_vod() was deprecated in v1.0.0 and removed in v2.0.0."
+        " Use canvodpy.Site(<site>).vod.compute_days(<days>) instead, which "
         "deduplicates and records the source files in the VOD log book."
     )
-    def store_vod(
-        self,
-        vod_ds: xr.Dataset,
-        analysis_name: str,
-    ) -> str:
+    def store_vod(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Use canvodpy.Site(<site>).vod.compute_days(<days>)
+        instead, which deduplicates and records the source files in the VOD
+        log book.
         """
-        Store VOD dataset in VOD store.
-
-        Parameters
-        ----------
-        vod_ds : xr.Dataset
-            VOD dataset to store
-        analysis_name : str
-            Analysis name (group name in store)
-
-        Returns
-        -------
-        str
-            Snapshot ID
-        """
-        import importlib.metadata
-
-        from icechunk.xarray import to_icechunk
-
-        canopy_hash = vod_ds.attrs.get("canopy_hash", "unknown")
-        reference_hash = vod_ds.attrs.get("reference_hash", "unknown")
-        combined_hash = f"{canopy_hash}_{reference_hash}"
-
-        with self.vod_store.writable_session() as session:
-            groups = self.vod_store.list_groups() or []
-
-            if analysis_name not in groups:
-                to_icechunk(
-                    prepare_write(
-                        vod_ds, session.store, analysis_name, append_dim=None
-                    ),
-                    session,
-                    group=analysis_name,
-                    mode="w",
-                )
-                action = "write"
-            else:
-                to_icechunk(
-                    prepare_write(
-                        vod_ds, session.store, analysis_name, append_dim="epoch"
-                    ),
-                    session,
-                    group=analysis_name,
-                    append_dim="epoch",
-                )
-                action = "append"
-
-            version = importlib.metadata.version("canvod-store")
-            commit_msg = f"[v{version}] VOD for {analysis_name}"
-            snapshot_id = commit_with_rebase(
-                session, commit_msg, store_path=self.vod_store.store_path
-            )
-
-        self.vod_store.append_metadata(
-            group_name=analysis_name,
-            rinex_hash=combined_hash,
-            start=vod_ds["epoch"].values[0],
-            end=vod_ds["epoch"].values[-1],
-            snapshot_id=snapshot_id,
-            action=action,
-            commit_msg=commit_msg,
-            dataset_attrs=dict(vod_ds.attrs),
-        )
-
-        self._logger.info(
-            f"VOD stored for {analysis_name}, snapshot={snapshot_id[:8]}..."
-        )
-        return snapshot_id
 
     def get_site_summary(self) -> dict[str, Any]:
         """

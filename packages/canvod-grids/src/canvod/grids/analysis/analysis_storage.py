@@ -6,41 +6,17 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 if TYPE_CHECKING:
-    from canvod.store.analysis_storage import (
-        AnalysisStorage as AnalysisStorageType,
-    )
+    pass
 
 
-@deprecated(
-    "canvod.grids.analysis.AnalysisStorage is left over from development and "
-    "will be removed with the next major version. Use "
-    "canvod.store.AnalysisStorage instead."
+@removed(
+    "canvod.grids.analysis.AnalysisStorage was deprecated in v1.0.0 and removed in "
+    "v2.0.0. Use canvod.store.AnalysisStorage instead."
 )
-def AnalysisStorage(store_path: Path | str) -> AnalysisStorageType:
-    """Return ``canvod.store.AnalysisStorage(store_path)``.
-
-    Parameters
-    ----------
-    store_path : Path or str
-        Path to the VOD Icechunk store.
-
-    Returns
-    -------
-    canvod.store.AnalysisStorage
-        Storage of the analysis results in that store.
-    """
-    try:
-        from canvod.store.analysis_storage import AnalysisStorage as _AnalysisStorage
-    except ImportError as e:
-        raise ImportError(
-            "canvod-store is required to store analysis results. "
-            "Install with: uv add canvod-store"
-        ) from e
-
-    return _AnalysisStorage(store_path)
+def AnalysisStorage(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Use canvod.store.AnalysisStorage instead."""

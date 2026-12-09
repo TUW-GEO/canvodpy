@@ -565,22 +565,6 @@ class TestSp3HermiteInterpolation:
         assert np.isnan(result["X"].values[1, 0])
 
 
-class TestSp3ConfigDeprecatedArguments:
-    def test_use_velocities_warns_and_changes_nothing(self):
-        import pytest
-
-        with pytest.warns(FutureWarning, match="use_velocities"):
-            config = Sp3Config(use_velocities=False)
-        assert config.to_dict() == Sp3Config().to_dict()
-
-    def test_fallback_method_warns_and_changes_nothing(self):
-        import pytest
-
-        with pytest.warns(FutureWarning, match="fallback_method"):
-            config = Sp3Config(fallback_method="nearest")
-        assert config.to_dict() == Sp3Config().to_dict()
-
-
 def test_the_setting_offers_the_methods_of_the_interpolator():
     """``processing.aux_data.sp3_interpolation`` and the interpolator agree.
 

@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import icechunk
-import pytest
 import zarr
 
 from canvod.store_metadata import (
@@ -164,23 +163,6 @@ class TestShowMetadata:
 
         out = capsys.readouterr().out
         assert "written before migration" in out
-        assert "Store created" in out
-
-
-class TestDeprecations:
-    def test_summaries_history_warns_and_still_reads(self, tmp_path):
-        meta = read_metadata(_old_form_store(tmp_path))
-
-        with pytest.warns(FutureWarning, match="commit log"):
-            history = meta.summaries.history
-        assert history == ["2025-01-01: Store created"]
-
-    def test_from_root_attrs_warns_and_still_reads(self):
-        attrs = {"canvod_metadata": _metadata().model_dump(mode="json")}
-
-        with pytest.warns(FutureWarning, match="read_metadata"):
-            meta = StoreMetadata.from_root_attrs(attrs)
-        assert meta.identity.id == "fangorn-gnss"
 
 
 def test_the_reserved_group_is_named_canvod():

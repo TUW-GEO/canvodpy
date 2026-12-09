@@ -106,30 +106,6 @@ class TestModels:
 class TestUtils:
     """Test utility functions."""
 
-    def test_isfloat_valid(self):
-        """Test isfloat with valid values."""
-        assert utils.isfloat("3.14") is True
-        assert utils.isfloat("-2.5") is True
-        assert utils.isfloat("0") is True
-
-    def test_isfloat_invalid(self):
-        """Test isfloat with invalid values."""
-        assert utils.isfloat("not_a_number") is False
-        assert utils.isfloat("") is False
-
-    def test_file_hash(self, tmp_path):
-        """Test file hash generation."""
-        # Create test file
-        test_file = tmp_path / "test.txt"
-        test_file.write_text("test content")
-
-        hash1 = utils.file_hash(test_file)
-        hash2 = utils.file_hash(test_file)
-
-        # Hash should be consistent
-        assert hash1 == hash2
-        assert len(hash1) == 16  # Short hash
-
     def test_get_version_from_pyproject_is_deprecated(self):
         """It names canvod-readers; the Software attribute names canvodpy."""
         from importlib.metadata import version

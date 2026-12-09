@@ -5,11 +5,11 @@ import re
 import tomllib
 import warnings
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 #: Every registry product file covers one day.
 FILE_DURATION = "01D"
@@ -110,11 +110,18 @@ class ProductSpec(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _migrate_single_sampling(cls, data: object) -> object:
-        if not isinstance(data, dict) or not (
+    def _refuse_single_sampling(cls, data: object) -> object:
+        if isinstance(data, dict) and (
             {"sampling_rate", "duration", "available_formats"} & data.keys()
         ):
-            return data
+            msg = (
+                "The ProductSpec fields 'sampling_rate', 'duration' and "
+                "'available_formats' were deprecated in v1.0.0 and removed in "
+                "v2.0.0. Use 'sp3_samplings' and 'clk_samplings' (empty: no "
+                "clock files) instead."
+            )
+            raise ValueError(msg)
+        return data
         warnings.warn(
             "The ProductSpec fields 'sampling_rate', 'duration' and "
             "'available_formats' are left over from development and will be "
@@ -154,24 +161,20 @@ class ProductSpec(BaseModel):
         return ["SP3", "CLK"] if self.has_clock else ["SP3"]
 
     @property
-    @deprecated(
-        "ProductSpec.sampling_rate is left over from development and will "
-        "be removed with the next major version. Use "
-        "ProductSpec.sp3_samplings instead."
+    @removed(
+        "ProductSpec.sampling_rate was deprecated in v1.0.0 and removed in v2.0.0. "
+        "Use ProductSpec.sp3_samplings instead."
     )
-    def sampling_rate(self) -> str:
-        """First SP3 sampling."""
-        return self.sp3_samplings[0]
+    def sampling_rate(self) -> Any:
+        """Removed in v2.0.0. Use ProductSpec.sp3_samplings instead."""
 
     @property
-    @deprecated(
-        "ProductSpec.duration is left over from development and will be "
-        "removed with the next major version. Every registry product "
-        "file covers one day ('01D')."
+    @removed(
+        "ProductSpec.duration was deprecated in v1.0.0 and removed in v2.0.0. Every "
+        "registry product file covers one day ('01D')."
     )
-    def duration(self) -> str:
-        """File duration, always one day."""
-        return FILE_DURATION
+    def duration(self) -> Any:
+        """Removed in v2.0.0. Every registry product file covers one day ('01D')."""
 
     def sp3_filenames(self, yyyydoy: str) -> list[str]:
         """SP3 file names for one day, in the order they are tried.

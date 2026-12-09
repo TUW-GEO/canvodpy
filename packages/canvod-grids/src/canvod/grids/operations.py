@@ -16,7 +16,6 @@ Vertex / grid conversion
 
 from __future__ import annotations
 
-from importlib.metadata import version
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -29,7 +28,7 @@ from canvod.grids._internal.grid_dataset import (
     grid_variables,
     has_grid_variables,
 )
-from canvod.utils.tools import deprecated, deprecated_argument
+from canvod.utils.tools import removed, removed_argument
 
 if TYPE_CHECKING:
     from canvod.grids.core import GridData
@@ -70,11 +69,13 @@ _RESOLUTION_DESCRIPTIONS: dict[str, str] = {
 # ==============================================================================
 
 
-@deprecated_argument(
+@removed_argument(
     "data_var",
-    "The data_var argument of add_cell_ids_to_ds_fast() is left over "
-    "from development and will be removed with the next major version. "
-    "Use add_cell_ids_to_ds_fast(ds, grid, grid_name) instead.",
+    (
+        "The data_var argument of add_cell_ids_to_ds_fast() was "
+        "deprecated in v1.0.0 and removed in v2.0.0. Use "
+        "add_cell_ids_to_ds_fast(ds, grid, grid_name) instead."
+    ),
 )
 def add_cell_ids_to_ds_fast(
     ds: xr.Dataset,
@@ -161,26 +162,20 @@ def add_cell_ids_to_ds_fast(
     return ds
 
 
-@deprecated(
-    "add_cell_ids_to_vod_fast() is left over from development and will be "
-    "removed with the next major version. Use add_cell_ids_to_ds_fast() instead."
+@removed(
+    "add_cell_ids_to_vod_fast() was deprecated in v1.0.0 and removed in v2.0.0. Use "
+    "add_cell_ids_to_ds_fast() instead."
 )
-def add_cell_ids_to_vod_fast(
-    vod_ds: xr.Dataset, grid: GridData, grid_name: str
-) -> xr.Dataset:
-    """Assign grid cells to a VOD dataset; see :func:`add_cell_ids_to_ds_fast`."""
-    return add_cell_ids_to_ds_fast(vod_ds, grid, grid_name)
+def add_cell_ids_to_vod_fast(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Use add_cell_ids_to_ds_fast() instead."""
 
 
-@deprecated(
-    "add_cell_ids_to_vod() is left over from development and will be removed "
-    "with the next major version. Use add_cell_ids_to_ds_fast() instead."
+@removed(
+    "add_cell_ids_to_vod() was deprecated in v1.0.0 and removed in v2.0.0. Use "
+    "add_cell_ids_to_ds_fast() instead."
 )
-def add_cell_ids_to_vod(
-    vod_ds: xr.Dataset, grid: GridData, grid_name: str
-) -> xr.Dataset:
-    """Assign grid cells to a VOD dataset; see :func:`add_cell_ids_to_ds_fast`."""
-    return add_cell_ids_to_ds_fast(vod_ds, grid, grid_name)
+def add_cell_ids_to_vod(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Use add_cell_ids_to_ds_fast() instead."""
 
 
 # ==============================================================================
@@ -545,92 +540,25 @@ def dataset_to_grid(ds: xr.Dataset) -> GridData:
 # ==============================================================================
 
 
-@deprecated(
-    "canvod.grids.store_grid() is left over from development and will be "
-    "removed with the next major version. Use canvod.store.store_grid() "
-    "instead."
+@removed(
+    "canvod.grids.store_grid() was deprecated in v1.0.0 and removed in v2.0.0. Use "
+    "canvod.store.store_grid() instead."
 )
-def store_grid(grid: GridData, store: Any, grid_name: str) -> str:
-    """Store a grid in an Icechunk store.
-
-    Calls ``canvod.store.store_grid``. Needs ``canvod-store`` installed.
-    """
-    try:
-        from canvod.store.grid_storage import store_grid as _store_grid
-    except ImportError as e:
-        raise ImportError(
-            "canvod-store is required to store a grid. "
-            "Install with: uv add canvod-store"
-        ) from e
-
-    return _store_grid(grid, store, grid_name)
+def store_grid(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Use canvod.store.store_grid() instead."""
 
 
-@deprecated(
-    "store_dataset_with_cell_ids() is left over from development and will be "
-    "removed with the next major version. Use canvod.ops.assign_grid_cells_in_store() "
-    "instead."
+@removed(
+    "store_dataset_with_cell_ids() was deprecated in v1.0.0 and removed in v2.0.0. "
+    "Use canvod.ops.assign_grid_cells_in_store() instead."
 )
-def store_dataset_with_cell_ids(
-    ds: xr.Dataset,
-    store: Any,
-    group_name: str,
-) -> str:
-    """Add the ``cell_id_*`` variables of a dataset to its store group.
-
-    Only the ``cell_id_*`` variables are written
-    (``MyIcechunkStore.add_group_variables``); the group's data, log book
-    and other subgroups stay as they are. ``ds`` must cover all epochs and
-    signals of the group, in the same order.
-
-    The cells were computed outside canVODpy's preprocessing, so the log
-    book records them as an operation no run applies: later writes into
-    the group are refused. ``canvod.ops.assign_grid_cells_in_store`` computes the
-    cells as a run does, so runs with the same grid assignment can still
-    append.
-
-    Parameters
-    ----------
-    ds : xr.Dataset
-        Dataset with cell-ID variables already added.
-    store
-        Icechunk store instance (``MyIcechunkStore``).
-    group_name : str
-        Zarr group path, e.g. ``'canopy_01'``.
-
-    Returns
-    -------
-    str
-        The new tip of ``main``.
-    """
-    cell_id_vars = [str(v) for v in ds.data_vars if str(v).startswith("cell_id_")]
-    return store.add_group_variables(
-        group_name,
-        ds[cell_id_vars],
-        step={
-            "op": "store_dataset_with_cell_ids",
-            "settings": {"variables": cell_id_vars},
-            "result": {},
-        },
-        software={"canvod-grids": version("canvod-grids")},
-    )
+def store_dataset_with_cell_ids(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Use canvod.ops.assign_grid_cells_in_store() instead."""
 
 
-@deprecated(
-    "canvod.grids.load_grid() is left over from development and will be "
-    "removed with the next major version. Use canvod.store.load_grid() "
-    "instead."
+@removed(
+    "canvod.grids.load_grid() was deprecated in v1.0.0 and removed in v2.0.0. Use "
+    "canvod.store.load_grid() instead."
 )
-def load_grid(store: Any, grid_name: str) -> GridData:
-    """Load a grid from an Icechunk store.
-
-    Calls ``canvod.store.load_grid``. Needs ``canvod-store`` installed.
-    """
-    try:
-        from canvod.store.grid_storage import load_grid as _load_grid
-    except ImportError as e:
-        raise ImportError(
-            "canvod-store is required to load a grid. Install with: uv add canvod-store"
-        ) from e
-
-    return _load_grid(store, grid_name)
+def load_grid(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Use canvod.store.load_grid() instead."""

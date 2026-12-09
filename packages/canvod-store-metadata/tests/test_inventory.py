@@ -1,7 +1,5 @@
 """Test inventory/scan_stores on temp directories."""
 
-import json
-
 import icechunk
 import pytest
 import zarr
@@ -9,13 +7,8 @@ import zarr
 from canvod.store_metadata import inventory
 from canvod.store_metadata.inventory import (
     scan_stores,
-    scan_stores_as_stac,
-    to_stac_collection,
-    to_stac_collection_json,
-    write_stac_catalog,
-    write_stac_collection,
 )
-from canvod.store_metadata.io import read_metadata, write_metadata
+from canvod.store_metadata.io import write_metadata
 from canvod.store_metadata.schema import (
     Creator,
     SiteInfo,
@@ -111,31 +104,7 @@ class TestStoresNeedingMigration:
         assert row["needs_migration"] is False
         assert row["id"] is None
 
-    @pytest.mark.parametrize("build", [scan_stores_as_stac, write_stac_catalog])
-    def test_a_catalog_refuses_a_store_needing_migration(self, tmp_path, build):
-        _create_store_with_metadata(tmp_path / "new", "fangorn/new")
-        _create_old_store(tmp_path / "old", "fangorn/old")
-
-        with pytest.raises(ValueError, match="canvodpy store migrate ") as e:
-            build(tmp_path)
-
-        assert str(tmp_path / "old") in str(e.value)
-        assert str(tmp_path / "new") not in str(e.value)
-        assert not (tmp_path / "catalog.json").exists()
-
-    @pytest.mark.parametrize("build", [scan_stores_as_stac, write_stac_catalog])
-    def test_a_catalog_refuses_a_store_without_metadata(self, tmp_path, build):
-        _create_store_with_metadata(tmp_path / "new", "fangorn/new")
-        _create_empty_store(tmp_path / "empty")
-
-        with pytest.raises(ValueError, match="no metadata") as e:
-            build(tmp_path)
-
-        assert str(tmp_path / "empty") in str(e.value)
-
-    @pytest.mark.parametrize(
-        "scan", [scan_stores, scan_stores_as_stac, write_stac_catalog]
-    )
+    @pytest.mark.parametrize("scan", [scan_stores])
     def test_metadata_that_fails_to_read_is_an_error(self, tmp_path, monkeypatch, scan):
         _create_store_with_metadata(tmp_path / "new", "fangorn/new")
 
@@ -147,17 +116,6 @@ class TestStoresNeedingMigration:
 
         with pytest.raises(ValueError, match="broken root copy"):
             scan(tmp_path)
-
-    def test_write_stac_catalog_links_every_store(self, tmp_path):
-        _create_store_with_metadata(tmp_path / "a", "fangorn/a")
-        _create_store_with_metadata(tmp_path / "b", "fangorn/b")
-
-        catalog = json.loads(write_stac_catalog(tmp_path).read_text())
-
-        assert sorted(link["href"] for link in catalog["links"]) == [
-            "a/collection.json",
-            "b/collection.json",
-        ]
 
 
 class TestInventory:
@@ -178,130 +136,6 @@ class TestInventory:
         df = scan_stores(tmp_path)
         assert len(df) == 2
 
-    def test_scan_as_stac(self, tmp_path):
-        _create_store_with_metadata(tmp_path / "site" / "store", "site/store")
-        catalog = scan_stores_as_stac(tmp_path)
-        assert catalog["type"] == "Catalog"
-        assert len(catalog["collections"]) == 1
-        assert catalog["collections"][0]["id"] == "site/store"
-
     def test_scan_nonexistent_dir(self, tmp_path):
         df = scan_stores(tmp_path / "nope")
         assert len(df) == 0
-
-
-class TestStacCollection:
-    """to_stac_collection() / to_stac_collection_json() -- in-memory STAC
-    conversion, no file I/O (see also write_stac_collection() in
-    test_io-adjacent coverage below for the file-writing counterpart)."""
-
-    def test_to_stac_collection_shape(self, tmp_path):
-        _create_store_with_metadata(tmp_path, "site/store")
-        meta = read_metadata(tmp_path)
-
-        collection = to_stac_collection(meta)
-
-        assert collection["type"] == "Collection"
-        assert collection["stac_version"] == "1.1.0"
-        assert collection["id"] == "site/store"
-        assert collection["title"] == meta.identity.title
-        assert collection["license"] == "proprietary"  # no license set on fixture
-        assert "extent" in collection
-        assert "spatial" in collection["extent"]
-        assert "temporal" in collection["extent"]
-        assert collection["providers"][0]["name"] == meta.creator.institution
-
-    def test_to_stac_collection_is_pure_no_file_io(self, tmp_path):
-        """Calling to_stac_collection() must not write anything to disk."""
-        _create_store_with_metadata(tmp_path, "site/store")
-        meta = read_metadata(tmp_path)
-
-        to_stac_collection(meta)
-
-        assert not (tmp_path / "collection.json").exists()
-
-    def test_to_stac_collection_json_roundtrips(self, tmp_path):
-        _create_store_with_metadata(tmp_path, "site/store")
-        meta = read_metadata(tmp_path)
-
-        as_json = to_stac_collection_json(meta)
-        parsed = json.loads(as_json)
-
-        assert parsed == to_stac_collection(meta)
-
-    def test_to_stac_collection_json_respects_indent(self, tmp_path):
-        _create_store_with_metadata(tmp_path, "site/store")
-        meta = read_metadata(tmp_path)
-
-        compact = to_stac_collection_json(meta, indent=0)
-        wide = to_stac_collection_json(meta, indent=4)
-
-        assert len(wide) > len(compact)
-
-    def test_write_stac_collection_matches_to_stac_collection(self, tmp_path):
-        """Regression guard: write_stac_collection() delegates to
-        to_stac_collection() internally -- the written file's content must
-        be identical to the in-memory dict, not just structurally similar."""
-        _create_store_with_metadata(tmp_path, "site/store")
-        meta = read_metadata(tmp_path)
-
-        output_path = write_stac_collection(tmp_path)
-
-        assert output_path == tmp_path / "collection.json"
-        written = json.loads(output_path.read_text())
-        assert written == to_stac_collection(meta)
-
-
-class TestOldStacFunctionsAreDeprecated:
-    """Each old STAC function still works and names its replacement."""
-
-    @pytest.fixture
-    def store(self, tmp_path):
-        path = tmp_path / "site" / "store"
-        _create_store_with_metadata(path, "site/store")
-        return path
-
-    def test_scan_stores_as_stac(self, store):
-        with pytest.warns(FutureWarning, match="build_catalog"):
-            catalog = scan_stores_as_stac(store.parent.parent)
-
-        assert catalog["collections"][0]["id"] == "site/store"
-
-    def test_to_stac_collection(self, store):
-        meta = read_metadata(store)
-
-        with pytest.warns(FutureWarning, match="store_item"):
-            collection = to_stac_collection(meta)
-
-        assert collection["id"] == "site/store"
-
-    def test_to_stac_collection_json(self, store):
-        meta = read_metadata(store)
-
-        with pytest.warns(FutureWarning, match="store_item"):
-            as_json = to_stac_collection_json(meta)
-
-        assert json.loads(as_json)["id"] == "site/store"
-
-    def test_write_stac_collection(self, store):
-        with pytest.warns(FutureWarning, match="write_catalog"):
-            path = write_stac_collection(store)
-
-        assert json.loads(path.read_text())["id"] == "site/store"
-
-    def test_write_stac_catalog(self, store):
-        with pytest.warns(FutureWarning, match="write_catalog"):
-            path = write_stac_catalog(store.parent.parent)
-
-        assert json.loads(path.read_text())["type"] == "Catalog"
-
-    def test_each_old_function_warns_once(self, store):
-        with pytest.warns(FutureWarning) as record:
-            write_stac_catalog(store.parent.parent)
-
-        assert len(record) == 1
-
-    def test_scan_stores_is_not_deprecated(self, store, recwarn):
-        scan_stores(store.parent.parent)
-
-        assert not [w for w in recwarn if w.category is FutureWarning]

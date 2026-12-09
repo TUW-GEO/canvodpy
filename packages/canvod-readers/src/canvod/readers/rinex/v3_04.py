@@ -72,7 +72,7 @@ from canvod.readers.gnss_specs.models import (
     Satellite,
 )
 from canvod.readers.gnss_specs.signals import SignalIDMapper
-from canvod.utils.tools import bytes_hash, deprecated
+from canvod.utils.tools import bytes_hash, removed
 
 log = structlog.get_logger(__name__)
 
@@ -1139,108 +1139,15 @@ class Rnxv3Obs(GNSSDataReader):
         ]
         return self._cached_epoch_batches
 
-    @deprecated(
-        "`Rnxv3Obs.parse_observation_slice` is left over from development and "
-        "will be removed with the next major version. Observation fields are "
-        "read strictly by `Rnxv3Obs.iter_epochs()` and `Rnxv3Obs.to_ds()`; "
-        "use those instead."
+    @removed(
+        "`Rnxv3Obs.parse_observation_slice` was deprecated in v1.0.0 and removed in "
+        "v2.0.0. Observation fields are read strictly by `Rnxv3Obs.iter_epochs()` and"
+        " `Rnxv3Obs.to_ds()`; use those instead."
     )
-    def parse_observation_slice(
-        self,
-        slice_text: str,
-    ) -> tuple[float | None, int | None, int | None]:
-        """Parse a RINEX observation slice into value, LLI, and SSI.
-
-        Enhanced to handle both standard 16-character format and
-        variable-length records.
-
-        Parameters
-        ----------
-        slice_text : str
-            Observation slice to parse.
-
-        Returns
-        -------
-        tuple[float | None, int | None, int | None]
-            Parsed (value, LLI, SSI) tuple.
-
+    def parse_observation_slice(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Observation fields are read strictly by
+        `Rnxv3Obs.iter_epochs()` and `Rnxv3Obs.to_ds()`; use those instead.
         """
-        if not slice_text or not slice_text.strip():
-            return None, None, None
-
-        try:
-            # Method 1: Standard RINEX format with decimal at position -6
-            if (
-                len(slice_text) >= OBS_SLICE_MIN_LEN
-                and len(slice_text) <= OBS_SLICE_MAX_LEN
-                and slice_text[OBS_SLICE_DECIMAL_POS] == "."
-            ):
-                slice_chars = list(slice_text)
-                ssi = slice_chars.pop(-1) if len(slice_chars) > 0 else ""
-                lli = slice_chars.pop(-1) if len(slice_chars) > 0 else ""
-
-                # Convert LLI and SSI
-                lli = int(lli) if lli.strip() and lli.isdigit() else None
-                ssi = int(ssi) if ssi.strip() and ssi.isdigit() else None
-
-                # Convert value
-                value_str = "".join(slice_chars).strip()
-                if value_str:
-                    value = float(value_str)
-                    return value, lli, ssi
-
-        except ValueError, IndexError:
-            pass  # not this form: the next method below
-
-        try:
-            # Method 2: Flexible parsing for variable-length records
-            slice_trimmed = slice_text.strip()
-            if not slice_trimmed:
-                return None, None, None
-
-            # Look for a decimal point to identify the numeric value
-            if "." in slice_trimmed:
-                # Find the main numeric value (supports negative numbers)
-                number_match = re.search(r"(-?\d+\.\d+)", slice_trimmed)
-
-                if number_match:
-                    value = float(number_match.group(1))
-
-                    # Check for LLI/SSI indicators after the number
-                    remaining_part = slice_trimmed[number_match.end() :].strip()
-                    lli = None
-                    ssi = None
-
-                    # Parse remaining characters as potential LLI/SSI
-                    if remaining_part:
-                        # Could be just SSI, or LLI followed by SSI
-                        if len(remaining_part) == 1:
-                            # Just one indicator - assume it's SSI
-                            if remaining_part.isdigit():
-                                ssi = int(remaining_part)
-                        elif len(remaining_part) >= LLI_SSI_PAIR_LEN:
-                            # Two or more characters - take last two as LLI, SSI
-                            lli_char = remaining_part[-2]
-                            ssi_char = remaining_part[-1]
-
-                            if lli_char.isdigit():
-                                lli = int(lli_char)
-                            if ssi_char.isdigit():
-                                ssi = int(ssi_char)
-
-                    return value, lli, ssi
-
-        except ValueError, IndexError:
-            pass  # not this form: the next method below
-
-        # Method 3: Last resort - try simple float parsing
-        try:
-            simple_value = float(slice_text.strip())
-            return simple_value, None, None
-        except ValueError:
-            pass  # not a number: no value
-
-        return None, None, None
 
     def _read_observation_field(self, field: str) -> ObsField:
         """Return the (value, LLI, SSI) of one 16-character observation field.

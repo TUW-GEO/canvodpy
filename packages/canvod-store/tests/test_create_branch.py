@@ -4,14 +4,14 @@ from the history of any branch or tag."""
 from __future__ import annotations
 
 import pytest
-from _helpers import make_synthetic_dataset, new_gnss_store
+from _helpers import make_synthetic_dataset, new_gnss_store, write_appended
 
 
 @pytest.fixture
 def store(tmp_path):
     """A store with data on main and one commit on a side branch."""
     store = new_gnss_store(tmp_path / "branch_test_store")
-    store.write_initial_group(make_synthetic_dataset(slot=0), "canopy_01")
+    write_appended(store, "canopy_01", make_synthetic_dataset(slot=0))
     store.repo.create_branch("side", store.repo.lookup_branch("main"))
     store.set_root_attrs({"side": "yes"}, branch="side")
     return store

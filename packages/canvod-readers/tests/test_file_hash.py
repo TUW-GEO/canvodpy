@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-import warnings
 from pathlib import Path
 
 import pytest
 
-from canvod.readers.gnss_specs import utils as old_utils
 from canvod.readers.nmea.v4_00 import NmeaObs
 from canvod.readers.rinex.v2_11 import Rnxv2Obs
 from canvod.readers.rinex.v3_04 import Rnxv3Obs
@@ -50,15 +48,3 @@ def test_reader_hash_is_the_shared_file_hash(reader_cls, relpath):
     assert reader_cls(fpath=path).file_hash == expected
     assert file_hash(path) == expected
     assert bytes_hash(path.read_bytes()) == expected
-
-
-def test_old_helpers_warn_and_delegate(tmp_path):
-    path = tmp_path / "f.bin"
-    path.write_bytes(b"canvod")
-    with pytest.warns(FutureWarning, match="canvod.utils.tools.file_hash"):
-        assert old_utils.file_hash(path) == file_hash(path)
-    with pytest.warns(FutureWarning, match="canvod.utils.tools.isfloat"):
-        assert old_utils.isfloat("3.5")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        file_hash(path)

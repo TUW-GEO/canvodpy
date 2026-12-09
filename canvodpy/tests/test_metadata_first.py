@@ -8,35 +8,10 @@ are refused with the amend command.
 
 from __future__ import annotations
 
-import icechunk
-import numpy as np
 import pytest
-import xarray as xr
 
 from canvod.store import GnssResearchSite
-from canvod.store_metadata.testing import give_test_metadata
 from canvod.utils import testing
-
-
-def _repository(store_path) -> dict:
-    return icechunk.Repository.open(
-        icechunk.local_filesystem_storage(str(store_path))
-    ).get_metadata()
-
-
-def _observations(source_format: str | None = "rinex3") -> xr.Dataset:
-    epochs = np.datetime64("2025-01-01T00:00:00") + np.arange(4) * np.timedelta64(
-        5, "s"
-    )
-    return xr.Dataset(
-        {"SNR": (("epoch", "sid"), np.full((4, 2), 40.0, np.float32))},
-        coords={
-            "epoch": ("epoch", epochs, {"time_system": "GPS"}),
-            "sid": ["G01|L1|C", "G02|L1|C"],
-        },
-        attrs={"File Hash": "hash-canopy_01"}
-        | ({} if source_format is None else {"Source Format": source_format}),
-    )
 
 
 class TestResearchSite:
@@ -59,75 +34,6 @@ class TestResearchSite:
         assert site.vod_store_path == storage.get_vod_store_path(testing.SITE_KEY)
         with pytest.raises(AttributeError):
             site.vod_store_path = site_settings  # ty: ignore[invalid-assignment]
-
-    def test_a_run_creates_the_store_with_the_settings_configuration(
-        self, site_settings
-    ):
-        from canvod.config import load_config
-
-        site = GnssResearchSite(testing.SITE_KEY)
-
-        with pytest.warns(FutureWarning, match="canvodpy run"):
-            site.ingest_receiver_data(_observations(), "canopy_01", "first day")
-
-        reopened = icechunk.Repository.open(
-            icechunk.local_filesystem_storage(str(site.gnss_store_path))
-        )
-        expected = load_config().processing.icechunk.inline_chunk_threshold_bytes
-        assert reopened.config.inline_chunk_threshold_bytes == expected
-
-    def test_ingested_data_lands_in_a_store_with_metadata(self, site_settings):
-        site = GnssResearchSite(testing.SITE_KEY)
-
-        with pytest.warns(FutureWarning, match="canvodpy run"):
-            site.ingest_receiver_data(_observations(), "canopy_01", "first day")
-
-        repository = _repository(site.gnss_store.store_path)
-        assert repository["identity"]["id"] == f"{testing.SITE_KEY}-gnss"
-        assert "canopy_01" in site.gnss_store.list_groups()
-
-    def test_a_new_store_records_the_format_of_the_reader_never_auto(
-        self, site_settings
-    ):
-        # The settings leave reader_format at "auto"; the dataset names the
-        # format of the reader that read it, as a run records it (#328).
-        site = GnssResearchSite(testing.SITE_KEY)
-
-        with pytest.warns(FutureWarning, match="canvodpy run"):
-            site.ingest_receiver_data(
-                _observations(source_format="sbf"), "canopy_01", "first day"
-            )
-
-        repository = _repository(site.gnss_store.store_path)
-        assert repository["identity"]["source_format"] == "sbf"
-
-    def test_data_without_its_readers_format_is_refused_naming_the_receiver(
-        self, site_settings
-    ):
-        site = GnssResearchSite(testing.SITE_KEY)
-
-        with (
-            pytest.warns(FutureWarning, match="canvodpy run"),
-            pytest.raises(ValueError, match="canopy_01"),
-        ):
-            site.ingest_receiver_data(
-                _observations(source_format=None), "canopy_01", "first day"
-            )
-
-    def test_vod_of_an_unlisted_analysis_is_refused(self, site_settings):
-        site = GnssResearchSite(testing.SITE_KEY)
-        give_test_metadata(site.vod_store_path, "vod_store", vod_analyses={})
-
-        with pytest.raises(
-            ValueError, match="--add-vod-analysis canopy_01_vs_reference_01"
-        ):
-            site.store_vod_analysis(
-                xr.Dataset({"VOD": (("epoch",), np.zeros(4))}),
-                "canopy_01_vs_reference_01",
-                "tau_omega",
-                source_file_hashes={"canopy_01": "a", "reference_01": "b"},
-                source_gnss_stores={},
-            )
 
 
 class TestFirstRun:

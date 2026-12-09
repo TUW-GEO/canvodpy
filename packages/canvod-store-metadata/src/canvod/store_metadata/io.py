@@ -19,7 +19,7 @@ from pydantic import ValidationError
 from zarr import errors as zarr_errors
 
 from canvod.config.store_names import OLD_GNSS_STORE_NAME
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 from .collectors import collect_metadata, recipe_sha256_of
 from .content import (
@@ -46,10 +46,12 @@ from .schema import (
     Amendment,
     RepositoryMetadata,
     StoreMetadata,
-    _set_field,
     describe_rule_breaks,
     rule_breaks,
 )
+
+# Kept for amend, migration, snapshot and testing, which import it from here.
+from .schema import _set_field as _set_field
 from .snapshot import (
     REPOSITORY_METADATA_ATTR,
     changed_groups,
@@ -772,23 +774,12 @@ def amendments_since(
     return [Amendment.model_validate(a) for a in current[len(metadata.amendments) :]]
 
 
-@deprecated(
-    "apply_updates() is left over from development and will be removed with the "
-    "next major version. Change a store's description with amend_metadata()."
+@removed(
+    "apply_updates() was deprecated in v1.0.0 and removed in v2.0.0. Change a store's"
+    " description with amend_metadata()."
 )
-def apply_updates(metadata: StoreMetadata, updates: dict[str, Any]) -> StoreMetadata:
-    """Return a copy of ``metadata`` with dotted-key ``updates`` applied.
-
-    Keys such as ``"temporal.updated"`` address nested fields.
-    """
-    return _apply_updates(metadata, updates)
-
-
-def _apply_updates(metadata: StoreMetadata, updates: dict[str, Any]) -> StoreMetadata:
-    data = metadata.model_dump(mode="json")
-    for key, value in updates.items():
-        _set_field(data, key, value)
-    return StoreMetadata.model_validate(data)
+def apply_updates(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Change a store's description with amend_metadata()."""
 
 
 def _field_exists(model: Any, key: str) -> bool:
@@ -817,70 +808,15 @@ def _field_exists(model: Any, key: str) -> bool:
     return True
 
 
-def _repository_fields(key: str) -> bool:
-    """Whether a dotted key names a field of the repository metadata."""
-    return _field_exists(RepositoryMetadata, key)
-
-
-@deprecated(
-    "update_metadata() is left over from development and will be removed with "
-    "the next major version. Every commit now writes the snapshot summary; "
-    "change a store's description with amend_metadata()."
+@removed(
+    "update_metadata() was deprecated in v1.0.0 and removed in v2.0.0. Every commit "
+    "now writes the group summaries of the groups it changes; change a store's "
+    "description with amend_metadata()."
 )
-def update_metadata(
-    store_path: StoreLocation | Path | str,
-    updates: dict[str, Any],
-    branch: str = "main",
-) -> str:
-    """Merge updates into existing metadata.
-
-    Supports dotted keys for nested updates (e.g. "temporal.updated").
-
-    In a store with repository metadata (ADR 0014) the snapshot summary
-    and the commit metadata are written by every commit, so this only
-    commits, and only without ``updates``: every key is refused.
-
-    Returns
-    -------
-    str
-        Snapshot ID from the commit.
-
-    Raises
-    ------
-    ValueError
-        If the store has repository metadata and ``updates`` is not empty.
+def update_metadata(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. Every commit now writes the snapshot summary; change a
+    store's description with amend_metadata().
     """
-    repo = open_repository(store_path)
-    if repo.get_metadata():
-        refused = sorted(key for key in updates if _repository_fields(key))
-        if refused:
-            msg = (
-                f"{', '.join(refused)} belong to the repository metadata of the "
-                f"store at {store_path}; they change only by amendment."
-            )
-            raise ValueError(msg)
-        if updates:
-            msg = (
-                f"{', '.join(sorted(updates))} are computed by every commit "
-                f"to the store at {store_path} (snapshot summary, commit "
-                "metadata) and cannot be set; nothing was committed."
-            )
-            raise ValueError(msg)
-        session = repo.writable_session(branch)
-        return commit_with_rebase(
-            session, "Update store metadata", store_path=store_path
-        )
-
-    updated = _apply_updates(read_metadata(store_path, branch), updates)
-    session = repo.writable_session(branch)
-    store = session.store
-    try:
-        root = zarr.open_group(store, mode="r+")
-    except zarr_errors.GroupNotFoundError:
-        root = zarr.open_group(store, mode="w")
-
-    root.attrs.update(updated.to_root_attrs())
-    return commit_with_rebase(session, "Update store metadata", store_path=store_path)
 
 
 def metadata_exists(

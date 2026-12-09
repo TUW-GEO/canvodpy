@@ -72,7 +72,7 @@ from canvod.readers.gnss_specs.obs_codes import (
     _v2_tracking_code,
 )
 from canvod.readers.gnss_specs.signals import SignalIDMapper
-from canvod.utils.tools import bytes_hash, canvodpy_version, deprecated
+from canvod.utils.tools import bytes_hash, canvodpy_version, removed
 
 # --------------------------------------------------------------------------- #
 # Constants
@@ -1749,26 +1749,12 @@ def _normalize_sv(sv_str: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-@deprecated(
-    "canvod.readers.rinex.v2_11._register_factory() is left over from "
-    "development and will be removed with the next major version. It never "
-    "registered anything. Rnxv2Obs is registered as 'rinex2' when canvodpy "
-    "is imported; nothing needs to be called instead."
+@removed(
+    "canvod.readers.rinex.v2_11._register_factory() was deprecated in v1.0.0 and "
+    "removed in v2.0.0. It never registered anything. Rnxv2Obs is registered as "
+    "'rinex2' when canvodpy is imported; nothing needs to be called instead."
 )
-def _register_factory() -> None:
-    """Dead code, kept only to emit a deprecation notice before removal.
-
-    ``canvod.readers.base`` has no ``ReaderFactory`` -- the import below
-    always raises ``ImportError`` and is silently swallowed, so this has
-    never actually registered anything. ``Rnxv2Obs`` is registered for
-    real by ``canvodpy``'s own ``_register_builtin_components()`` under
-    the name ``"rinex2"`` (not ``"rinex_v2"``); canvod-readers cannot
-    import ``canvodpy.factories.ReaderFactory`` directly since canvodpy
-    depends on canvod-readers, not the other way around.
+def _register_factory(*args: Any, **kwargs: Any) -> Any:
+    """Removed in v2.0.0. It never registered anything. Rnxv2Obs is registered as
+    'rinex2' when canvodpy is imported; nothing needs to be called instead.
     """
-    import contextlib
-
-    with contextlib.suppress(ImportError):
-        from canvod.readers.base import ReaderFactory  # ty: ignore[missing-module-member]
-
-        ReaderFactory.register("rinex_v2", Rnxv2Obs)

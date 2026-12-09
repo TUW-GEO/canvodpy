@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
-from _helpers import new_gnss_store
+from _helpers import new_gnss_store, write_appended
 
 
 def _make_dataset(start: str, end: str, n_epochs: int = 10) -> xr.Dataset:
@@ -40,9 +40,7 @@ def gnss_store(tmp_path: Path):
 
     # Write initial group with a 15-min dataset
     ds = _make_dataset("2025-01-01T00:00:00", "2025-01-01T00:14:55")
-    store.write_initial_group(
-        dataset=ds, group_name="canopy_01", commit_message="initial"
-    )
+    write_appended(store, "canopy_01", ds)
 
     # Append metadata for this file
     store.append_metadata(
@@ -275,32 +273,6 @@ class TestShouldSkipFile:
         ]
         overlaps = gnss_store.check_temporal_overlaps("no_group", intervals)
         assert len(overlaps) == 0
-
-
-class TestAppendToGroupGuardrail:
-    """Test that append_to_group blocks overlapping data."""
-
-    def test_append_blocked_when_overlapping(self, gnss_store) -> None:
-        """Appending a dataset that overlaps existing data is silently skipped."""
-        ds = _make_dataset("2025-01-01T00:00:00", "2025-01-01T00:14:55")
-        ds.attrs["File Hash"] = "hash_new_but_overlapping"
-
-        # Should not raise, but should be silently skipped
-        gnss_store.append_to_group(dataset=ds, group_name="canopy_01", action="write")
-
-        # Verify no extra data was appended (epoch count unchanged)
-        result = gnss_store.read_group("canopy_01")
-        assert result.dims["epoch"] == 10  # same as fixture
-
-    def test_append_allowed_when_no_overlap(self, gnss_store) -> None:
-        """Appending a dataset with no overlap succeeds."""
-        ds = _make_dataset("2025-01-02T00:00:00", "2025-01-02T00:14:55")
-        ds.attrs["File Hash"] = "hash_day2"
-
-        gnss_store.append_to_group(dataset=ds, group_name="canopy_01", action="write")
-
-        result = gnss_store.read_group("canopy_01")
-        assert result.dims["epoch"] == 20  # 10 + 10
 
 
 class TestRootAttrs:

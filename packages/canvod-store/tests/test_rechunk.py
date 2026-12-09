@@ -14,7 +14,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
-from _helpers import _array_checksum, make_synthetic_dataset, new_gnss_store
+from _helpers import (
+    _array_checksum,
+    make_synthetic_dataset,
+    new_gnss_store,
+    write_appended,
+)
 
 
 @pytest.fixture
@@ -25,9 +30,9 @@ def store_with_data(tmp_path):
     group = "canopy_01"
 
     datasets = [make_synthetic_dataset(slot=i) for i in range(4)]
-    store.write_initial_group(datasets[0], group)
+    write_appended(store, group, datasets[0])
     for ds in datasets[1:]:
-        store.append_to_group(ds, group, action="append")
+        write_appended(store, group, ds, action="append")
 
     store.set_root_attrs({"source_format": "rinex3", "test_marker": "abc123"})
 
@@ -131,8 +136,8 @@ class TestRechunkGroup:
         for key in list(ds_b.data_vars) + list(ds_b.coords):
             ds_b[key].encoding.clear()
 
-        store.write_initial_group(ds_a, "canopy_01")
-        store.write_initial_group(ds_b, "canopy_02")
+        write_appended(store, "canopy_01", ds_a)
+        write_appended(store, "canopy_02", ds_b)
 
         with store.readonly_session() as session:
             before_b = xr.open_zarr(

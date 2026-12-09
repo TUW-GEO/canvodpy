@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 import xarray as xr
 import zarr
-from _helpers import GROUP, SBF_CANOPY_DIR, make_synthetic_dataset
+from _helpers import GROUP, SBF_CANOPY_DIR, make_synthetic_dataset, write_appended
 from build_day0_store import build_store
 
 from canvod.store import MyIcechunkStore
@@ -196,51 +196,17 @@ class TestHistoryMatchesDay0:
 class TestGuardrailsStillWork:
     """Dedup guardrails must be preserved exactly after refactor."""
 
-    def test_hash_dedup_blocks_reingest(self, tmp_store):
-        """Re-ingesting the same file hash must be silently skipped."""
-        ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
-        initial_epochs = tmp_store.read_group(GROUP).sizes["epoch"]
-
-        # Re-ingest the same dataset
-        tmp_store.append_to_group(ds, group_name=GROUP, action="append")
-        after_epochs = tmp_store.read_group(GROUP).sizes["epoch"]
-
-        assert after_epochs == initial_epochs, (
-            "Duplicate file was not blocked by hash guardrail"
-        )
-
-    def test_temporal_overlap_blocked(self, tmp_store):
-        """A file overlapping an existing time range must be rejected."""
-        ds0 = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds0, group_name=GROUP)
-        initial_epochs = tmp_store.read_group(GROUP).sizes["epoch"]
-
-        # ds0 with a different hash but same epoch range — still overlaps
-        ds_overlap = ds0.assign_attrs({"File Hash": "deadbeef12345678"})
-        tmp_store.append_to_group(ds_overlap, group_name=GROUP, action="append")
-        after_epochs = tmp_store.read_group(GROUP).sizes["epoch"]
-
-        assert after_epochs == initial_epochs, (
-            "Temporal overlap was not blocked by guardrail"
-        )
-
     def test_non_overlapping_append_succeeds(self, tmp_store):
         """Adjacent, non-overlapping files must append cleanly."""
         ds0 = make_synthetic_dataset(slot=0)
         ds1 = make_synthetic_dataset(slot=1)  # different slot → different hash + epochs
 
-        tmp_store.write_initial_group(ds0, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds0)
         epochs_after_first = tmp_store.read_group(GROUP).sizes["epoch"]
 
         # Use explicit commit_message to sidestep Bug B4.
         # B4 coverage is in TestBugFixes.test_b4_append_without_explicit_commit_message.
-        tmp_store.append_to_group(
-            ds1,
-            group_name=GROUP,
-            action="append",
-            commit_message="append slot 1",
-        )
+        write_appended(tmp_store, GROUP, ds1, action="append")
         epochs_after_second = tmp_store.read_group(GROUP).sizes["epoch"]
 
         assert epochs_after_second == epochs_after_first + ds1.sizes["epoch"], (
@@ -249,7 +215,7 @@ class TestGuardrailsStillWork:
 
     def test_should_skip_file_hash_match(self, tmp_store):
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         skip, reason = tmp_store.should_skip_file(
             group_name=GROUP,
@@ -262,7 +228,7 @@ class TestGuardrailsStillWork:
 
     def test_should_skip_file_temporal_overlap(self, tmp_store):
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         skip, reason = tmp_store.should_skip_file(
             group_name=GROUP,
@@ -276,7 +242,7 @@ class TestGuardrailsStillWork:
     def test_should_skip_returns_false_for_new_file(self, tmp_store):
         ds0 = make_synthetic_dataset(slot=0)
         ds1 = make_synthetic_dataset(slot=1)
-        tmp_store.write_initial_group(ds0, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds0)
 
         skip, reason = tmp_store.should_skip_file(
             group_name=GROUP,
@@ -304,9 +270,9 @@ class TestBugFixes:
         """append_to_group(action='append') must work without a commit_message."""
         ds0 = make_synthetic_dataset(slot=0)
         ds1 = make_synthetic_dataset(slot=1)
-        tmp_store.write_initial_group(ds0, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds0)
         # This must not raise TypeError: 'NoneType' object cannot be cast as 'str'
-        tmp_store.append_to_group(ds1, group_name=GROUP, action="append")
+        write_appended(tmp_store, GROUP, ds1, action="append")
 
     def test_b5_logger_before_assignment(self, tmp_path):
         """manifest_preload_enabled=True must not raise AttributeError.
@@ -343,7 +309,7 @@ class TestRoundTrip:
 
     def test_s1c_round_trip(self, tmp_store):
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         ds_back = tmp_store.read_group(GROUP).compute()
         np.testing.assert_array_equal(
@@ -354,7 +320,7 @@ class TestRoundTrip:
 
     def test_epoch_round_trip(self, tmp_store):
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         ds_back = tmp_store.read_group(GROUP).compute()
         np.testing.assert_array_equal(
@@ -365,7 +331,7 @@ class TestRoundTrip:
 
     def test_sid_round_trip(self, tmp_store):
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         ds_back = tmp_store.read_group(GROUP).compute()
         np.testing.assert_array_equal(
@@ -379,14 +345,9 @@ class TestRoundTrip:
         datasets = [make_synthetic_dataset(slot=i) for i in range(4)]
         expected = xr.concat(datasets, dim="epoch")
 
-        tmp_store.write_initial_group(datasets[0], group_name=GROUP)
+        write_appended(tmp_store, GROUP, datasets[0])
         for i, ds in enumerate(datasets[1:], start=1):
-            tmp_store.append_to_group(
-                ds,
-                group_name=GROUP,
-                action="append",
-                commit_message=f"append slot {i}",
-            )
+            write_appended(tmp_store, GROUP, ds, action="append")
 
         ds_back = tmp_store.read_group(GROUP).compute()
 
@@ -435,7 +396,7 @@ class TestMetadataDatasets:
         into the encoding and found it in the attributes as well.
         """
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         parts = [self._make_flagged_meta_ds(slot=i) for i in range(3)]
         tmp_store.append_metadata_datasets(parts[:2], group_name=GROUP, name="sbf_obs")
@@ -465,7 +426,7 @@ class TestMetadataDatasets:
         import canvod.store.store as store_module
 
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
         parts = [self._make_flagged_meta_ds(slot=i) for i in range(3)]
 
         # The first write as before #450: the declaration stays in the attributes.
@@ -511,7 +472,7 @@ class TestMetadataDatasets:
         ]
         assert {"rise_set", "broadcast_angle_source", "pvt_mode"} <= set(flagged)
 
-        tmp_store.write_initial_group(make_synthetic_dataset(slot=0), group_name=GROUP)
+        write_appended(tmp_store, GROUP, make_synthetic_dataset(slot=0))
         tmp_store.append_metadata_datasets(parts[:2], group_name=GROUP, name="sbf_obs")
         tmp_store.append_metadata_datasets(parts[2:], group_name=GROUP, name="sbf_obs")
 
@@ -527,7 +488,7 @@ class TestMetadataDatasets:
     def test_write_and_read_metadata_dataset(self, tmp_store):
         # Need a group first
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         meta = self._make_meta_ds(slot=0)
         tmp_store.write_metadata_dataset(meta, group_name=GROUP, name="sbf_obs")
@@ -541,7 +502,7 @@ class TestMetadataDatasets:
     def test_append_metadata_datasets_incremental(self, tmp_store):
         """append_metadata_datasets must match write_metadata_dataset on same input."""
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         parts = [self._make_meta_ds(slot=i) for i in range(3)]
         tmp_store.append_metadata_datasets(parts, group_name=GROUP, name="sbf_obs")
@@ -556,7 +517,7 @@ class TestMetadataDatasets:
     def test_append_metadata_datasets_keeps_earlier_days(self, tmp_store):
         """A second call (next day) appends instead of replacing the first."""
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
 
         day1 = [self._make_meta_ds(slot=i) for i in range(2)]
         day2 = [self._make_meta_ds(slot=i) for i in range(2, 4)]
@@ -567,30 +528,12 @@ class TestMetadataDatasets:
         expected = xr.concat(day1 + day2, dim="epoch")
         np.testing.assert_array_equal(ds_back["epoch"].values, expected["epoch"].values)
 
-    def test_metadata_parts_commit_with_observations(self, tmp_store):
-        """write_or_append_group puts data and metadata in one snapshot."""
-        ds = make_synthetic_dataset(slot=0)
-        meta = self._make_meta_ds(slot=0)
-        tmp_store.write_or_append_group(
-            ds, group_name=GROUP, metadata_datasets={"sbf_obs": meta}
-        )
-        snapshots = list(tmp_store.repo.ancestry(branch="main"))
-        tmp_store.write_or_append_group(
-            make_synthetic_dataset(slot=1),
-            group_name=GROUP,
-            metadata_datasets={"sbf_obs": self._make_meta_ds(slot=1)},
-        )
-        # One new snapshot per call, holding both data and metadata
-        assert len(list(tmp_store.repo.ancestry(branch="main"))) == len(snapshots) + 1
-        ds_back = tmp_store.read_metadata_dataset(GROUP, "sbf_obs").compute()
-        assert ds_back.sizes["epoch"] == 2 * meta.sizes["epoch"]
-
     def test_rewrite_group_keeps_metadata(self, tmp_store):
         """Overwrite strategy: rewriting the group keeps the log book, and
         sbf_obs keeps the other files' epochs and gets the new part for the
         replaced range."""
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
         parts = [self._make_meta_ds(slot=i) for i in range(3)]
         tmp_store.append_metadata_datasets(parts, group_name=GROUP, name="sbf_obs")
         rows = tmp_store.metadata_row_count(GROUP)
@@ -614,7 +557,7 @@ class TestMetadataDatasets:
 
     def test_rewrite_group_drops_replaced_range_without_new_part(self, tmp_store):
         ds = make_synthetic_dataset(slot=0)
-        tmp_store.write_initial_group(ds, group_name=GROUP)
+        write_appended(tmp_store, GROUP, ds)
         parts = [self._make_meta_ds(slot=i) for i in range(3)]
         tmp_store.append_metadata_datasets(parts, group_name=GROUP, name="sbf_obs")
 
