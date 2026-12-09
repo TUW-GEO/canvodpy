@@ -15,6 +15,7 @@ from canvod.store.comparison import (
     StoreComparison,
     compare_stores,
 )
+from canvod.store.derived import DerivedStoreUpdater, StoreCommit
 from canvod.store.grid_storage import load_grid, store_grid
 from canvod.store.manager import GnssResearchSite
 from canvod.store.reader import IcechunkDataReader
@@ -34,11 +35,13 @@ __all__ = [
     "FLOAT_TOLERANCES",
     "VOLATILE_ATTRIBUTES",
     "AnalysisStorage",
+    "DerivedStoreUpdater",
     "DiffKind",
     "GnssResearchSite",
     "IcechunkDataReader",
     "MaintenanceOnS3Error",
     "MyIcechunkStore",
+    "StoreCommit",
     "StoreComparison",
     "compare_stores",
     "create_gnss_store",

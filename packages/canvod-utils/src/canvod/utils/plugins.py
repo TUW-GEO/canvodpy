@@ -1,7 +1,8 @@
-"""Plugins: readers and VOD calculators from installed packages.
+"""Plugins: readers, VOD calculators and derived-store updaters.
 
-A package adds a reader or a VOD calculator to ``canvodpy run`` by
-declaring an entry point in its ``pyproject.toml``::
+A package adds a reader or a VOD calculator to ``canvodpy run``, or keeps
+a derived store up to date during runs, by declaring an entry point in
+its ``pyproject.toml``::
 
     [project.entry-points."canvodpy.readers"]
     my_format = "my_package.reader:MyFormatReader"
@@ -9,8 +10,12 @@ declaring an entry point in its ``pyproject.toml``::
     [project.entry-points."canvodpy.vod_calculators"]
     my_model = "my_package.calculator:MyCalculator"
 
+    [project.entry-points."canvodpy.derived_store_updaters"]
+    my_rollup = "my_package.rollup:MyRollupUpdater"
+
 The entry point's name is the name used in the settings
-(``reader_format``) and on the command line (``--vod-calculator``).
+(``reader_format``) and on the command line (``--vod-calculator``); an
+updater's name appears in the log. Every installed updater runs (ADR 0028).
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from importlib.metadata import EntryPoint, entry_points
 
 READER_GROUP = "canvodpy.readers"
 VOD_CALCULATOR_GROUP = "canvodpy.vod_calculators"
+DERIVED_STORE_UPDATER_GROUP = "canvodpy.derived_store_updaters"
 
 
 class PluginError(RuntimeError):

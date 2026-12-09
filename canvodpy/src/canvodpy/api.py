@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     import xarray as xr
 
     from canvod.store import MyIcechunkStore
+    from canvodpy.orchestrator.derived_updates import UpdateFailure
     from canvodpy.orchestrator.vod_phase import VodUnitReport
 
 
@@ -443,6 +444,8 @@ class Pipeline:
                 threads_per_worker = resources["threads_per_worker"]
 
         self.keep_vars = keep_vars
+        # The VOD computers of this pipeline's runs, for failed_updates.
+        self._vod_computers: list[VodComputer] = []
         self.aux_agency = aux_agency
         self.n_workers = n_workers
         self.dry_run = dry_run
@@ -527,6 +530,20 @@ class Pipeline:
         has any; the log says why each one failed.
         """
         return self._orchestrator.failed_receiver_days
+
+    @property
+    def failed_updates(self) -> tuple[UpdateFailure, ...]:
+        """Derived-store updaters that raised on this run's commits (ADR 0028).
+
+        GNSS commits first, then VOD commits, each in the order they failed;
+        empty with no updater installed. ``canvodpy run`` exits with code 3
+        when a run has any, like for failed receiver-days; the stores hold
+        the days either way.
+        """
+        return (
+            *self._orchestrator.failed_updates,
+            *(f for vod in self._vod_computers for f in vod.failed_updates),
+        )
 
     def close(self) -> None:
         """End the run and release orchestrator resources.
@@ -709,6 +726,7 @@ class Pipeline:
             self.site.vod_analyses if vod_analyses is None else vod_analyses
         )
         vod_computer = VodComputer(self.site, calculator=calculator)
+        self._vod_computers.append(vod_computer)
         try:
             units = self._orchestrator.store_by_unit(start_from=start, end_at=end)
             while True:

@@ -45,6 +45,11 @@ other package is a library this one composes.
   canvodpy is imported; a broken plugin raises `PluginError` then. A
   run uses them only when the settings or `--vod-calculator` name them;
   `reader_format: auto` never picks one.
+- **Derived-store updaters** (ADR 0028) run after each unit's commit, in
+  the main process: GNSS in `PipelineOrchestrator._update_derived_stores`,
+  VOD in `VodComputer.compute_days`, both through
+  `orchestrator/derived_updates.py`. A failing updater never stops the
+  run; it is reported (`failed_updates`) and makes the exit code 3.
 - The CLI lives here only; canvod-utils has no CLI code.
 - **Imports run one way** (#657): `api.py` → `vod_computer.py` →
   `orchestrator/vod_phase.py` → `vod_calculation.py`, and

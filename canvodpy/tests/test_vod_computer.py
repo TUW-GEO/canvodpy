@@ -434,6 +434,7 @@ class TestWorkflowVodTask:
         )
         site = unittest.mock.MagicMock()
         site.vod.compute_bulk_all.return_value = {"a": vod_ds}
+        site.vod.failed_updates = ()
         with unittest.mock.patch("canvodpy.api.Site", return_value=site):
             result = tasks.calculate_vod("TestSite", "2025001")
 

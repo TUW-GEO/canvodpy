@@ -311,5 +311,12 @@ store plus a catalog that pins each store's snapshot.
 _Avoid_: version (for a store state), export
 
 **Plugin**:
-An installed package that adds a reader or a VOD calculator to runs.
+An installed package that adds a reader, a VOD calculator or a
+derived-store updater to runs.
 _Avoid_: extension (canvodpy-extensions are separate packages)
+
+**Derived-store updater**:
+A plugin that runs call after each commit to the GNSS store or the VOD
+store, so that it can update a derived store from the committed snapshot
+(ADR 0028).
+_Avoid_: hook, post-commit callback
