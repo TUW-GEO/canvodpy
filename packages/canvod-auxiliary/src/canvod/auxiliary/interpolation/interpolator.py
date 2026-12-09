@@ -17,7 +17,7 @@ from pydantic import ConfigDict, validate_call
 from pydantic.dataclasses import dataclass
 from scipy.interpolate import CubicHermiteSpline, interp1d
 
-from canvod.utils.tools import deprecated_argument
+from canvod.utils.tools import removed_argument
 
 #: Epochs of an orbit product each interpolated position is computed from:
 #: a polynomial of degree 10, as RTKLIB interpolates precise ephemerides
@@ -127,19 +127,23 @@ class Sp3Config(InterpolatorConfig):
         For another method (a ``ValueError``).
     """
 
-    @deprecated_argument(
+    @removed_argument(
         "use_velocities",
-        "The 'use_velocities' argument of Sp3Config is left over from "
-        "development and will be removed with the next major version. It has "
-        "no effect: choose the interpolation with method= ('lagrange' or "
-        "'hermite'). Remove the argument.",
+        (
+            "The 'use_velocities' argument of Sp3Config was deprecated in "
+            "v1.1.0 and removed in v2.0.0. It had no effect: choose the "
+            "interpolation with method= ('lagrange' or 'hermite'). Remove the"
+            " argument."
+        ),
     )
-    @deprecated_argument(
+    @removed_argument(
         "fallback_method",
-        "The 'fallback_method' argument of Sp3Config is left over from "
-        "development and will be removed with the next major version. It has "
-        "no effect: choose the interpolation with method= ('lagrange' or "
-        "'hermite'). Remove the argument.",
+        (
+            "The 'fallback_method' argument of Sp3Config was deprecated in "
+            "v1.1.0 and removed in v2.0.0. It had no effect: choose the "
+            "interpolation with method= ('lagrange' or 'hermite'). Remove the"
+            " argument."
+        ),
     )
     @validate_call
     def __init__(

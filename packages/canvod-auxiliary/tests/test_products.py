@@ -61,24 +61,6 @@ class TestProductSpec:
         with pytest.raises(ValidationError, match="05M or 30S"):
             self._spec(sp3_samplings=["5min"])
 
-    def test_old_fields_deprecated(self):
-        with pytest.warns(FutureWarning, match="sp3_samplings"):
-            spec = ProductSpec(
-                agency_code="COD",
-                agency_name="Test Agency",
-                product_type="final",
-                prefix="COD0MGXFIN",
-                sampling_rate="05M",
-                duration="01D",
-                available_formats=["SP3"],
-                ftp_servers=[],
-                ftp_path_pattern="/path/{file}",
-            )
-        assert spec.sp3_samplings == ["05M"]
-        assert not spec.has_clock
-        with pytest.warns(FutureWarning, match="sp3_samplings"):
-            assert spec.sampling_rate == "05M"
-
 
 class TestGetProductSpec:
     """Test get_product_spec function."""

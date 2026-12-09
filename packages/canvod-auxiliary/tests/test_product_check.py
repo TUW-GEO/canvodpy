@@ -145,10 +145,3 @@ class TestCandidateFiles:
                 local_dir=tmp_path,
                 downloader=_FakeDownloader(set()),
             )
-
-    def test_generate_filename_deprecated(self, tmp_path):
-        downloader = _FakeDownloader({"ESA0OPSRAP_20250010000_01D_05M_ORB.SP3"})
-        sp3 = _sp3(tmp_path, downloader)
-        with pytest.warns(FutureWarning, match="candidate_filenames"):
-            name = sp3.generate_filename_based_on_type()
-        assert name == Path("ESA0OPSRAP_20250010000_01D_05M_ORB.SP3")

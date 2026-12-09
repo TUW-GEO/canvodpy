@@ -16,7 +16,7 @@ from pydantic.dataclasses import dataclass
 from canvod.auxiliary.core.downloader import FileDownloader, FtpDownloader
 from canvod.auxiliary.interpolation import Interpolator
 from canvod.auxiliary.products.registry_config import get_registry
-from canvod.utils.tools import YYYYDOY, deprecated
+from canvod.utils.tools import YYYYDOY, removed
 
 log = structlog.get_logger(__name__)
 
@@ -434,15 +434,15 @@ class AuxFile(ABC):
     def candidate_filenames(self) -> list[str]:
         """File names of this file, in the order they are tried."""
 
-    @deprecated(
-        "AuxFile.generate_filename_based_on_type() is left over from "
-        "development and will be removed with the next major version. Use "
-        "AuxFile.candidate_filenames() instead: a product can be published "
-        "with several samplings."
+    @removed(  # noqa: B027 (a stub, not an abstract method)
+        "AuxFile.generate_filename_based_on_type() was deprecated in v1.0.0 and "
+        "removed in v2.0.0. Use AuxFile.candidate_filenames() instead: a product can "
+        "be published with several samplings."
     )
-    def generate_filename_based_on_type(self) -> Path:
-        """First candidate file name."""
-        return Path(self.candidate_filenames()[0])
+    def generate_filename_based_on_type(self, *args: Any, **kwargs: Any) -> Any:
+        """Removed in v2.0.0. Use AuxFile.candidate_filenames() instead: a product
+        can be published with several samplings.
+        """
 
     @abstractmethod
     def download_aux_file(self, filename: str) -> None:
