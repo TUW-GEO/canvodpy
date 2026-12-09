@@ -1,6 +1,6 @@
 """Move a store written by appending files to day blocks (ADR 0016).
 
-``canvodpy store migrate-layout`` calls :func:`migrate_layout`. Each data
+``canvodpy store migrate`` calls :func:`migrate_layout`. Each data
 group of the store (a group with an ``epoch`` array, at any depth) is moved:
 
 - A group written by appending is written again as day blocks, day by
@@ -177,7 +177,7 @@ def migrate_layout(
     ------
     ValueError
         If the store has no repository metadata: it needs
-        ``canvodpy store migrate-metadata`` first.
+        ``canvodpy store migrate`` first.
     LayoutError
         If a day-block group has a damaged block index, or one cannot be
         rebuilt for it, or a group has no epochs to take a cadence from.

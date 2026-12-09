@@ -407,16 +407,11 @@ store-log SITE STORE="gnss":
 store-ops SITE STORE="gnss":
     uv run canvodpy store log {{ SITE }} --store {{ STORE }} --ops {{ config_flag }}
 
-# move a store written before repository metadata to the current form; asks first (STORE: gnss|vod; ARGS: options such as --set identity.description="Beech forest site")
+# move a site's stores from any older canVODpy to the current form; shows the steps, asks first (ARGS: options such as --dry-run or --gnss-set identity.description="Beech forest site")
 [group('stores')]
 [positional-arguments]
-store-migrate-metadata SITE STORE="gnss" *ARGS:
-    site="$1"; store="$2"; shift 2; uv run canvodpy store migrate-metadata "$site" --store "$store" "$@" {{ config_flag }}
-
-# move a store written by appending files to day blocks; shows the plan, asks first (STORE: gnss|vod)
-[group('stores')]
-store-migrate-layout SITE STORE="gnss":
-    uv run canvodpy store migrate-layout {{ SITE }} --store {{ STORE }} {{ config_flag }}
+store-migrate SITE *ARGS:
+    site="$1"; shift; uv run canvodpy store migrate "$site" "$@" {{ config_flag }}
 
 # write the STAC catalog of every store under the data root (storage.stores_root_dir), beside the stores
 [group('stores')]

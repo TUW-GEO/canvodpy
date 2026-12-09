@@ -144,7 +144,7 @@ def amend_metadata(
         if not current:
             msg = (
                 f"The store at {store_path} has no repository metadata to amend; "
-                "migrate it first (canvodpy store migrate-metadata)."
+                "migrate it first (canvodpy store migrate SITE)."
             )
             raise ValueError(msg)
 

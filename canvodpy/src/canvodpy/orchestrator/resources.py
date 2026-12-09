@@ -13,34 +13,33 @@ import psutil
 import structlog
 
 from canvod.utils.logging import get_run_id, set_run_id
-from canvod.utils.tools import deprecated_argument, directory_size_bytes
+from canvod.utils.tools import directory_size_bytes, removed_argument
 
 logger = structlog.get_logger(__name__)
 
 _NO_EFFECT_ARGUMENTS = {
     "cpu_affinity": (
-        "It has no effect: the worker processes take their CPU cores from "
+        "It had no effect: the worker processes take their CPU cores from "
         "processing.params.cpu_affinity in canvod-settings.yaml. Set it there."
     ),
     "nice_priority": (
-        "It has no effect: the worker processes take their priority from "
+        "It had no effect: the worker processes take their priority from "
         "processing.params.nice_priority in canvod-settings.yaml. Set it there."
     ),
 }
 
 
-def deprecate_no_effect_arguments[F: Callable[..., object]](func: F) -> F:
-    """Deprecate the resource arguments that have no effect on *func*."""
+def remove_no_effect_arguments[F: Callable[..., object]](func: F) -> F:
+    """Refuse the removed resource arguments, which had no effect on *func*."""
     if not isinstance(func, types.FunctionType):
-        msg = f"deprecate_no_effect_arguments decorates functions, not {func!r}"
+        msg = f"remove_no_effect_arguments decorates functions, not {func!r}"
         raise TypeError(msg)
     caller = func.__qualname__.removesuffix(".__init__")
     for name, reason in _NO_EFFECT_ARGUMENTS.items():
-        func = deprecated_argument(
+        func = removed_argument(
             name,
-            f"The {name!r} argument of {caller}() is left over "
-            "from development and will be removed with the next major "
-            f"version. {reason} Remove the argument.",
+            f"The {name!r} argument of {caller}() was deprecated in v1.0.0 "
+            f"and removed in v2.0.0. {reason} Remove the argument.",
         )(func)
     return func
 

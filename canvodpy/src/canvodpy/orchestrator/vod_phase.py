@@ -249,8 +249,7 @@ def _gnss_cadences(
     """The VOD cadence of each day, and why the other days have none.
 
     A VOD epoch is an epoch of both groups, so the coarser of their two
-    cadences gives every VOD epoch of the day a slot (as
-    :meth:`~canvodpy.vod_computer.VodComputer._gnss_cadences`).
+    cadences gives every VOD epoch of the day a slot.
 
     Raises
     ------
@@ -266,7 +265,7 @@ def _gnss_cadences(
             msg = (
                 f"GNSS group '{group}' was written by appending, so the VOD "
                 f"of {pair.analysis} has no day blocks to follow. Move the "
-                "GNSS store to day blocks first (canvodpy store migrate-layout)."
+                "GNSS store to day blocks first (canvodpy store migrate SITE)."
             )
             raise LayoutError(msg)
         blocks[group] = day_blocks(gnss.store, group)

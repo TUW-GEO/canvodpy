@@ -298,15 +298,23 @@ def root_copy(repository: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _replay_amendments(copy: dict[str, Any], repository: dict[str, Any]) -> bool:
-    """Whether ``copy`` becomes ``repository`` by the amendments made since."""
+def _replay_amendments(
+    copy: dict[str, Any],
+    repository: dict[str, Any],
+    form_before: str | None = None,
+) -> bool:
+    """Whether ``copy`` becomes ``repository`` by the amendments made since.
+
+    ``form_before``: the commit moves the store from this form to the one
+    ``repository`` records (see :func:`check_root_copy`).
+    """
     done = copy.get("amendments", [])
     amendments = repository.get("amendments", [])
     if amendments[: len(done)] != done:
         return False
     replayed = copy_module.deepcopy({**copy, "amendments": amendments})
     # Content settings are written once into a store that has none
-    # (canvodpy store migrate-metadata, ADR 0019); never changed after.
+    # (canvodpy store migrate, ADR 0019); never changed after.
     if not copy.get("content_settings"):
         replayed["content_settings"] = repository.get("content_settings")
     elif repository.get("content_settings"):
@@ -317,6 +325,12 @@ def _replay_amendments(copy: dict[str, Any], repository: dict[str, Any]) -> bool
         )
     for amendment in amendments[len(done) :]:
         _set_field(replayed, amendment["field"], amendment["new"])
+    # The store's form changes only by its move to the current form
+    # (canvodpy store migrate, ADR 0026), whose commit alone passes the
+    # form it moves from. After it, a root copy in an older form was
+    # written by an older canvodpy and is refused.
+    if form_before is not None and copy.get("metadata_version") == form_before:
+        replayed["metadata_version"] = repository.get("metadata_version")
     # An amendment under an unset section (e.g. a receiver's antenna) creates
     # the whole section, with defaults for the fields it does not name.
     try:
@@ -332,13 +346,18 @@ def check_root_copy(
     attrs: dict[str, Any],
     repository: dict[str, Any],
     store_path: StoreLocation | Path | str,
+    *,
+    form_before: str | None = None,
 ) -> None:
     """Refuse a root group that no longer matches the repository metadata.
 
     The root copy last committed must equal the repository metadata, up to
     the amendments made since (the commit of an amendment checks the copy
     from before it against the amended metadata). Its flat attributes must
-    be the ones derived from it.
+    be the ones derived from it. ``form_before`` is set only by the commit
+    that moves the store from that form to the current one
+    (:func:`~canvod.store_metadata.migration.move_to_group_summaries`):
+    the root copy's ``metadata_version`` may then be ``form_before``.
 
     Raises
     ------
@@ -355,7 +374,7 @@ def check_root_copy(
         for key in derived
         if key != REPOSITORY_METADATA_ATTR and attrs.get(key) != derived[key]
     )
-    if not _replay_amendments(copy, repository):
+    if not _replay_amendments(copy, repository, form_before):
         differing.insert(0, REPOSITORY_METADATA_ATTR)
     if differing:
         msg = (
@@ -486,6 +505,7 @@ def prepare_commit(
     groups: Collection[str] | None = None,
     write_environment: bool = True,
     summarize_groups: SummarizeGroups | None = None,
+    form_before: str | None = None,
 ) -> dict[str, Any]:
     """Write the group summaries, root copy and lockfile text; return the commit metadata.
 
@@ -499,6 +519,8 @@ def prepare_commit(
     summaries in place of a full read of each group.
     ``write_environment=False`` leaves the lockfile text out: a data commit
     finds it stored by a commit of its own before it (#352).
+    ``form_before``: the commit moves the store from this form (see
+    :func:`check_root_copy`).
 
     Raises
     ------
@@ -507,7 +529,7 @@ def prepare_commit(
         metadata (see :func:`check_root_copy`).
     """
     committed_at = datetime.now(UTC).isoformat()
-    check_root_copy(dict(root.attrs), repository, store_path)
+    check_root_copy(dict(root.attrs), repository, store_path, form_before=form_before)
     metadata, texts = commit_metadata(repository, config, store_path, committed_at)
     if write_environment:
         _write_environment(root, texts)

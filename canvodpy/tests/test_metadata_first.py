@@ -39,53 +39,6 @@ def _observations(source_format: str | None = "rinex3") -> xr.Dataset:
     )
 
 
-def _no_files() -> dict:
-    """The receiver files of a day without files, as check_rinex passes them."""
-    return {
-        "canopy_01": {"files": [], "count": 0},
-        "reference_01": {"files": [], "count": 0},
-    }
-
-
-class TestWorkflowTasks:
-    @pytest.mark.parametrize("task", ["process_rinex", "process_sbf"])
-    def test_a_new_site_gets_its_store_metadata(self, site_settings, task):
-        from canvodpy.workflows import tasks
-
-        with pytest.warns(FutureWarning):
-            getattr(tasks, task)(
-                testing.SITE_KEY,
-                "2025001",
-                receiver_files=_no_files(),
-                aux_zarr_path=str(site_settings / "aux.zarr"),
-            )
-
-        repository = _repository(
-            GnssResearchSite(testing.SITE_KEY).gnss_store.store_path
-        )
-        assert set(repository["instruments"]["receivers"]) == {
-            "canopy_01",
-            "reference_01",
-        }
-
-    def test_a_receiver_the_store_does_not_list_is_refused(self, site_settings):
-        from canvodpy.workflows import tasks
-
-        site = GnssResearchSite(testing.SITE_KEY)
-        give_test_metadata(site.gnss_store_path, receivers={"canopy_01": "canopy"})
-
-        with (
-            pytest.warns(FutureWarning),
-            pytest.raises(ValueError, match="--add-receiver reference_01"),
-        ):
-            tasks.process_rinex(
-                testing.SITE_KEY,
-                "2025001",
-                receiver_files=_no_files(),
-                aux_zarr_path=str(site_settings / "aux.zarr"),
-            )
-
-
 class TestResearchSite:
     def test_a_new_site_has_no_stores_until_a_run_creates_them(self, site_settings):
         site = GnssResearchSite(testing.SITE_KEY)
@@ -179,17 +132,6 @@ class TestResearchSite:
 
 class TestFirstRun:
     """The checks a run makes before its first write find no store yet."""
-
-    def test_the_preprocessing_check_passes_without_a_vod_store(self, site_settings):
-        from canvodpy.vod_computer import VodComputer
-
-        from canvodpy import Site
-
-        site = Site(testing.SITE_KEY)
-
-        VodComputer(site).check_preprocessing(list(site.vod_analyses))
-
-        assert not site.vod_store_path.exists()
 
     def test_a_new_site_has_no_vod_gaps(self, site_settings):
         from canvodpy.orchestrator.vod_reconcile import find_vod_backfill_gaps

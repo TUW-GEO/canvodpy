@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import time
-import warnings
 from collections import Counter, defaultdict
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
@@ -54,7 +53,7 @@ from canvod.auxiliary.position import (
 )
 from canvod.auxiliary.preprocessing import aux_for_sids, sid_to_sv
 from canvod.auxiliary.products import check_product
-from canvod.config import CanvodConfig, load_config
+from canvod.config import CanvodConfig
 from canvod.config.models import (
     PREPROCESSING_ATTR,
     broadcast_ephemeris_error,
@@ -82,15 +81,16 @@ from canvod.store.store import StoredOverlapError, _with_run_id
 from canvod.store.time_encoding import with_time_units
 from canvod.store_metadata.io import commit_lock, commit_with_rebase
 from canvod.store_metadata.layout import LayoutError, is_day_block_group
-from canvod.store_metadata.location import store_command, store_exists
+from canvod.store_metadata.location import store_exists
 from canvod.utils.logging import (
     get_run_id,
     record_stage_timing,
     stage_timer,
 )
 from canvod.utils.tools import (
+    RemovedError,
     canvodpy_version,
-    deprecated,
+    removed,
     sanitize_directory,
 )
 from canvodpy.logging.logging_config import active_log_dir
@@ -346,93 +346,20 @@ def append_rinex_ds_to_store(
     return fork
 
 
-@deprecated(
-    "worker_task() is left over from development and will be removed with the next major version. "
-    "Use preprocess_with_hermite_aux() instead."
+@removed(
+    "worker_task() was deprecated in v0.4.0 and removed in v2.0.0. Use "
+    "preprocess_with_hermite_aux() instead."
 )
-def worker_task(
-    rinex_file: Path,
-    keep_vars: list[str],
-    aux_zarr_path: Path,
-    receiver_position: ECEFPosition,
-    receiver_type: str,
-    receiver_name: str,
-    fork: ForkSession,
-    is_first: bool,
-    keep_sids: list[str] | None = None,
-    reader_name: str = "rinex3",
-) -> tuple[Path, ForkSession]:
-    """Build an augmented dataset and write it to the given fork."""
-    # 1) build augmented dataset
-    fname, ds_augmented, _aux, _sids = preprocess_with_hermite_aux(
-        rinex_file,
-        keep_vars,
-        aux_zarr_path,
-        receiver_position,
-        receiver_type,
-        keep_sids,
-        reader_name,
-    )
-
-    # 2) write to this fork (initial or append)
-    if is_first:
-        write_initial_rinex_ds_to_store(
-            ds=ds_augmented,
-            fork=fork,
-            group=receiver_name,
-        )
-    else:
-        append_rinex_ds_to_store(
-            ds=ds_augmented,
-            fork=fork,
-            group=receiver_name,
-        )
-
-    # 3) return ONLY pickleable things (Path + ForkSession)
-    return fname, fork
+def worker_task(*args: object, **kwargs: object) -> None:
+    """Removed in v2.0.0; raises ``RemovedError``."""
 
 
-@deprecated(
-    "worker_task_append_only() is left over from development and will be removed with the next major version. "
-    "Use preprocess_with_hermite_aux() instead."
+@removed(
+    "worker_task_append_only() was deprecated in v0.4.0 and removed in "
+    "v2.0.0. Use preprocess_with_hermite_aux() instead."
 )
-def worker_task_append_only(
-    rinex_file: Path,
-    keep_vars: list[str],
-    aux_zarr_path: Path,
-    receiver_position: ECEFPosition,
-    receiver_type: str,
-    receiver_name: str,
-    fork: ForkSession,
-    keep_sids: list[str] | None = None,
-    reader_name: str = "rinex3",
-) -> tuple[Path, ForkSession]:
-    """Worker that only appends (group already exists)."""
-    fname, ds_augmented, _aux, _sids = preprocess_with_hermite_aux(
-        rinex_file,
-        keep_vars,
-        aux_zarr_path,
-        receiver_position,
-        receiver_type,
-        keep_sids,
-        reader_name,
-    )
-
-    ds_clean = prepare_write(
-        _sanitize_ds_for_write(ds_augmented),
-        fork.store,
-        receiver_name,
-        append_dim="epoch",
-    )
-    ds_clean.to_zarr(
-        fork.store,
-        group=receiver_name,
-        mode="a",
-        append_dim="epoch",
-        consolidated=False,
-    )
-
-    return fname, fork
+def worker_task_append_only(*args: object, **kwargs: object) -> None:
+    """Removed in v2.0.0; raises ``RemovedError``."""
 
 
 def worker_task_with_region_auto(
@@ -675,14 +602,11 @@ class RinexDataProcessor:
 
         t_config_start = time.perf_counter()
         if config is None:
-            warnings.warn(
-                "Creating RinexDataProcessor without config= is left over from development "
-                "and will be removed with the next major version. Pass "
-                "config=canvod.config.load_config() instead.",
-                FutureWarning,
-                stacklevel=2,
+            raise RemovedError(
+                "Creating RinexDataProcessor without config= was deprecated in "
+                "v1.0.0 and removed in v2.0.0. Pass "
+                "config=canvod.config.load_config() instead."
             )
-            config = load_config()
         self._config = config
         # Physical path -> canonical canVOD filename, filled by
         # _get_rinex_files and read when building log-book rows.
@@ -3041,7 +2965,7 @@ class RinexDataProcessor:
         ------
         LayoutError
             If a group of the store was written by appending: the store has
-            to be moved to day blocks first (``canvodpy store migrate-layout``).
+            to be moved to day blocks first (``canvodpy store migrate``).
         """
         # Before self.site.gnss_store, which opens the store.
         if not store_exists(self.site.gnss_store_path):
@@ -3063,7 +2987,7 @@ class RinexDataProcessor:
                 f"The GNSS store at {self.site.gnss_store_path} holds groups "
                 f"written by appending ({', '.join(sorted(appended))}); runs "
                 "write day blocks only. Move the store to day blocks first:\n"
-                f"  {store_command('migrate-layout', self.site.site_name, 'gnss_store')}"
+                f"  canvodpy store migrate {self.site.site_name}"
             )
             raise LayoutError(msg)
         return True
@@ -4550,171 +4474,14 @@ class RinexDataProcessor:
 
         return rinex_dir, receiver_name
 
-    @deprecated(
-        "parsed_rinex_data_gen_2_receivers() is left over from development and will be removed with the next major version. "
-        "Use canvodpy.Site(<site>).pipeline() instead."
+    @removed(
+        "parsed_rinex_data_gen_2_receivers() was deprecated in v0.4.0 and "
+        "removed in v2.0.0. Use canvodpy.Site(<site>).pipeline() instead."
     )
     def parsed_rinex_data_gen_2_receivers(
-        self,
-        keep_vars: list[str] | None = None,
-        receiver_types: list[str] | None = None,
-    ) -> Generator[xr.Dataset]:
-        """Generate datasets from RINEX files and append to Icechunk stores.
-
-        Pipeline:
-        1. Preprocess aux data ONCE per day → Zarr
-        2. Compute receiver position ONCE (shared for all receivers)
-        3. For each receiver type (canopy, reference):
-           a. Get list of RINEX files
-           b. Parallel process via ProcessPoolExecutor
-           c. Each worker: read RINEX + slice Zarr + compute φ, θ, r
-           d. Sequential append to Icechunk store
-           e. Yield final daily dataset
-
-        Parameters
-        ----------
-        keep_vars : List[str], optional
-            Variables to keep in datasets (default: from globals)
-        receiver_types : List[str], optional
-            Receiver types to process (default: ['canopy', 'reference'])
-
-        Yields
-        ------
-        xr.Dataset
-            Processed and augmented daily dataset for each receiver type
-
-        """
-        if receiver_types is None:
-            receiver_types = ["canopy", "reference"]
-
-        if keep_vars is None:
-            keep_vars = self._config.processing.params.keep_gnss_observables
-
-        self._logger.info(
-            "Starting RINEX processing pipeline for: %s",
-            receiver_types,
-        )
-
-        # Pre-flight: Get canopy files to infer sampling and compute position
-        canopy_dir = self.matched_data_dirs.canopy_data_dir
-        canopy_files = self._get_rinex_files(canopy_dir)
-        if not canopy_files:
-            msg = "No canopy RINEX files found - cannot infer sampling rate"
-            raise ValueError(msg)
-
-        # ====================================================================
-        # STEP 1: Preprocess aux data ONCE per day
-        # (routes through _ensure_aux_data_preprocessed -- this call site used to duplicate the rmtree+rebuild logic
-        # inline, bypassing the shared-cache lookup entirely)
-        # ====================================================================
-        self._logger.info("Preprocessing aux data (once per day)")
-        aux_zarr_path, aux_group = self._ensure_aux_data_preprocessed(
-            canopy_files, self.matched_data_dirs.yyyydoy.to_str()
-        )
-
-        # ====================================================================
-        # STEP 2: Compute receiver position
-        # ====================================================================
-        position_mode = self._config.processing.params.receiver_position_mode
-        first_rnx = self._make_reader(canopy_files[0])
-        first_ds = first_rnx.to_ds(keep_data_vars=[], write_global_attrs=True)
-        shared_position = ECEFPosition.from_ds_metadata(first_ds)
-
-        if position_mode == "per_receiver":
-            self._logger.warning(
-                "receiver_position_mode='per_receiver': each receiver will use "
-                "its own RINEX header position. This breaks direct SNR "
-                "comparability between receivers."
-            )
-        else:
-            self._logger.info(
-                "Computed receiver position (shared): %s",
-                shared_position,
-            )
-
-        # ====================================================================
-        # STEP 3: Process each receiver type
-        # ====================================================================
-        for receiver_type in receiver_types:
-            self._logger.info("Processing receiver type: %s", receiver_type)
-
-            # 3a. Resolve directories and receiver name
-            rinex_dir, receiver_name = self._resolve_receiver_paths(receiver_type)
-
-            if not receiver_name:
-                self._logger.warning(
-                    "No configured receiver for %s, skipping",
-                    receiver_type,
-                )
-                continue
-
-            # 3b. Get RINEX files for this receiver type
-            rinex_files = self._get_rinex_files(rinex_dir)
-            if not rinex_files:
-                self._logger.warning(
-                    "No RINEX files found in %s",
-                    rinex_dir,
-                )
-                continue
-
-            self._logger.info(
-                "Found %s RINEX files to process",
-                len(rinex_files),
-            )
-
-            # 3b'. Determine receiver position for this receiver
-            if position_mode == "per_receiver":
-                receiver_position = self._compute_receiver_position(
-                    rinex_files, receiver_name
-                )
-                if receiver_position is None:
-                    self._logger.error(
-                        "Could not compute position for %s, skipping",
-                        receiver_name,
-                    )
-                    continue
-            else:
-                receiver_position = shared_position
-
-            # 3c. Parallel process via ProcessPoolExecutor
-            augmented_datasets, aux_datasets, sid_issues = self._parallel_process_rinex(
-                rinex_files=rinex_files,
-                keep_vars=keep_vars,
-                aux_zarr_path=aux_zarr_path,
-                receiver_position=receiver_position,
-                receiver_type=receiver_name,
-                aux_group=aux_group,
-            )
-
-            # 3d. Sequential append to Icechunk store
-            self._append_to_icechunk(
-                augmented_datasets=augmented_datasets,
-                receiver_name=receiver_name,
-                rinex_files=rinex_files,
-                aux_datasets=aux_datasets,
-                sid_issues=sid_issues,
-            )
-
-            # 3e. Yield final daily dataset
-            # Read back from store to get complete daily dataset
-            date_obj = self.matched_data_dirs.yyyydoy.date
-            assert date_obj is not None, "yyyydoy.date must not be None"
-            start_time = datetime.combine(date_obj, datetime.min.time())
-            end_time = datetime.combine(date_obj, datetime.max.time())
-            time_range = (start_time, end_time)
-
-            daily_dataset = self.site.read_receiver_data(
-                receiver_name=receiver_name, time_range=time_range
-            )
-
-            self._logger.info(
-                "Yielding daily dataset for %s ('%s'): %s",
-                receiver_type,
-                receiver_name,
-                dict(daily_dataset.sizes),
-            )
-
-            yield daily_dataset
+        self, *args: object, **kwargs: object
+    ) -> None:
+        """Removed in v2.0.0; raises ``RemovedError``."""
 
     def prepare_batch_tasks(
         self,
@@ -5678,343 +5445,9 @@ class RinexDataProcessor:
         )
 
 
-@deprecated(
-    "DistributedRinexDataProcessor is left over from development and will be removed with the next major version. "
-    "It was never finished. Use canvodpy.Site(<site>).pipeline() instead."
+@removed(
+    "DistributedRinexDataProcessor was deprecated in v0.4.0 and removed "
+    "in v2.0.0. Use canvodpy.Site(<site>).pipeline() instead."
 )
-class DistributedRinexDataProcessor(RinexDataProcessor):
-    """Under development. Use with caution.
-
-    In `MyIcechunkStore`, attrs `MyIcechunkStore.compression_algorithm` and
-    `MyIcechunkStore.config` must be disabled, so that any instance becomes
-    serializable.
-
-    Subclass of RinexDataProcessor that uses cooperative distributed writing.
-
-    See:
-        https://icechunk.io/en/latest/parallel/#cooperative-distributed-writes
-
-    """
-
-    def __init__(
-        self,
-        matched_data_dirs: MatchedDirs,
-        site: GnssResearchSite,
-        aux_file_path: Path | None = None,
-        n_max_workers: int = 12,
-    ) -> None:
-        super().__init__(matched_data_dirs, site, aux_file_path, n_max_workers)
-
-    def __repr__(self) -> str:
-        return (
-            "DistributedRinexDataProcessor("
-            f"date={self.matched_data_dirs.yyyydoy.to_str()}, "
-            f"site={self.site.site_name}, "
-            f"aux_pipeline={self.aux_pipeline})"
-        )
-
-    def _cooperative_distributed_writing(
-        self,
-        rinex_files: list[Path],
-        keep_vars: list[str],
-        aux_zarr_path: Path,
-        receiver_position: ECEFPosition,
-        receiver_type: str,
-        receiver_name: str,
-    ) -> list[Path]:
-        version = canvodpy_version()
-        repo = self.site.gnss_store.repo
-        rinex_files_sorted = sorted(rinex_files, key=lambda p: p.name)
-
-        # STEP 1: Initialize dataset structure with ALL files' time coordinates
-        # This creates the full epoch dimension upfront
-        session = repo.writable_session("main")
-
-        # Collect all epochs from all files (or create empty structure)
-        # Option A: Process all files first to get full time range
-        all_epochs = []
-        store_raw = self._config.processing.params.store_sbf_raw_observables
-        for rinex_file in rinex_files_sorted:
-            _fname, ds, _aux, _sids = preprocess_with_hermite_aux(
-                rinex_file,
-                keep_vars,
-                aux_zarr_path,
-                receiver_position,
-                receiver_type,
-                self.keep_sids,
-                self._reader_name,
-                store_sbf_raw_observables=store_raw,
-            )
-            all_epochs.extend(ds.epoch.values)
-
-        # Create empty dataset with full structure
-        _first_fname, first_ds, _aux, _sids = preprocess_with_hermite_aux(
-            rinex_files_sorted[0],
-            keep_vars,
-            aux_zarr_path,
-            receiver_position,
-            receiver_type,
-            self.keep_sids,
-            self._reader_name,
-            store_sbf_raw_observables=store_raw,
-        )
-        self._ensure_gnss_store_metadata(
-            [receiver_name], _source_format_of([first_ds], [receiver_name])
-        )
-
-        # Initialize with full epoch dimension
-        empty_ds = first_ds.isel(epoch=[]).expand_dims({"epoch": len(all_epochs)})
-        empty_ds = empty_ds.assign_coords({"epoch": np.sort(all_epochs)})
-
-        to_icechunk(
-            prepare_write(empty_ds, session.store, receiver_name, append_dim=None),
-            session,
-            group=receiver_name,
-            mode="w",
-        )
-        commit_with_rebase(
-            session,
-            _with_run_id(f"Initialize {receiver_name} structure"),
-            store_path=self.site.gnss_store.store_path,
-            config=self._config,
-        )
-
-        # STEP 2: Now do cooperative distributed writes
-        session = repo.writable_session("main")
-        fork = session.fork()  # ONE fork
-
-        remote_sessions = []
-
-        self._logger.info(
-            "cooperative_writing_started",
-            executor_type="ProcessPoolExecutor",
-            files=len(rinex_files_sorted),
-        )
-        _res2 = self._config.processing.params.resolve_resources()
-        with ProcessPoolExecutor(
-            max_workers=self.n_max_workers,
-            initializer=_worker_init_with_run_id,
-            initargs=(
-                _res2["nice_priority"],
-                _res2["cpu_affinity"],
-                get_run_id(),
-                active_log_dir(),
-            ),
-        ) as ex:
-            futures = [
-                ex.submit(
-                    worker_task_with_region_auto,
-                    rinex_file,
-                    keep_vars,
-                    aux_zarr_path,
-                    receiver_position,
-                    receiver_type,
-                    receiver_name,
-                    fork,
-                    self.keep_sids,
-                    self._reader_name,
-                    store_raw,
-                )
-                for rinex_file in rinex_files_sorted
-            ]
-
-            yyyydoy = self.matched_data_dirs.yyyydoy.to_str()
-            desc = f"{yyyydoy} Writing {receiver_name}"
-            with _processing_progress() as progress:
-                task = progress.add_task(desc, total=len(futures))
-                for fut in as_completed(futures):
-                    try:
-                        returned_fork = fut.result()
-                    except BrokenProcessPool as e:
-                        self._logger.error(
-                            "worker_pool_broken",
-                            receiver=receiver_name,
-                            error=str(e),
-                            hint="worker process likely killed by OOM or segfault",
-                        )
-                        raise
-                    except Exception as e:
-                        self._logger.error(
-                            "worker_task_failed",
-                            receiver=receiver_name,
-                            error=str(e),
-                            exception=type(e).__name__,
-                        )
-                        raise
-                    remote_sessions.append(returned_fork)
-                    progress.advance(task)
-
-        # Merge all remote sessions
-        session.merge(*remote_sessions)
-        commit_with_rebase(
-            session,
-            _with_run_id(f"[v{version}] Cooperative write for {receiver_name}"),
-            store_path=self.site.gnss_store.store_path,
-            config=self._config,
-        )
-
-        return [f.name for f in rinex_files_sorted]  # ty: ignore[invalid-explicit-return]
-
-    @deprecated(
-        "parsed_rinex_data_gen_parallel() is left over from development and will be removed with the next major version. "
-        "Use canvodpy.Site(<site>).pipeline() instead."
-    )
-    def parsed_rinex_data_gen_parallel(
-        self,
-        keep_vars: list[str] | None = None,
-        receiver_types: list[str] | None = None,
-    ) -> Generator[xr.Dataset]:
-        """Generate datasets from RINEX files and append to Icechunk stores.
-
-        Pipeline:
-        1. Preprocess aux data ONCE per day → Zarr
-        2. Compute receiver position ONCE (shared for all receivers)
-        3. For each receiver type (canopy, reference):
-           a. Get list of RINEX files
-           b. Parallel process via ProcessPoolExecutor
-           c. Each worker: read RINEX + slice Zarr + compute φ, θ, r
-           d. Sequential append to Icechunk store
-           e. Yield final daily dataset
-
-        Parameters
-        ----------
-        keep_vars : List[str], optional
-            Variables to keep in datasets (default: from globals)
-        receiver_types : List[str], optional
-            Receiver types to process (default: ['canopy', 'reference'])
-
-        Yields
-        ------
-        xr.Dataset
-            Processed and augmented daily dataset for each receiver type
-
-        """
-        if receiver_types is None:
-            receiver_types = ["canopy", "reference"]
-
-        if keep_vars is None:
-            keep_vars = self._config.processing.params.keep_gnss_observables
-
-        self._logger.info(
-            "Starting RINEX processing pipeline for: %s",
-            receiver_types,
-        )
-
-        # Pre-flight: Get canopy files to infer sampling and compute position
-        canopy_dir = self.matched_data_dirs.canopy_data_dir
-        canopy_files = self._get_rinex_files(canopy_dir)
-        if not canopy_files:
-            msg = "No canopy RINEX files found - cannot infer sampling rate"
-            raise ValueError(msg)
-
-        # ====================================================================
-        # STEP 1: Preprocess aux data ONCE per day
-        # ====================================================================
-        import shutil as _shutil
-
-        _aux_base_dir = self._config.processing.storage.get_aux_data_dir()
-        aux_zarr_path = _aux_base_dir / (
-            f"aux_{self.matched_data_dirs.yyyydoy.to_str()}.zarr"
-        )
-
-        # Always reprocess from raw SP3/CLK files to avoid stale SID caches
-        if aux_zarr_path.exists():
-            _shutil.rmtree(aux_zarr_path)
-
-        self._logger.info("Preprocessing aux data (once per day)")
-        self._preprocess_aux_data(canopy_files, aux_zarr_path)
-
-        # ====================================================================
-        # STEP 2: Compute receiver position
-        # ====================================================================
-        position_mode = self._config.processing.params.receiver_position_mode
-        first_rnx = self._make_reader(canopy_files[0])
-        first_ds = first_rnx.to_ds(keep_data_vars=[], write_global_attrs=True)
-        shared_position = ECEFPosition.from_ds_metadata(first_ds)
-
-        if position_mode == "per_receiver":
-            self._logger.warning(
-                "receiver_position_mode='per_receiver': each receiver will use "
-                "its own RINEX header position. This breaks direct SNR "
-                "comparability between receivers."
-            )
-        else:
-            self._logger.info(
-                "Computed receiver position (shared): %s",
-                shared_position,
-            )
-
-        # ====================================================================
-        # STEP 3: Process each receiver type
-        # ====================================================================
-        for receiver_type in receiver_types:
-            self._logger.info("Processing receiver type: %s", receiver_type)
-
-            # 3a. Resolve directories and receiver name
-            rinex_dir, receiver_name = self._resolve_receiver_paths(receiver_type)
-
-            if not receiver_name:
-                self._logger.warning(
-                    "No configured receiver for %s, skipping",
-                    receiver_type,
-                )
-                continue
-
-            # 3b. Get RINEX files for this receiver type
-            rinex_files = self._get_rinex_files(rinex_dir)
-            if not rinex_files:
-                self._logger.warning(
-                    "No RINEX files found in %s",
-                    rinex_dir,
-                )
-                continue
-
-            self._logger.info(
-                "Found %s RINEX files to process",
-                len(rinex_files),
-            )
-
-            # 3b'. Determine receiver position for this receiver
-            if position_mode == "per_receiver":
-                receiver_position = self._compute_receiver_position(
-                    rinex_files, receiver_name
-                )
-                if receiver_position is None:
-                    self._logger.error(
-                        "Could not compute position for %s, skipping",
-                        receiver_name,
-                    )
-                    continue
-            else:
-                receiver_position = shared_position
-
-            # 3c. Parallel process via ProcessPoolExecutor
-            _ = self._cooperative_distributed_writing(
-                rinex_files=rinex_files,
-                keep_vars=keep_vars,
-                aux_zarr_path=aux_zarr_path,
-                receiver_position=receiver_position,
-                receiver_type=receiver_type,
-                receiver_name=receiver_name,
-            )
-
-            # 3e. Yield final daily dataset
-            # Read back from store to get complete daily dataset
-            date_obj = self.matched_data_dirs.yyyydoy.date
-            assert date_obj is not None, "yyyydoy.date must not be None"
-            start_time = datetime.combine(date_obj, datetime.min.time())
-            end_time = datetime.combine(date_obj, datetime.max.time())
-            time_range = (start_time, end_time)
-
-            daily_dataset = self.site.read_receiver_data(
-                receiver_name=receiver_name, time_range=time_range
-            )
-
-            self._logger.info(
-                "Yielding daily dataset for %s ('%s'): %s",
-                receiver_type,
-                receiver_name,
-                dict(daily_dataset.sizes),
-            )
-
-            yield daily_dataset
+class DistributedRinexDataProcessor:
+    """Removed in v2.0.0; raises ``RemovedError``."""

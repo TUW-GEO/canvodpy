@@ -141,7 +141,8 @@ rechunk) only through `MyIcechunkStore.promote_branch`, which raises
   `repo.update_metadata(d)` (merges): metadata of the repository itself,
   readable without opening a session. canvodpy keeps a store's
   repository metadata here (ADR 0014, canvod-store-metadata): write it
-  only through `write_metadata`, `amend_metadata` or `migrate_metadata`,
+  only through `write_metadata`, `amend_metadata` or a migration step
+  (`canvod.store_metadata.migration`, which `canvodpy store migrate` runs),
   never with `set_metadata` or `update_metadata` directly. Each commit,
   through `commit_with_rebase`, copies it into the root attributes and
   refuses a root group that differs.

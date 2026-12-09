@@ -407,6 +407,8 @@ def test_the_startup_log_names_the_workers_asked_for_above_the_cores():
 
     from canvodpy.orchestrator.pipeline import PipelineOrchestrator
 
+    from canvod.config import load_config
+
     with (
         patch("canvodpy.orchestrator.pipeline.ensure_file_logging"),
         patch("canvodpy.orchestrator.pipeline.clear_discovery_cache"),
@@ -414,7 +416,9 @@ def test_the_startup_log_names_the_workers_asked_for_above_the_cores():
         patch("canvodpy.orchestrator.pipeline.os.cpu_count", return_value=4),
         patch("canvodpy.orchestrator.pipeline.structlog.get_logger") as get_logger,
     ):
-        PipelineOrchestrator(MagicMock(), n_max_workers=16).close()
+        PipelineOrchestrator(
+            MagicMock(), n_max_workers=16, config=load_config()
+        ).close()
 
     logger = get_logger.return_value.bind.return_value
     (manual,) = [

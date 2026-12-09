@@ -39,7 +39,7 @@ from typing import Any, ClassVar, TypeVar
 
 import structlog
 
-from canvod.utils.tools import deprecated
+from canvod.utils.tools import removed
 
 log = structlog.get_logger(__name__)
 
@@ -60,7 +60,7 @@ class ComponentFactory[T: ABC]:
     Notes
     -----
     This is a generic factory base class. Use specialized subclasses:
-    ReaderFactory, GridFactory, VODFactory, AugmentationFactory.
+    ReaderFactory, GridFactory, VODFactory.
     """
 
     _registry: ClassVar[dict[str, type[Any]]] = {}
@@ -437,56 +437,15 @@ class VODFactory(ComponentFactory):
             cls._abc_class = VODCalculator
 
 
-_AUGMENTATION_LEFT_OVER = (
-    "`AugmentationFactory` is left over from development and will be removed "
-    "with the next major version. Write a `canvod.ops.Op` and run it in a "
-    "`canvod.ops.Pipeline` instead."
+@removed(
+    "`AugmentationFactory` was deprecated in v1.0.0 and removed in v2.0.0. "
+    "Write a `canvod.ops.Op` and run it in a `canvod.ops.Pipeline` instead."
 )
+class AugmentationFactory:
+    """Removed in v2.0.0; raises ``RemovedError``.
 
-
-@deprecated(_AUGMENTATION_LEFT_OVER)
-class AugmentationFactory(ComponentFactory):
+    Write a ``canvod.ops.Op`` and run it in a ``canvod.ops.Pipeline``.
     """
-    Factory for data augmentation steps.
-
-    All registered steps must inherit from `AugmentationStep` ABC.
-
-    Examples
-    --------
-    >>> from canvod.auxiliary.augmentation import ClockCorrectionAugmentation
-    >>> AugmentationFactory.register("clock", ClockCorrectionAugmentation)
-    >>> step = AugmentationFactory.create("clock")
-    """
-
-    _registry: ClassVar[dict[str, type]] = {}
-
-    @classmethod
-    def _set_abc_class(cls) -> None:
-        """Lazy import to avoid circular dependencies."""
-        if cls._abc_class is None:
-            from canvod.auxiliary.augmentation import AugmentationStep
-
-            cls._abc_class = AugmentationStep
-
-    @classmethod
-    @deprecated(_AUGMENTATION_LEFT_OVER)
-    def register(
-        cls, name: str, component_class: type, *, replace: bool = False
-    ) -> None:
-        """Deprecated: augmentation steps are not used by ``canvodpy run``."""
-        super().register(name, component_class, replace=replace)
-
-    @classmethod
-    @deprecated(_AUGMENTATION_LEFT_OVER)
-    def create(cls, name: str, **kwargs: Any) -> Any:
-        """Deprecated: augmentation steps are not used by ``canvodpy run``."""
-        return super().create(name, **kwargs)
-
-    @classmethod
-    @deprecated(_AUGMENTATION_LEFT_OVER)
-    def list_available(cls) -> list[str]:
-        """Deprecated: augmentation steps are not used by ``canvodpy run``."""
-        return super().list_available()
 
 
 def register_plugins() -> None:

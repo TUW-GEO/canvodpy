@@ -16,6 +16,20 @@ the rest of the page lists what changed, what is deprecated and what is new.
     Migrating takes one command per site and keeps every earlier snapshot
     readable.
 
+!!! warning "Stores written with 1.x must be moved too"
+
+    Since v2.0.0 each data group of a store keeps the summary of its own
+    data, so that runs on several machines can commit to one store
+    ([ADR 0026](../adr/0026-concurrent-runs.md)). A v2.0.0 run refuses a
+    store written by canVODpy 1.x and names the same command,
+    `canvodpy store migrate SITE`. For a 1.x store it takes one step, one
+    commit per store, and leaves the data as they are. Stores on S3 are
+    moved the same way.
+
+    Upgrade every machine that writes to a store before you move it.
+    canVODpy 1.x can't commit to a moved store: its commit stops with
+    `KeyError: 'temporal'` and leaves the store unchanged.
+
 ---
 
 ## Before your first run
@@ -67,7 +81,10 @@ canvodpy store migrate SITE
 ```
 
 It shows what it will do, asks once (`--yes` skips the question), and
-then takes these steps, skipping each one that is done already:
+then takes the steps the stores need, skipping each one that is done
+already. `--dry-run` shows the steps and changes nothing. A store written
+by canVODpy 1.x takes only the move to group summaries (step 2). A store
+written by canVODpy 0.x takes all of them:
 
 1. **The folders.** A store's folder is named by its kind, `gnss` or
    `vod`, optionally with a suffix (`vod-recompute`,
@@ -80,19 +97,22 @@ then takes these steps, skipping each one that is done already:
    `vod_store_name`). Another store, such as `vod-2024`, is only moved,
    and the command says so: to migrate it, set
    `vod_store_name: vod-2024` and run the command again.
-2. **The GNSS store, then the VOD store**, each with the steps of
-   `migrate-metadata` and `migrate-layout` (described below).
+2. **The GNSS store, then the VOD store**, each with the steps
+   described below: group summaries, repository metadata, day blocks.
 3. **The clock.** A GNSS store written with CLK files holds a `clock`
    variable. v1.0.0 reads no CLK files by default, and VOD doesn't use
    the clock: the variable is removed and the store records
    `fetch_clock: false`. The VOD store records the GNSS store's new
    content-settings hash, so VOD runs go on.
 
-If a step stops, fix the cause and run the command again.
-`migrate-metadata` and `migrate-layout` run single steps of one store
-(`--store gnss` or `--store vod`):
+If a step stops, fix the cause and run the command again. The steps of
+each store:
 
-- **`migrate-metadata`** moves the store to repository metadata: its
+- **Group summaries** (stores of canVODpy 1.x): each data group gets
+  the summary of its data, and the root group keeps only the copy of
+  the repository metadata. The figures the store shows, such as its time
+  coverage and epoch counts, stay the same.
+- **Repository metadata** (stores of canVODpy 0.x) moves the store to repository metadata: its
   description, a store id and UUID, the time scale of its epochs, and
   its *content settings*, the settings that shape its data and that
   every later run must match
@@ -100,14 +120,17 @@ If a step stops, fix the cause and run the command again.
   Metadata the store lacks, such as the publisher and license, comes from
   the settings file, marked `(from the settings)`. A store that is
   already migrated is left as it is.
-- **`migrate-layout`** writes the groups again as day blocks, the layout
+- **Day blocks** (stores of canVODpy 0.x) writes the groups again as day blocks, the layout
   v1.0.0 runs write ([Moving a store to day blocks](../packages/store/overview.md#moving-a-store-to-day-blocks)).
   An epoch stored twice keeps the entry written last.
 
-Both show what they change and ask first. Each one is a single commit. The details are in
+Each step is a single commit. The commands `canvodpy store
+migrate-metadata` and `migrate-layout`, which ran single steps of one
+store, are deprecated since v2.0.0: use `canvodpy store migrate SITE`.
+The details are in
 [Move an older store to the current form](../packages/store-metadata/overview.md#move-an-older-store-to-the-current-form).
 
-**Settings the store doesn't record.** `migrate-metadata` takes the
+**Settings the store doesn't record.** The migration takes the
 content settings from the settings recorded in the store's first commit.
 A value that commit doesn't record isn't guessed: the command stops,
 lists it, and you give it with `--gnss-set` (or `--vod-set` for the VOD
@@ -192,12 +215,34 @@ compare the settings.
 
 ## Removed in v2.0.0
 
-Using a name removed in v2.0.0 raises `RemovedError`, with a message that
-names its replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
+Removed functions and classes can still be imported; calling them raises
+`RemovedError`. Importing a removed module or passing a removed argument
+raises it too. The message names the replacement ([ADR 0027](../adr/0027-removed-code-leaves-a-stub.md)).
 
 | Removed | Use instead |
 |---|---|
 | `GLONASS.get_channel_used_by_SV()`, `GLONASS.glonass_slots_channels`, argument `glonass_channel_pth` of `GLONASS` | `canvod.readers.gnss_specs.glonass_fdma.glonass_channel(sv, on_date)`: the static channel table had no dates, and a slot's channel changes when another satellite takes the slot |
+| `canvodpy.process_date()` | `Site(<site>).pipeline().process_date(<date>)` |
+| `canvodpy.calculate_vod()`, `Pipeline.calculate_vod()` | `canvodpy run`, or `Site(<site>).vod.compute_bulk(<analysis>, start=..., end=...)` |
+| `canvodpy.preview_processing()` | `Site(<site>).pipeline(dry_run=True).preview()` |
+| `FluentWorkflow`, `VODWorkflow`, the function `canvodpy.workflow()`; the modules `canvodpy.fluent` and `canvodpy.workflow` | `Site(<site>).pipeline()` and `Site(<site>).vod` |
+| `canvodpy.functional` (all functions, also under `canvodpy.`) | `canvodpy run`; for grids `canvod.grids.create_hemigrid()` and `add_cell_ids_to_ds_fast()` |
+| `AugmentationFactory` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
+| Airflow tasks `check_rinex`, `check_sbf` | `check_day` |
+| Airflow tasks `process_rinex`, `process_sbf`, `fetch_aux_data`, `cleanup` | `process_day` |
+| Airflow task `canvodpy.workflows.tasks.check_sp3_availability` | `canvod.airflow.sensors.check_sp3_availability` (canvod-airflow) |
+| `canvodpy run --days-per-batch` | nothing; the run sizes its units of days from `max_memory_gb` |
+| `canvodpy.logging.get_logger`, `get_file_logger`, the module `canvodpy.logging.context` | `structlog.get_logger(__name__)`, `.bind(file=...)`, `structlog.contextvars.bound_contextvars` |
+| the modules `canvodpy.logging.run_context` and `canvodpy.logging.stage_timer` | `canvod.utils.logging.run_context` and `canvod.utils.logging.stage_timer` |
+| argument `logfile` of `configure_logging()` | `log_dir` |
+| Writing VOD with `VodComputer.compute_day()` or `compute_day_all()` (`write=True`, the default, now raises), `VodComputer.write_day()` | `pipeline.run()` or `Site(<site>).vod.compute_days(<days>)`; pass `write=False` to compute without writing |
+| Arguments `cpu_affinity`, `nice_priority` and `days_per_batch` of `Site.pipeline()`, `Pipeline` and `PipelineOrchestrator` | `processing.params.cpu_affinity` and `nice_priority` in the settings; the run sizes its units of days from `max_memory_gb` |
+| `PipelineOrchestrator` and `RinexDataProcessor` without `config=` | `config=canvod.config.load_config()` |
+| `history_entry()` | the history is the commit log (`show_metadata`) |
+| `canvodpy.orchestrator.matcher.DatasetMatcher`, `canvodpy.orchestrator.interpolator.*` | `canvod.auxiliary.matching.DatasetMatcher`, `canvod.auxiliary.interpolation.*` |
+| `worker_task()`, `worker_task_append_only()` | `preprocess_with_hermite_aux()` |
+| `DistributedRinexDataProcessor`, `SingleReceiverProcessor`, `parsed_rinex_data_gen_2_receivers()` | `Site(<site>).pipeline()` |
+| `VodComputer.check_preprocessing` | `check_gnss_hash` |
 
 ---
 
@@ -215,13 +260,6 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
 | Deprecated | Use instead |
 |---|---|
-| `canvodpy.process_date()` | `Site(<site>).pipeline().process_date(<date>)` |
-| `canvodpy.calculate_vod()`, `Pipeline.calculate_vod()` | `canvodpy run`, or `Site(<site>).vod.compute_bulk(<analysis>, start=..., end=...)` |
-| `canvodpy.preview_processing()` | `Site(<site>).pipeline(dry_run=True).preview()` |
-| `FluentWorkflow`, `VODWorkflow` | `Site(<site>).pipeline()` and `Site(<site>).vod` |
-| `canvodpy.functional` (all functions) | `canvodpy run`; for grids `canvod.grids.create_hemigrid()` and `add_cell_ids_to_ds_fast()` |
-| Airflow tasks `check_rinex`, `check_sbf` | `check_day` |
-| Airflow tasks `process_rinex`, `process_sbf`, `fetch_aux_data`, `cleanup` | `process_day` |
 | `DataDirMatcher`, `PairDataDirMatcher`, `DataDirectoryValidator` | `canvodpy run` finds the files; `canvodpy config validate` checks them |
 
 ### Deprecated settings
@@ -235,7 +273,7 @@ All of these are replaced by one entry point: `canvodpy run`, or
 | `processing.logging.log_file_name` | nothing (no effect); log files have fixed names under `log_dir` |
 | `processing.icechunk.zarr_async_concurrency` | nothing (no effect); it limited Zarr's concurrent chunk writes for only some of the store's writes |
 | `processing.params.ephemeris_source: final`, `canvodpy run --ephemeris-source final` (since v1.1.0) | `precise`, the same source under its new name ([ADR 0023](../adr/0023-broadcast-ephemeris-through-the-precise-path.md)); stores created with `final` accept runs with `precise`, and `canvodpy config init --from-store` writes `precise`. A shared aux cache from v1.0.0 is computed again once, since its key holds the name. The Airflow task `process_day` reports `"ephemeris_source": "precise"` instead of `"agency"` |
-| `processing.params.days_per_batch`, `canvodpy run --days-per-batch`, argument `days_per_batch` of `Site.pipeline()` and `Pipeline` | nothing; the run sizes its units of days from `max_memory_gb`. Until v2.0.0 the value only caps the days per unit |
+| `processing.params.days_per_batch` | nothing; the run sizes its units of days from `max_memory_gb`. Until v2.0.0 the value only caps the days per unit |
 
 ### Python API
 
@@ -246,21 +284,18 @@ All of these are replaced by one entry point: `canvodpy run`, or
 | `add_cell_ids_to_vod()`, `add_cell_ids_to_vod_fast()`, argument `data_var` of `add_cell_ids_to_ds_fast()` | `add_cell_ids_to_ds_fast(ds, grid, grid_name)` |
 | `store_dataset_with_cell_ids()` | `canvod.ops.assign_grid_cells_in_store()` |
 | `GnssResearchSite.calculate_vod()`, `store_vod()`, `store_vod_analysis()`, `store_vod_analyses_batch()` | `Site(<site>).vod.compute_days(<days>)` (writes), `Site(<site>).vod.compute_bulk(<analysis>, write=False)` (computes only) |
-| Writing VOD with `VodComputer.compute_day()` or `compute_day_all()` (`write=True`, the default), `VodComputer.write_day()` | `pipeline.run()` or `Site(<site>).vod.compute_days(<days>)`; pass `write=False` to compute without writing |
 | `VODCalculator.from_icechunkstore()`; argument `align` of `from_datasets()` | `Site(<site>).vod.compute_bulk(<analysis>, write=False)`; `align` is ignored |
 | `IcechunkDataReader` | `canvodpy run` or `Site(<site>).pipeline().process_date(<date>)` |
 | `VodDataValidator` | `canvod.readers.validate_vod_dataset` |
 | `scan_stores_as_stac`, `to_stac_collection`, `to_stac_collection_json`, `write_stac_collection`, `write_stac_catalog` | `canvod.store_metadata.build_catalog`, `store_item`, `write_catalog` (or `canvodpy run --write-catalog`) |
 | `apply_updates()`, `update_metadata()` | `amend_metadata()` (`canvodpy store amend`); every commit writes the snapshot summary |
-| `StoreMetadata.from_root_attrs()`, `history_entry()` | `read_metadata()`; the history is the commit log (`show_metadata`) |
+| `StoreMetadata.from_root_attrs()` | `read_metadata()` |
 | `SiteNamingConfig`, `ReceiverNamingConfig`, `FilenameMapper`, `match_pattern` | a naming recipe (`recipe` on the receiver, canvod-filemap) |
 | `StorageConfig.get_rinex_store_path()` | `get_gnss_store_path()` |
 | `SiteConfig.resolve_scs_from()` | `resolve_paired_canopies()` |
 | `ProcessingConfig.processing`, `ProcessingConfig.compression`, `CompressionConfig` | `params`, `netcdf_compression`, `NetcdfCompressionConfig` |
-| `LoggingConfig.get_log_file()`; argument `logfile` of `configure_logging()` | `get_log_dir()`; `log_dir` |
-| `canvodpy.logging.get_logger`, `get_file_logger`, `canvodpy.logging.context` | `structlog.get_logger(__name__)`, `.bind(file=...)`, `structlog.contextvars.bound_contextvars` |
+| `LoggingConfig.get_log_file()` | `get_log_dir()` |
 | `canvod.readers.gnss_specs.utils.file_hash`, `isfloat` | `canvod.utils.tools.file_hash`, `isfloat` |
-| `canvodpy.orchestrator.matcher.DatasetMatcher`, `canvodpy.orchestrator.interpolator.*` | `canvod.auxiliary.matching.DatasetMatcher`, `canvod.auxiliary.interpolation.*` |
 | `ProductSpec.sampling_rate`, `ProductSpec.duration`, `AuxFile.generate_filename_based_on_type()` | `ProductSpec.sp3_samplings` (every product file covers one day), `AuxFile.candidate_filenames` |
 | Arguments `use_velocities` and `fallback_method` of `Sp3Config` (since v1.1.0) | `Sp3Config(method=...)`: the arguments have no effect; `method` picks `lagrange` or `hermite` |
 
@@ -268,12 +303,9 @@ All of these are replaced by one entry point: `canvodpy run`, or
 
     | Deprecated | Use instead |
     |---|---|
-    | `AugmentationFactory`, `AugmentationContext`, `AugmentationStep` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
+    | `AugmentationContext`, `AugmentationStep` | a `canvod.ops.Op` in a `canvod.ops.Pipeline` |
     | `SphericalCoordinateAugmentation`, `AuxDataAugmenter`, the `example_*` functions of `canvod.auxiliary.augmentation` | `canvod.auxiliary.position.add_spherical_coords_to_dataset` |
     | `ClockCorrectionAugmentation` | nothing: it left the data unchanged |
-    | `worker_task()`, `worker_task_append_only()` | `preprocess_with_hermite_aux()` |
-    | `DistributedRinexDataProcessor`, `SingleReceiverProcessor`, `parsed_rinex_data_gen_2_receivers()`, `parsed_rinex_data_gen_parallel()` | `Site(<site>).pipeline()` |
-    | `VodComputer.check_preprocessing` | `check_gnss_hash` |
     | `Rnxv3Obs.parse_observation_slice` | `Rnxv3Obs.iter_epochs()`, `to_ds()` |
     | `canvod.readers.rinex.v2_11._register_factory()` | nothing: it never registered anything |
 

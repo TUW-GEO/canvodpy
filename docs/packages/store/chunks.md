@@ -88,7 +88,7 @@ length of every day block of the group, padding included.
 A group written by canVODpy versions before day blocks appended each file
 to the end of the `epoch` axis, so a file that ended inside a chunk made
 the next file rewrite that chunk. Runs refuse such a store;
-`canvodpy store migrate-layout` writes its groups again as day blocks,
+`canvodpy store migrate` writes its groups again as day blocks,
 with the chunks of the settings (see
 [Moving a store to day blocks](overview.md#moving-a-store-to-day-blocks)).
 

@@ -45,14 +45,12 @@ def test_no_core_package_imports_canvodpy_at_import_time() -> None:
     assert not offenders, "canvodpy imported at module level:\n" + "\n".join(offenders)
 
 
-@pytest.mark.parametrize(
-    ("module", "name"), [("run_context", "get_run_id"), ("stage_timer", "stage_timer")]
-)
-def test_old_logging_module_paths_warn(module: str, name: str) -> None:
-    old = importlib.import_module(f"canvodpy.logging.{module}")
-    new = importlib.import_module(f"canvod.utils.logging.{module}")
-    with pytest.warns(FutureWarning, match=f"canvod.utils.logging.{module}"):
-        assert getattr(old, name) is getattr(new, name)
+@pytest.mark.parametrize("module", ["context", "run_context", "stage_timer"])
+def test_old_logging_modules_raise(module: str) -> None:
+    from canvod.utils.tools import RemovedError
+
+    with pytest.raises(RemovedError, match=r"removed in v2\.0\.0\. Use"):
+        importlib.import_module(f"canvodpy.logging.{module}")
 
 
 def test_one_run_id_for_both_paths() -> None:
@@ -65,11 +63,11 @@ def test_one_run_id_for_both_paths() -> None:
     assert umbrella.stage_timer is shared.stage_timer
 
 
-def test_get_logger_wrapper_warns() -> None:
-    """Modules use ``structlog.get_logger``; the old wrapper still works."""
+def test_get_logger_wrapper_raises() -> None:
+    """Modules use ``structlog.get_logger``; the old wrapper raises."""
     import canvodpy.logging
-    import structlog
 
-    with pytest.warns(FutureWarning, match="structlog.get_logger"):
-        log = canvodpy.logging.get_logger("canvodpy.test")
-    assert type(log) is type(structlog.get_logger("canvodpy.test"))
+    from canvod.utils.tools import RemovedError
+
+    with pytest.raises(RemovedError, match=r"structlog\.get_logger"):
+        canvodpy.logging.get_logger("canvodpy.test")

@@ -227,7 +227,7 @@ def test_a_cadence_off_the_chunk_grid_is_stored(proc, store) -> None:  # noqa: F
 def test_a_store_written_by_appending_is_refused(proc, store) -> None:  # noqa: F811
     proc._write_receiver_batch_forked(_inputs("canopy_01", [_file("a", 0)]))
 
-    with pytest.raises(LayoutError, match="migrate-layout"):
+    with pytest.raises(LayoutError, match="canvodpy store migrate testsite"):
         proc._writes_day_blocks()
 
 

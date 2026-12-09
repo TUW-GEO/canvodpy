@@ -71,9 +71,10 @@ module. Lower packages never import `canvodpy`
 
 All three find files through `canvodpy/src/canvodpy/orchestrator/discovery.py`
 and compute VOD with `VodComputer` (`canvodpy/src/canvodpy/vod_computer.py`).
-Deprecated, still working until v2.0.0, never recommended: `FluentWorkflow`,
-`process_date()`/`calculate_vod()`/`preview_processing()`, `VODWorkflow`,
-`canvodpy.functional`, the per-format Airflow tasks. Each one's warning
+Removed in v2.0.0 (stubs that raise `RemovedError`, ADR 0027):
+`FluentWorkflow`, `VODWorkflow`, `canvodpy.functional`,
+`process_date()`/`calculate_vod()`/`preview_processing()`, the per-format
+Airflow tasks. Each one's message
 names its replacement; the docs leave them out.
 
 ### Data contracts

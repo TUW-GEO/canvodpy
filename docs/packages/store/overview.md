@@ -194,14 +194,15 @@ slot.
 
 A store written by canVODpy versions before day blocks holds groups
 written by appending files to the `epoch` axis. Runs write day blocks
-only, so they refuse such a store. Move it once:
+only, so they refuse such a store. `canvodpy store migrate SITE` moves
+it once, with the other steps such a store needs (see
+[Move an older store to the current form](../store-metadata/overview.md#move-an-older-store-to-the-current-form)):
 
 ```bash
-canvodpy store migrate-layout SITE --store gnss
-canvodpy store migrate-layout SITE --store vod
+canvodpy store migrate SITE
 ```
 
-The command shows, for each group, its days, their cadences, its epochs
+For the day blocks, the command shows each group, its days, their cadences, its epochs
 and the duplicate entries it drops, and asks before it changes anything
 (`--yes` skips the question).
 
@@ -219,9 +220,8 @@ and the duplicate entries it drops, and asks before it changes anything
 - Everything goes into one commit. Snapshots from before keep the old
   layout and stay readable.
 
-A store written before repository metadata needs
-`canvodpy store migrate-metadata` first; `migrate-layout` refuses it and
-names that command.
+A store written before repository metadata gets it in the same run of
+the command, before its groups are moved.
 
 ## How a run writes
 
@@ -477,7 +477,7 @@ canvodpy store interact --path /data/copy/gnss      # the store, without setting
 canvodpy store log ExampleSite --svg history.svg    # commit graph as an SVG file
 canvodpy store log ExampleSite --plain              # commit graph without colors, for files and CI logs
 canvodpy store maintain ExampleSite                 # what expiry and garbage collection would delete
-canvodpy store migrate-layout ExampleSite           # move a store written by appending to day blocks
+canvodpy store migrate ExampleSite                  # move the site's stores from an older canVODpy to the current form
 ```
 
 `--store vod` opens the VOD store instead of the GNSS store, and `--branch`
