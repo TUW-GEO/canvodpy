@@ -50,10 +50,18 @@ from .io import (
     commit_lock,
     commit_with_rebase,
 )
-from .location import StoreLocation, open_repository, store_exists, store_location
+from .location import (
+    SITE_MIGRATE_COMMAND,
+    StoreLocation,
+    migrate_set_option,
+    open_repository,
+    store_exists,
+    store_location,
+)
 from .schema import (
     _METADATA_KEY,
     COMPUTED_FIELDS,
+    FORM_VERSION,
     MigrationRecord,
     RepositoryMetadata,
     StoreMetadata,
@@ -79,7 +87,7 @@ def migrate_metadata(
     values: Mapping[str, Any] | None = None,
     variable_attrs: Mapping[str, Mapping[str, Any]] | None = None,
     branch: str = "main",
-    set_option: str = "--set",
+    set_option: str | None = None,
 ) -> str:
     """Move a store's metadata to repository metadata (ADR 0014).
 
@@ -103,8 +111,9 @@ def migrate_metadata(
     branch
         The branch whose metadata is migrated.
     set_option
-        The command-line option an error names for giving a missing field:
-        ``--gnss-set`` or ``--vod-set`` under ``canvodpy store migrate``.
+        The command-line option an error names for giving a missing field;
+        by default the one of ``canvodpy store migrate`` for the store's
+        type (``--gnss-set``, ``--vod-set``).
 
     Returns
     -------
@@ -164,6 +173,7 @@ def migrate_metadata(
         )
         for field in values or {}:
             check_amendable(field)
+        set_option = set_option or migrate_set_option(store_type)
         given = _with_values(old, dict(values or {}), store_path, set_option)
         identity = given.identity.model_copy(
             update={
@@ -685,7 +695,7 @@ def migrate_content_settings(
     vod_store: StoreLocation | Path | str | None = None,
     branch: str = "main",
     command: str | None = None,
-    set_option: str = "--set",
+    set_option: str | None = None,
 ) -> str:
     """Give a store its content settings, from the settings of its first commit.
 
@@ -720,8 +730,8 @@ def migrate_content_settings(
         The branch whose first commit is read.
     command, set_option
         The command line and option an error names for giving a missing
-        setting; by default ``canvodpy store migrate-metadata`` and
-        ``--set``.
+        setting; by default ``canvodpy store migrate SITE`` and its option
+        for the store's type (``--gnss-set``, ``--vod-set``).
 
     Returns
     -------
@@ -738,7 +748,6 @@ def migrate_content_settings(
     from canvod.config.models import SidsConfig
 
     from .content import CONTENT_STORE_TYPES, stored_form
-    from .io import store_command
     from .schema import ConfigSnapshot
 
     who = check_who(who)
@@ -783,8 +792,9 @@ def migrate_content_settings(
             msg = f"{', '.join(unknown)}: not a content setting of this store."
             raise ValueError(msg)
         if missing:
-            given = " ".join(f"{set_option} {key}=VALUE" for key in missing)
-            command = command or store_command("migrate-metadata", site, store_type)
+            option = set_option or migrate_set_option(store_type)
+            given = " ".join(f"{option} {key}=VALUE" for key in missing)
+            command = command or f"{SITE_MIGRATE_COMMAND} {site}"
             msg = (
                 f"The first commit of the store at {store_path} (snapshot "
                 f"{snapshot_id[:12]}) does not record these content settings, "
@@ -1184,4 +1194,77 @@ def follow_gnss_content_hash(
             repository=updated,
         )
         repo.set_metadata(updated)
+        return commit_id
+
+
+def form_behind(store_path: StoreLocation | Path | str) -> str | None:
+    """The older form a store with repository metadata is in, if any.
+
+    ``None`` for a store in the current form (``FORM_VERSION``), and for a
+    store without repository metadata, which :func:`migrate_metadata`
+    moves to the current form in one go.
+    """
+    location = store_location(store_path)
+    if not store_exists(location):
+        return None
+    repository = open_repository(location).get_metadata()
+    if not repository or repository.get("metadata_version") == FORM_VERSION:
+        return None
+    return repository.get("metadata_version")
+
+
+def move_to_group_summaries(
+    store_path: StoreLocation | Path | str,
+    *,
+    config: Any = None,
+    branch: str = "main",
+) -> str | None:
+    """Move a store to the current form: each data group keeps its summary.
+
+    ADR 0026: one commit summarizes every data group into the group and
+    leaves the root group only the copy of the repository metadata; the
+    snapshot summary, ``date_modified`` and the time coverage of the form
+    before leave the root group. The repository metadata then records the
+    current ``FORM_VERSION``. Snapshots from before keep their root summary
+    and read as they are. The data are not changed.
+
+    Returns
+    -------
+    str or None
+        Snapshot ID of the commit, or ``None`` if the store is in the
+        current form already.
+
+    Raises
+    ------
+    ValueError
+        If the store has no repository metadata: :func:`migrate_metadata`
+        moves such a store.
+    """
+    store_path = store_location(store_path)
+    with commit_lock(store_path):
+        repo = open_repository(store_path)
+        repository = repo.get_metadata()
+        if not repository:
+            msg = (
+                f"The store at {store_path} has no repository metadata; "
+                "move it with migrate_metadata first."
+            )
+            raise ValueError(msg)
+        old = repository.get("metadata_version")
+        if old == FORM_VERSION:
+            return None
+        moved = {**repository, "metadata_version": FORM_VERSION}
+        commit_id = commit_with_rebase(
+            repo.writable_session(branch),
+            f"Move the store from form {old} to {FORM_VERSION}: each data "
+            "group keeps its summary (ADR 0026)",
+            store_path=store_path,
+            config=config,
+            repository=moved,
+            form_before=old,
+        )
+        repo.set_metadata(moved)
+        _logger.info(
+            "store_form_moved", store=str(store_path), old=old, new=FORM_VERSION
+        )
         return commit_id

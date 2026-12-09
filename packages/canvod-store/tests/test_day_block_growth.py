@@ -202,28 +202,25 @@ def two_receivers(tmp_path: Path) -> MyIcechunkStore:
     return store
 
 
-def _root_attrs(store: MyIcechunkStore) -> dict:
+def _attrs(store: MyIcechunkStore) -> dict:
+    """The attributes of the root group and of each receiver's group."""
     import zarr
-
-    with store.readonly_session("main") as session:
-        return dict(zarr.open_group(session.store, mode="r").attrs)
-
-
-def _recomputed_summary(store: MyIcechunkStore, committed_at: str) -> dict:
-    import zarr
-
-    from canvod.store_metadata.snapshot import snapshot_summary
 
     with store.readonly_session("main") as session:
         root = zarr.open_group(session.store, mode="r")
-        return snapshot_summary(root, store.repo.get_metadata(), committed_at)
+        return {
+            path: dict(root[path].attrs) if path else dict(root.attrs)
+            for path in ("", GROUP, REFERENCE)
+        }
 
 
-def test_a_grow_keeps_the_summary_a_recompute_gives(two_receivers) -> None:
-    from canvod.store_metadata.snapshot import SNAPSHOT_SUMMARY_ATTR
+def test_a_grow_keeps_the_summaries_a_recompute_gives(two_receivers) -> None:
+    import zarr
+
+    from canvod.store_metadata.figures import GROUP_SUMMARY_ATTR, summarize_group
 
     store = two_receivers
-    before = _root_attrs(store)
+    before = _attrs(store)
 
     store.grow_day_blocks(
         {
@@ -233,16 +230,15 @@ def test_a_grow_keeps_the_summary_a_recompute_gives(two_receivers) -> None:
         message="grow",
     )
 
-    after = _root_attrs(store)
-    kept = after[SNAPSHOT_SUMMARY_ATTR]
-    updated = kept["temporal"]["updated"]
-    assert kept == _recomputed_summary(store, updated)
-    assert set(kept["receivers"]) == {"canopy_01", "reference_01"}
-    assert kept["receivers"]["reference_01"]  # its epochs, sids, range
-    assert kept["temporal"]["collected_end"].startswith("2025-12-31")
-    # The snapshot changed, so its modification date did.
-    assert updated != before[SNAPSHOT_SUMMARY_ATTR]["temporal"]["updated"]
-    assert after["date_modified"] == updated
+    after = _attrs(store)
+    # New blocks hold no data: the root group and each group summary stay.
+    assert after[""] == before[""]
+    with store.readonly_session("main") as session:
+        root = zarr.open_group(session.store, mode="r")
+        for path in (GROUP, REFERENCE):
+            kept = after[path][GROUP_SUMMARY_ATTR]
+            assert kept == before[path][GROUP_SUMMARY_ATTR]
+            assert kept == summarize_group(root[path])
 
 
 def test_keeping_the_summary_refuses_a_commit_that_writes_data(two_receivers) -> None:
@@ -254,30 +250,6 @@ def test_keeping_the_summary_refuses_a_commit_that_writes_data(two_receivers) ->
             commit_with_rebase(
                 session,
                 "data",
-                store_path=store.store_path,
-                config=store.settings,
-                keep_summary=True,
-            )
-
-
-def test_keeping_the_summary_refuses_a_root_without_one(two_receivers) -> None:
-    import zarr
-
-    from canvod.store_metadata.snapshot import SNAPSHOT_SUMMARY_ATTR
-
-    store = two_receivers
-    # A snapshot whose root has no summary, as an old store's would be.
-    session = store.repo.writable_session("main")
-    root = zarr.open_group(session.store, mode="a")
-    root.attrs.put({k: v for k, v in root.attrs.items() if k != SNAPSHOT_SUMMARY_ATTR})
-    session.commit("drop the summary")
-
-    with store.writable_session("main") as session:
-        add_day_block(session, GROUP, DAY_1 + 365, 5, template=None)
-        with pytest.raises(ValueError, match="no snapshot summary"):
-            commit_with_rebase(
-                session,
-                "grow",
                 store_path=store.store_path,
                 config=store.settings,
                 keep_summary=True,

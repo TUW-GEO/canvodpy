@@ -142,13 +142,22 @@ _STORED_BREAKS = [
 
 
 def _break_computed(store: Path, field: str, value: Any) -> None:
-    """Write ``value`` into the computed part of the metadata, unchecked."""
+    """Write ``value`` into a snapshot summary in the root group, unchecked.
+
+    As an older canvodpy wrote it: from ADR 0026 on, the summary is computed
+    when read and no commit stores one in the root group.
+    """
     repo = icechunk.Repository.open(
         storage=icechunk.local_filesystem_storage(str(store))
     )
     session = repo.writable_session("main")
     root = zarr.open_group(session.store, mode="r+")
-    summary = dict(root.attrs[SNAPSHOT_SUMMARY_ATTR])
+    summary = {
+        "temporal": {"updated": "2025-06-01T00:00:00+00:00"},
+        "spatial": {},
+        "receivers": {},
+        "summaries": {},
+    }
     _set_field(summary, field, value)
     root.attrs[SNAPSHOT_SUMMARY_ATTR] = summary
     session.commit("a computed value an older canvodpy wrote")

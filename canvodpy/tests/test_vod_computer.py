@@ -237,7 +237,7 @@ def test_appended_gnss_groups_are_refused(monkeypatch) -> None:
         "a", "canopy_01", "reference_01", "canopy_01", "reference_01_canopy_01"
     )
 
-    with pytest.raises(LayoutError, match="migrate-layout"):
+    with pytest.raises(LayoutError, match="canvodpy store migrate SITE"):
         vod_phase._gnss_cadences(
             SimpleNamespace(store=store), pair, [np.datetime64("2025-01-01", "D")]
         )

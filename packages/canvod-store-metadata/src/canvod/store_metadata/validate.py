@@ -86,7 +86,11 @@ _ACDD_SOURCE = {
 
 
 def root_attributes(metadata: StoreMetadata) -> dict[str, Any]:
-    """The root group attributes a commit writes for ``metadata``.
+    """The store's global attributes for ``metadata``, as an export carries them.
+
+    The root copy a commit writes, plus ``date_modified`` and the time
+    coverage, which the root group no longer holds (ADR 0026): they are
+    computed when the store is read.
 
     Raises
     ------
@@ -104,23 +108,24 @@ def root_attributes(metadata: StoreMetadata) -> dict[str, Any]:
         msg = (
             f"The metadata has no identity.{', identity.'.join(missing)}: it is "
             "from before the migration. Migrate the store: canvodpy store "
-            "migrate-metadata."
+            "migrate SITE."
         )
         raise ValueError(msg)
     repository = RepositoryMetadata.from_store_metadata(
         metadata, existing=True
     ).model_dump(mode="json")
-    temporal = metadata.temporal.model_dump(
-        include={
-            "updated",
-            "time_coverage_start",
-            "time_coverage_end",
-            "time_coverage_duration",
-            "time_coverage_resolution",
-        }
-    )
-    summary = {"temporal": temporal, "spatial": {}, "receivers": {}, "summaries": {}}
-    return root_copy(repository, summary)
+    temporal = metadata.temporal
+    figures = {
+        "date_modified": temporal.updated,
+        "time_coverage_start": temporal.time_coverage_start,
+        "time_coverage_end": temporal.time_coverage_end,
+        "time_coverage_duration": temporal.time_coverage_duration,
+        "time_coverage_resolution": temporal.time_coverage_resolution,
+    }
+    return {
+        **root_copy(repository),
+        **{name: value for name, value in figures.items() if value is not None},
+    }
 
 
 def _check_field(obj: object, field: str, label: str) -> str | None:

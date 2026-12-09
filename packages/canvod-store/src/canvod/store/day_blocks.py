@@ -51,7 +51,7 @@ from canvod.store_metadata.layout import (
 
 _DAY_NS = 86_400 * 10**9
 #: Command that moves a store written by appending to day blocks.
-MIGRATE_LAYOUT_COMMAND = "canvodpy store migrate-layout SITE --store gnss|vod"
+MIGRATE_LAYOUT_COMMAND = "canvodpy store migrate SITE"
 #: Setting that sets the cadence of aggregated data, named in errors.
 AGGREGATION_SETTING = "processing.preprocessing.temporal_aggregation.freq"
 

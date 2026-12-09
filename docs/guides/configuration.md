@@ -269,12 +269,12 @@ A receiver added to a store with `canvodpy store amend --add-receiver`
 brings its own three content settings from the settings file.
 
 A store created before canVODpy kept content settings is refused by
-runs until it has them. `canvodpy store migrate-metadata <site>` takes
+runs until it has them. `canvodpy store migrate <site>` takes
 them from the settings recorded in the store's first commit. A setting
 that commit doesn't record, such as the `paired_canopies` of a reference
 receiver, isn't guessed: the command stops, lists it, and you give the
 value the data was written with, for example
-`--set sites.mysite.receivers.reference_01.paired_canopies=[canopy_01]`.
+`--gnss-set sites.mysite.receivers.reference_01.paired_canopies=[canopy_01]`.
 A setting the data show, such as `processing.preprocessing` or
 `store_delta_snr`, is read from the data, since canVODpy 0.x recorded
 settings its runs didn't follow
@@ -325,7 +325,7 @@ overwritten, also with `--force`.
 `canvodpy config validate` lists every `TODO` value with its dotted key
 and exits with code 1, so a settings file written this way is easy to
 finish. A store without content settings (created before canVODpy kept
-them) is refused, naming `canvodpy store migrate-metadata`.
+them) is refused, naming `canvodpy store migrate`.
 
 ---
 

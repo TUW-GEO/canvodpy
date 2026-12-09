@@ -24,15 +24,27 @@ keeps that kind of information:
 | Part | Where | What it holds | Changes |
 |---|---|---|---|
 | **Repository metadata** | Icechunk's repository metadata: on no branch, in no snapshot | What describes the store as a whole: identity, creator, publisher and license, site and position, receivers or VOD analyses, references | Fixed fields never; amendable fields only by amendment |
-| **Snapshot summary** | Root attributes of each snapshot | What the snapshot holds: time coverage, per-receiver epochs, signals, variables, time range and position, constellations | Written by every commit, from the data of that commit |
+| **Group summaries** | Attributes of each data group | What the group holds: time coverage, epochs per day, cadences, signals, constellations, variables, file count, position | Written by every commit that changes the group, from its data |
 | **Commit metadata** | Icechunk's metadata of each commit | How the commit was made: software versions, environment, settings and their hash, hash of `uv.lock` | Written by every commit |
 
-Every commit also writes a copy of the repository metadata into the root
-attributes, in standard form: flat CF and ACDD global attributes, the
+The **snapshot summary**, what a snapshot holds as a whole (time
+coverage, per-receiver epochs, signals, variables, time range and
+position, constellations, last change), is combined from the group
+summaries when the store is read, by `read_metadata()`, `canvodpy store
+info`, and the STAC catalog (ADR 0026). So a commit of data changes only
+the groups it writes, and concurrent runs that write different groups
+don't conflict. Snapshots written before canVODpy v2.0.0 keep their
+snapshot summary in the root attributes; it's read from there.
+
+The root attributes hold a copy of the repository metadata, in standard
+form: flat CF and ACDD global attributes, the
 Zarr conventions for `proj`, `license` and `stac`, and the lossless copy
-under `canvod:repository_metadata`. So each snapshot shows its store as
-it was when it was committed, and tools that read only the root group,
-such as xarray, see it too. The `uv.lock` and `pyproject.toml` are those
+under `canvod:repository_metadata`. A commit writes it only when it
+differs from the repository metadata: when the store is created and by
+an amendment. So each snapshot shows its store as it was when it was
+committed, and tools that read only the root group, such as xarray, see
+it too. The time coverage (ACDD `time_coverage_*`) is in each data
+group's attributes, not in the root group's. The `uv.lock` and `pyproject.toml` are those
 of the project the run starts in: the nearest directory, from the working
 directory up, that holds both. A run outside such a project records
 neither. Their text is stored once per hash, in the reserved group
@@ -42,11 +54,11 @@ commit, so the data commits of two runs never both write it. Two runs
 that start with the same new lockfile store it once:
 
 ```text
-store_root/                    # root attributes: root copy and snapshot summary
+store_root/                    # root attributes: root copy
 ├── canvod/
 │   └── environments/
 │       └── <uv.lock hash>/    # uv_lock, pyproject_toml (text as bytes)
-├── canopy_01/
+├── canopy_01/                 # attributes: group summary, time coverage
 │   ├── SNR
 │   ├── ...
 │   └── metadata/
@@ -119,22 +131,23 @@ before they write data:
    committed. Code that writes to a store directly, without a run, gives
    it its metadata first.
 1. Every commit, of a run or of any other canVODpy command, writes the
-   root copy and the snapshot summary in the same commit as the data,
-   and records the commit metadata. The snapshot summary therefore can't
-   disagree with the data it describes. The root group's attributes are
-   written with sorted keys, and only when they change. A process
-   rebuilds the summary from the whole store at its first commit to a
-   store's branch; from then on it updates the summary from the log-book
-   rows each commit adds, including rows another run committed in
-   between, so a commit costs the same however many days the store holds
-   (ADR 0021). It rebuilds the summary from the whole store again after
-   a failed commit, when a group's log book was written anew (its
-   columns changed, it shrank, or its last known row differs), and for a
-   store with a group written by appending or a log book without row
-   numbers. `summarize_store()` always reads the whole store. A commit
-   that only gives days their block and writes no data keeps the summary
-   of the snapshot before, with its time updated; it refuses any other
-   change, compared with the snapshot it started from.
+   group summary and time coverage of each data group it changes, in the
+   same commit as that group's data, and records the commit metadata. A
+   group summary therefore can't disagree with the data it describes.
+   Attributes are written with sorted keys, and only when they change,
+   so a commit of data leaves the root group alone. A process reads a
+   group's whole log book at its first commit that changes the group;
+   from then on it updates the group summary from the log-book rows each
+   commit adds, so a commit costs the same however many days the store
+   holds (ADR 0021). It reads the whole log book again after a failed
+   commit, when the log book was written anew (its columns changed, it
+   shrank, or its last known row differs), and for a group written by
+   appending or a log book without row numbers. `summarize_store()`
+   always reads the whole store. A commit that only gives days their
+   block writes no group summary; it refuses any other change, compared
+   with the snapshot it started from. A run refuses a store written
+   before canVODpy v2.0.0 and names `canvodpy store migrate`, which
+   moves it to the current form.
 1. A run that writes a receiver (GNSS store) or a VOD analysis (VOD
    store) that the repository metadata doesn't list is refused. The
    error names the `canvodpy store amend` command that adds it.
@@ -383,10 +396,32 @@ The receiver must be in the store already, or be added with
 `--add-receiver NAME` in the same amendment. `--from FILE` reads the
 changes from a YAML file. In Python, `amend_metadata()` does the same.
 
-Runs set the snapshot summary and the commit metadata themselves; they
+Runs set the group summaries and the commit metadata themselves; they
 are never amended.
 
 ## Move an older store to the current form
+
+`canvodpy store migrate SITE` moves all stores of a site from any older
+canVODpy to the current form, one commit per step
+([Upgrading to v1.0.0](../../guides/upgrading.md#3-migrate-each-sites-stores)).
+`--dry-run` lists the steps and changes nothing.
+
+### Stores of canVODpy 1.x
+
+Their root group holds the snapshot summary of all data, the time
+coverage and `date_modified`, and their repository metadata records the
+form `2.0.0`. Since v2.0.0 each data group keeps the summary of its own
+data (ADR 0026), and the store records the form `3.0.0`; a run refuses a
+store in an older form and names the command. The move is one commit:
+it writes each data group's summary, leaves the root group only the
+copy of the repository metadata, and records the form `3.0.0`. The data
+aren't changed, and the figures the store shows (time coverage, epoch
+counts, receivers) are computed from the group summaries and stay the
+same. Snapshots from before keep their root summary and read as they
+are. Stores on S3 are moved the same way. In Python:
+`move_to_group_summaries()` from `canvod.store_metadata.migration`.
+
+### Stores of canVODpy 0.x
 
 A store written before the repository metadata keeps its metadata in one
 root attribute. Runs refuse such a store, and the error names the
@@ -398,8 +433,6 @@ canvodpy store migrate ExampleSite \
   --gnss-set identity.description="GNSS-T observations below a beech canopy"
 ```
 
-`canvodpy store migrate-metadata ExampleSite --store gnss` runs the
-metadata step of one store alone, with `--set` for what it lacks.
 The migration writes the repository metadata, gives the store its new id
 and a UUID, and keeps the old id in the migration record, with who
 migrated it and when. A migrated store must pass the standards checks
@@ -407,12 +440,13 @@ like a new one. Fields it lacks are taken from the settings, as a new
 store takes them: the site's `store_description`, the publisher and
 license, the site's latitude and longitude. The command marks each one
 `(from the settings)`. A field neither the store nor the settings hold is
-given with `--set`; otherwise the migration is refused and lists it. A
-value given with `--set` wins over the settings, and `--set FIELD=` with
+given with `--gnss-set` (`--vod-set` for the VOD store); otherwise the
+migration is refused and lists it. A value given this way wins over the
+settings, and `--gnss-set FIELD=` with
 no value is refused. A license
 outside SPDX, or another value that breaks a metadata rule, is refused
 too, naming the field to give, for example
-`--set publisher.license=Apache-2.0`. A computed value that breaks a
+`--gnss-set publisher.license=Apache-2.0`. A computed value that breaks a
 rule, such as a duration, only warns: the migration computes it again. In a VOD
 store, the attributes of `VOD` are replaced with the current ones, and
 each VOD analysis the store holds a group of (`tau_omega/<analysis>`) is
@@ -456,15 +490,15 @@ A setting the data show is read from the data instead, because canVODpy
   `store_delta_snr` and `store_radial_diff` are whether the site's VOD
   groups hold `delta_snr` and `radial_diff` (canVODpy 0.x always wrote
   `delta_snr`). Groups that disagree make the command list the setting,
-  to give with `--set`.
+  to give with `--gnss-set` or `--vod-set`.
 
 The `paired_canopies` of a reference receiver is never
 recorded, so give it with the value the data was written with, by its
 key in `canvod-settings.yaml`:
 
 ```bash
-canvodpy store migrate-metadata ExampleSite --store gnss \
-  --set sites.ExampleSite.receivers.reference_01.paired_canopies=[canopy_01]
+canvodpy store migrate ExampleSite \
+  --gnss-set sites.ExampleSite.receivers.reference_01.paired_canopies=[canopy_01]
 ```
 
 In Python, `migrate_content_settings(store_path, who=..., values=...)`
@@ -479,7 +513,7 @@ GNSS store where the settings put it now, or else where the settings
 of the first commit name it, once the GNSS store has content settings. So
 migrate the GNSS store first; otherwise the command lists
 `gnss_content_hash` as missing, to give with
-`--set gnss_content_hash=...`. The
+`--vod-set gnss_content_hash=...`. The
 calculator and its parameters of each group are recorded in the group's
 attributes (ADR 0019 D2), not in the content settings.
 

@@ -18,12 +18,15 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import zarr
+
 from canvod.config.store_names import store_kind
 from canvod.utils import testing
 
+from .figures import GROUP_ATTRIBUTE_KEYS
 from .identity import stac_link
 from .io import _set_field, commit_with_rebase, ensure_metadata
-from .location import open_repository
+from .location import StoreLocation, open_repository, store_location
 from .schema import (
     Creator,
     Instruments,
@@ -36,6 +39,8 @@ from .schema import (
     TemporalExtent,
     VodAnalysisInfo,
 )
+from .snapshot import SNAPSHOT_SUMMARY_ATTR, root_copy, snapshot_summary
+from .summary import _observation_groups
 
 #: The receivers of the made-up site, by name and type.
 RECEIVERS = {"canopy_01": "canopy", "reference_01": "reference"}
@@ -189,5 +194,55 @@ def write_unchecked(store_path: Path | str, changes: Mapping[str, Any]) -> Path:
         store_path=path,
         repository=repository,
     )
+    repo.set_metadata(repository)
+    return path
+
+
+#: The store form canvodpy 1.x wrote (ADR 0014, before ADR 0026).
+FORM_2 = "2.0.0"
+
+
+def write_form_2(store_path: StoreLocation | Path | str) -> StoreLocation:
+    """Put a store back into the form canvodpy 1.x left it in.
+
+    For tests of the move to the current form: the data groups lose their
+    group summaries, the root group holds the snapshot summary of all data,
+    ``date_modified`` and the time coverage, and the root copy and the
+    repository metadata record the form 2.0.0. Committed directly, as a
+    1.x commit; the data are not changed.
+
+    Returns
+    -------
+    StoreLocation
+        The store's location.
+    """
+    path = store_location(store_path)
+    repo = open_repository(path)
+    repository = {**repo.get_metadata(), "metadata_version": FORM_2}
+    session = repo.writable_session("main")
+    root = zarr.open_group(session.store, mode="a")
+    for group in _observation_groups(root).values():
+        group.attrs.put(
+            {k: v for k, v in group.attrs.items() if k not in GROUP_ATTRIBUTE_KEYS}
+        )
+    when = "2026-01-01T00:00:00+00:00"
+    summary: dict[str, Any] = snapshot_summary(root, repository, when)
+    summary["metadata_version"] = FORM_2
+    temporal: dict[str, Any] = summary["temporal"]
+    coverage = {
+        key: temporal[key]
+        for key in ("time_coverage_start", "time_coverage_end")
+        if key in temporal
+    }
+    root.attrs.put(
+        {
+            **dict(root.attrs),
+            **root_copy(repository),
+            **coverage,
+            SNAPSHOT_SUMMARY_ATTR: summary,
+            "date_modified": when,
+        }
+    )
+    session.commit("Data, as canvodpy 1.x committed it (test)")
     repo.set_metadata(repository)
     return path

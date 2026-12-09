@@ -1,9 +1,9 @@
-"""The snapshot summary is updated commit by commit and equals a full rebuild.
+"""Group summaries are updated commit by commit and equal a full rebuild.
 
 Seam: ``commit_with_rebase`` on a GNSS store with day blocks and log
 books written as a run writes them (``append_metadata_bulk``), compared
-with :func:`~canvod.store_metadata.snapshot.snapshot_summary` rebuilt from
-the committed snapshot (ADR 0021, #422).
+with :func:`~canvod.store_metadata.figures.summarize_group` of each group
+of the committed snapshot (ADR 0021, ADR 0026).
 """
 
 from __future__ import annotations
@@ -19,8 +19,14 @@ from _helpers import new_gnss_store
 
 from canvod.store.day_blocks import add_day_block
 from canvod.store_metadata import summary_state as summary_state_module
+from canvod.store_metadata.figures import (
+    GROUP_SUMMARY_ATTR,
+    group_summaries,
+    store_updates,
+    summarize_group,
+)
 from canvod.store_metadata.io import commit_with_rebase
-from canvod.store_metadata.snapshot import SNAPSHOT_SUMMARY_ATTR, snapshot_summary
+from canvod.store_metadata.summary import summarize_root
 
 CANOPY = "canopy_01"
 REFERENCE = "reference_01_canopy_01"
@@ -92,11 +98,15 @@ def _commit_day(store, rows: dict[str, list[dict[str, Any]]], days: list[int]) -
 def _assert_summary_is_a_full_rebuild(store) -> None:
     session = store.repo.readonly_session(branch="main")
     root = zarr.open_group(session.store, mode="r")
-    written = root.attrs[SNAPSHOT_SUMMARY_ATTR]
-    rebuilt = snapshot_summary(
-        root, store.repo.get_metadata(), written["temporal"]["updated"]
+    for name in (CANOPY, REFERENCE):
+        if name in root:
+            group = root[name]
+            assert group.attrs[GROUP_SUMMARY_ATTR] == summarize_group(group)
+    # The store-wide figures equal those of the layout before ADR 0026.
+    receivers = {"canopy_01": "canopy", "reference_01": "reference"}
+    assert store_updates(group_summaries(root), receivers) == summarize_root(
+        root, receivers
     )
-    assert written == json.loads(json.dumps(rebuilt))
 
 
 REREAD: list[str] = []
@@ -104,14 +114,14 @@ REREAD: list[str] = []
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    """A GNSS store; its commits never rebuild the summary in full."""
+    """A GNSS store; its commits never rebuild a group summary in full."""
     summary_state_module._states.clear()
     REREAD.clear()
     full = []
-    real = summary_state_module.summarize_root
+    real = summary_state_module.summarize_group
     monkeypatch.setattr(
         summary_state_module,
-        "summarize_root",
+        "summarize_group",
         lambda *a, **k: full.append(1) or real(*a, **k),
     )
     refresh = summary_state_module._Group.refresh
@@ -167,7 +177,7 @@ def test_a_commit_rebased_onto_another_runs_commit(store):
     summary_state_module._states.update(kept)
     commit_with_rebase(ours, "ours", store_path=store.store_path, config=store.settings)
     _assert_summary_is_a_full_rebuild(store)
-    # The other run's rows were read as new rows, not by reading again.
+    # The other run's group was not read; ours only by its new rows.
     assert not REREAD
 
 

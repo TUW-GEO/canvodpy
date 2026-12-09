@@ -16,6 +16,20 @@ the rest of the page lists what changed, what is deprecated and what is new.
     Migrating takes one command per site and keeps every earlier snapshot
     readable.
 
+!!! warning "Stores written with 1.x must be moved too"
+
+    Since v2.0.0 each data group of a store keeps the summary of its own
+    data, so that runs on several machines can commit to one store
+    ([ADR 0026](../adr/0026-concurrent-runs.md)). A v2.0.0 run refuses a
+    store written by canVODpy 1.x and names the same command,
+    `canvodpy store migrate SITE`. For a 1.x store it takes one step, one
+    commit per store, and leaves the data as they are. Stores on S3 are
+    moved the same way.
+
+    Upgrade every machine that writes to a store before you move it.
+    canVODpy 1.x can't commit to a moved store: its commit stops with
+    `KeyError: 'temporal'` and leaves the store unchanged.
+
 ---
 
 ## Before your first run
@@ -68,7 +82,10 @@ canvodpy store migrate SITE
 ```
 
 It shows what it will do, asks once (`--yes` skips the question), and
-then takes these steps, skipping each one that is done already:
+then takes the steps the stores need, skipping each one that is done
+already. `--dry-run` shows the steps and changes nothing. A store written
+by canVODpy 1.x takes only the move to group summaries (step 2). A store
+written by canVODpy 0.x takes all of them:
 
 1. **The folders.** A store's folder is named by its kind, `gnss` or
    `vod`, optionally with a suffix (`vod-recompute`,
@@ -81,19 +98,22 @@ then takes these steps, skipping each one that is done already:
    `vod_store_name`). Another store, such as `vod-2024`, is only moved,
    and the command says so: to migrate it, set
    `vod_store_name: vod-2024` and run the command again.
-2. **The GNSS store, then the VOD store**, each with the steps of
-   `migrate-metadata` and `migrate-layout` (described below).
+2. **The GNSS store, then the VOD store**, each with the steps
+   described below: group summaries, repository metadata, day blocks.
 3. **The clock.** A GNSS store written with CLK files holds a `clock`
    variable. v1.0.0 reads no CLK files by default, and VOD doesn't use
    the clock: the variable is removed and the store records
    `fetch_clock: false`. The VOD store records the GNSS store's new
    content-settings hash, so VOD runs go on.
 
-If a step stops, fix the cause and run the command again.
-`migrate-metadata` and `migrate-layout` run single steps of one store
-(`--store gnss` or `--store vod`):
+If a step stops, fix the cause and run the command again. The steps of
+each store:
 
-- **`migrate-metadata`** moves the store to repository metadata: its
+- **Group summaries** (stores of canVODpy 1.x): each data group gets
+  the summary of its data, and the root group keeps only the copy of
+  the repository metadata. The figures the store shows, such as its time
+  coverage and epoch counts, stay the same.
+- **Repository metadata** (stores of canVODpy 0.x) moves the store to repository metadata: its
   description, a store id and UUID, the time scale of its epochs, and
   its *content settings*, the settings that shape its data and that
   every later run must match
@@ -101,14 +121,17 @@ If a step stops, fix the cause and run the command again.
   Metadata the store lacks, such as the publisher and license, comes from
   the settings file, marked `(from the settings)`. A store that is
   already migrated is left as it is.
-- **`migrate-layout`** writes the groups again as day blocks, the layout
+- **Day blocks** (stores of canVODpy 0.x) writes the groups again as day blocks, the layout
   v1.0.0 runs write ([Moving a store to day blocks](../packages/store/overview.md#moving-a-store-to-day-blocks)).
   An epoch stored twice keeps the entry written last.
 
-Both show what they change and ask first. Each one is a single commit. The details are in
+Each step is a single commit. The commands `canvodpy store
+migrate-metadata` and `migrate-layout`, which ran single steps of one
+store, are deprecated since v2.0.0: use `canvodpy store migrate SITE`.
+The details are in
 [Move an older store to the current form](../packages/store-metadata/overview.md#move-an-older-store-to-the-current-form).
 
-**Settings the store doesn't record.** `migrate-metadata` takes the
+**Settings the store doesn't record.** The migration takes the
 content settings from the settings recorded in the store's first commit.
 A value that commit doesn't record isn't guessed: the command stops,
 lists it, and you give it with `--gnss-set` (or `--vod-set` for the VOD

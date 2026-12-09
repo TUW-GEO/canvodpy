@@ -300,10 +300,10 @@ $ canvodpy store [OPTIONS] COMMAND [ARGS]...
 * `interact`: Open a store without settings in a marimo...
 * `maintain`: Expire old snapshots of one site's store...
 * `maintain-due`: Run only the store maintenance that's due,...
-* `migrate-metadata`: Move a store written before repository...
-* `migrate-layout`: Move a store written by appending files to...
+* `migrate-metadata`: Move a store written before repository... (DEPRECATED)
+* `migrate-layout`: Move a store written by appending files to... (DEPRECATED)
 * `amend`: Change the description of a site's store,...
-* `migrate`: Move a site's stores from canVODpy 0.x to...
+* `migrate`: Move a site's stores from any older...
 
 ### `canvodpy store list`
 
@@ -482,7 +482,10 @@ $ canvodpy store maintain-due [OPTIONS] [site]
 
 ### `canvodpy store migrate-metadata`
 
-Move a store written before repository metadata to the current form.
+Move a store written before repository metadata to repository metadata.
+
+Deprecated: canvodpy store migrate SITE takes this step and every other
+one a store needs.
 
 Writes the store's description into its repository metadata, gives it
 a new store id, made of the site name in lowercase and the store kind,
@@ -539,6 +542,9 @@ $ canvodpy store migrate-metadata [OPTIONS] {site}
 ### `canvodpy store migrate-layout`
 
 Move a store written by appending files to day blocks (ADR 0016).
+
+Deprecated: canvodpy store migrate SITE takes this step and every other
+one a store needs.
 
 Runs write day blocks only, so a store whose groups were written by
 appending has to be moved first. Each such group is written again, day
@@ -604,25 +610,33 @@ $ canvodpy store amend [OPTIONS] {site}
 
 ### `canvodpy store migrate`
 
-Move a site's stores from canVODpy 0.x to the current form, in one go.
+Move a site's stores from any older canVODpy to the current form.
+
+Stores written by canVODpy 1.x keep the summary of their data in the
+root group; since v2.0.0 each data group keeps its own (ADR 0026), so
+that runs on several machines can commit to one store. One commit per
+store moves them; their data are not changed. A run refuses a store in
+an older form and names this command.
+
+Stores from canVODpy 0.x take more steps:
 
 1. Folders: a store's folder is named by its kind (gnss, vod), with an
    optional suffix (vod-recompute). The GNSS store's old folder rinex is
    moved to gnss; any other folder whose name is not a kind is moved to
    the name given with --rename. The store id is taken from the new
    folder name.
-2. The GNSS store, then the VOD store: their metadata
-   (migrate-metadata), and their groups to day blocks (migrate-layout).
+2. The GNSS store, then the VOD store: their repository metadata and
+   content settings, and their groups to day blocks.
 3. A GNSS store made with CLK files loses its clock variable and records
    fetch_clock: false; since v1.0.0 runs read no CLK files by default,
    and VOD doesn't use the clock. The VOD store records the GNSS store's
    new content-settings hash.
 
-Shows the plan and asks once. Each step that is done already is
-skipped, so the command can run again after a step failed;
-migrate-metadata and migrate-layout rerun single steps. Snapshots from
-before stay readable in the store's history. Stores on S3 need no
-migration: canVODpy writes stores to S3 since v1.0.0 only.
+Shows the plan and asks once; --dry-run shows it and changes nothing.
+Each step that is done already is skipped, so the command can run
+again after a step failed. Snapshots from before stay readable in the
+store's history. Stores on S3 take only the first step: canVODpy writes
+stores to S3 since v1.0.0.
 
 **Usage**:
 
@@ -637,10 +651,11 @@ $ canvodpy store migrate [OPTIONS] {site}
 **Options**:
 
 * `--rename OLD=NEW`: The new name of a store folder whose name is not its kind, for example vod_2024=vod-2024. rinex is moved to gnss without it. Repeat for more.
-* `--naming-authority <str>`: As for migrate-metadata: your institution's domain in reverse order.
-* `--gnss-set field.path=value`: A field or content setting the GNSS store lacks (migrate-metadata --set). Repeat for more.
-* `--vod-set field.path=value`: A field or content setting the VOD store lacks (migrate-metadata --set). Repeat for more.
+* `--naming-authority <str>`: Your institution's domain in reverse order, for example org.middle-earth, for a store from canVODpy 0.x. Default: the store's own, if it is a reverse DNS name; otherwise processing.metadata.naming_authority in the settings.
+* `--gnss-set field.path=value`: A field or content setting the GNSS store lacks, for example identity.description=Beech forest site. Repeat for more.
+* `--vod-set field.path=value`: A field or content setting the VOD store lacks, for example gnss_content_hash=.... Repeat for more.
 * `--yes`: Migrate without asking.
+* `--dry-run`: List the steps and change nothing.
 * `-c, --config-dir <path|url>`: Configuration directory, holding canvod-settings.yaml and recipes/, or the URL of a settings file in a GitHub repository, fetched by each run (https://raw.githubusercontent.com/<account>/<repo>/<commit, tag or branch>/.../canvod-settings.yaml). Default: $CANVOD_CONFIG_DIR, else config/ of the canvodpy checkout, else ~/.config/canvodpy.
 * `--help`: Show this message and exit.
 

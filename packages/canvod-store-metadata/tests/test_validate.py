@@ -198,8 +198,8 @@ class TestPassRule:
 
         result = validate_all(meta, recommended=False)
 
-        assert "migrate-metadata" in result["acdd"][0]
-        assert "migrate-metadata" in result["zarr_conventions"][0]
+        assert "canvodpy store migrate" in result["acdd"][0]
+        assert "canvodpy store migrate" in result["zarr_conventions"][0]
 
     def test_the_root_attributes_are_what_a_commit_writes(self):
         attrs = root_attributes(_make_complete_metadata())

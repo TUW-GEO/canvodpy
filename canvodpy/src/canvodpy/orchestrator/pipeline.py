@@ -50,7 +50,6 @@ from canvod.store_metadata import (
     missing_store_settings,
     missing_store_settings_message,
     read_repository_metadata,
-    store_command,
     store_exists,
 )
 from canvod.store_metadata.io import commit_with_rebase
@@ -2427,9 +2426,7 @@ class PipelineOrchestrator:
             repository,
             self._config,
             store_path=path,
-            migrate_command=store_command(
-                "migrate-metadata", self.site.site_name, "gnss_store"
-            ),
+            migrate_command=f"canvodpy store migrate {self.site.site_name}",
         )
 
     def _check_new_store_settings(self) -> None:

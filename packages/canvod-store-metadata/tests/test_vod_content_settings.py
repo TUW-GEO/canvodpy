@@ -142,7 +142,7 @@ def test_a_vod_store_fed_by_a_gnss_store_without_content_settings_is_refused(
     gnss_without = dict(gnss)
     gnss_without.pop("content_settings")
 
-    with pytest.raises(MissingContentSettingsError, match="migrate-metadata"):
+    with pytest.raises(MissingContentSettingsError, match="canvodpy store migrate "):
         _vod(tmp_path / "vod", settings, gnss_without)
 
 
@@ -156,12 +156,13 @@ def test_check_gnss_hash_refuses_a_gnss_store_without_content_settings(
     gnss_without.pop("content_settings")
     vod_repo = read_repository_metadata(vod)
 
-    with pytest.raises(MissingContentSettingsError, match="migrate-metadata") as caught:
+    with pytest.raises(
+        MissingContentSettingsError, match="canvodpy store migrate "
+    ) as caught:
         check_gnss_hash(vod_repo, gnss_without, vod)
 
     message = str(caught.value)
-    assert "--store gnss" in message
-    assert "--set gnss_content_hash" not in message
+    assert "--vod-set gnss_content_hash" not in message
 
 
 def test_check_gnss_hash_refuses_a_vod_store_without_the_recorded_hash(
@@ -173,12 +174,13 @@ def test_check_gnss_hash_refuses_a_vod_store_without_the_recorded_hash(
     vod_without = read_repository_metadata(vod)
     vod_without["content_settings"].pop("gnss_content_hash")
 
-    with pytest.raises(MissingContentSettingsError, match="migrate-metadata") as caught:
+    with pytest.raises(
+        MissingContentSettingsError, match="canvodpy store migrate "
+    ) as caught:
         check_gnss_hash(vod_without, gnss, vod)
 
     message = str(caught.value)
-    assert "--set gnss_content_hash" in message
-    assert "--store vod" in message
+    assert "--vod-set gnss_content_hash" in message
 
 
 class TestMigration:

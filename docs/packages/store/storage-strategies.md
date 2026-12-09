@@ -34,7 +34,7 @@ settings. `canvodpy config show` prints the strategy in use under
     A run writes [day blocks](overview.md#day-blocks) only. A store whose
     groups were written by appending files, by canVODpy versions before
     day blocks, is refused until it is moved to day blocks with
-    `canvodpy store migrate-layout` (see
+    `canvodpy store migrate` (see
     [Moving a store to day blocks](overview.md#moving-a-store-to-day-blocks)).
 
 ## The strategies
