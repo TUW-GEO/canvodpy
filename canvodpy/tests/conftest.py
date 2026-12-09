@@ -161,7 +161,6 @@ def rosalia_site(tmp_path, monkeypatch):
         "research_group",
         "website",
         "publisher_url",
-        "store_description",
     ):
         setattr(patched_config.processing.metadata, field, None)
     patched_config.processing.references = ReferencesConfig()
