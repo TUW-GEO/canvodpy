@@ -199,3 +199,24 @@ def test_grid_floats_within_the_platform_tolerance_match(tmp_path: Path) -> None
         float_tolerance=comparison.GRID_FLOAT_TOLERANCE,
     )
     assert [d.variable for d in report.differences] == ["cell_theta"]
+
+
+def test_a_grid_committed_while_writing_makes_the_commit_conflict(
+    store, monkeypatch
+) -> None:
+    # The other run commits its grid after this run's writing session
+    # opened: Icechunk's rebase refuses this run's commit (RebaseFailedError),
+    # the first grid stays.
+    real_grid_in = grid_storage._grid_in
+
+    def other_run_commits_now(*args, **kwargs):
+        monkeypatch.setattr(grid_storage, "_grid_in", real_grid_in)
+        store_grid(create_hemigrid("equal_area", angular_resolution=10.0), store, NAME)
+        return False
+
+    monkeypatch.setattr(grid_storage, "_grid_in", other_run_commits_now)
+    before = _snapshots(store)
+    other = create_hemigrid("equal_angle", angular_resolution=10.0)
+    assert write_grid_once(other, store, NAME) is None
+    assert _snapshots(store) == before + 1
+    assert load_grid(store, NAME).grid_type == "equal_area"

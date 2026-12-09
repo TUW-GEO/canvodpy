@@ -100,7 +100,9 @@ def store_grid(
     snapshot_id = _write_grid(
         grid, store, grid_name, branch=branch, config=config, keep_stored=False
     )
-    assert snapshot_id is not None
+    if snapshot_id is None:  # keep_stored=False always commits
+        msg = f"The grid {grid_name} was not written"
+        raise RuntimeError(msg)
     return snapshot_id
 
 
