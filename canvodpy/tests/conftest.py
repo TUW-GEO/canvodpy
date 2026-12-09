@@ -200,7 +200,9 @@ def rosalia_one_day(rosalia_site):
 
     patched_config, site = rosalia_site
     counter = 0
-    with PipelineOrchestrator(site=site, dry_run=False) as orchestrator:
+    with PipelineOrchestrator(
+        site=site, dry_run=False, config=patched_config
+    ) as orchestrator:
         for date_key, _datasets, _receiver_times in orchestrator.process_by_date(
             keep_vars=patched_config.processing.params.keep_gnss_observables,
             start_from=None,
