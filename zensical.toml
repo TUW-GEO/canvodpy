@@ -73,6 +73,7 @@ nav = [
       { "SBF" = "packages/readers/sbf.md" },
       { "SBF field decoding" = "packages/readers/sbf-decoding.md" },
       { "Satellite catalog" = "packages/readers/satellite-catalog.md" },
+      { "Supported signals" = "packages/readers/signals.md" },
       { "Product registry" = "packages/auxiliary/products.md" },
     ]},
     { "Extend" = [

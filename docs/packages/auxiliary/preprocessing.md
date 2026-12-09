@@ -41,11 +41,14 @@ Satellite **position** is frequency-independent (all signals leave the same ante
 | Function | Purpose | Input dims | Output dims |
 |----------|---------|-----------|-------------|
 | `preprocess_aux_for_interpolation()` | Minimal prep for interpolation | `sv`: 32 | `sid`: 896 |
-| `prep_aux_ds()` | Steps 1-4; with `keep_sids`, only those signals (used by runs) | `sv`: 32 | `sid`: 4429 |
+| `prep_aux_ds()` | Steps 1-4; with `keep_sids`, only those signals (used by runs) | `sv`: 32 | `sid`: 5013 |
 | `map_aux_sv_to_sid()` | Step 1: expand `sv` $\rightarrow$ `sid` | `sv`: 32 | `sid`: 896 |
-| `pad_to_global_sid()` | Step 2: pad to all constellations | `sid`: 896 | `sid`: 4429 |
+| `pad_to_global_sid()` | Step 2: pad to all constellations | `sid`: 896 | `sid`: 5013 |
 | `normalize_sid_dtype()` | Step 3: convert to object dtype | Any | dtype fixed |
 | `strip_fillvalue()` | Step 4: remove `_FillValue` attributes | Any | attributes cleaned |
+
+The global list has 5013 SIDs in v2.0.0;
+[Supported signals](../readers/signals.md) lists them by band and code.
 
 ---
 
@@ -86,7 +89,7 @@ Pads the Dataset to include **all possible** Signal IDs across all supported con
 from canvod.auxiliary.preprocessing import pad_to_global_sid
 
 sp3_global = pad_to_global_sid(sp3_sid)
-sp3_global.sizes["sid"]  # 4429
+sp3_global.sizes["sid"]  # 5013
 ```
 
 Added SIDs are filled with `NaN`.

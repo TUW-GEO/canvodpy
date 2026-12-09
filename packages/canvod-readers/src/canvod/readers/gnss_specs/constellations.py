@@ -261,9 +261,12 @@ class GPS(ConstellationBase):
 class BEIDOU(ConstellationBase):
     """BeiDou constellation model.
 
-    - Band numbers and codes from RINEX v3.04 Guide:
-      http://acc.igs.org/misc/rinex304.pdf (Table 9).
-    - B1I (Rinex: B1-2) frequency and bandwidth from B1I ICD:
+    - Band numbers and codes from RINEX 4.02:
+      https://files.igs.org/pub/data/format/rinex_4.02.pdf (Table 15).
+      RINEX 3.04 (Table 9) labels band 2 "B1-2", RINEX 4.02 "B1"; both
+      mean B1I. The RINEX 3.04 codes ``1A``, ``1N`` and ``6A`` are kept
+      for older files (Note 2).
+    - B1I (RINEX 4.02: B1, band 2) frequency and bandwidth from B1I ICD:
       http://en.beidou.gov.cn/SYSTEMS/ICD/201902/P020190227702348791891.pdf
       (4.2.1 Carrier Frequency, 4.2.7 Signal Bandwidth).
     - B1C (Rinex: B1) frequency and bandwidth from B1C ICD:
