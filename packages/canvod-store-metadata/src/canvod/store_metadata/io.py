@@ -548,11 +548,7 @@ def _check_content_at_tip(
 
 
 def _migrate_command(repository: dict[str, Any]) -> str:
-    return store_command(
-        "migrate-metadata",
-        repository["spatial"]["site"]["name"],
-        repository["identity"]["store_type"],
-    )
+    return f"{SITE_MIGRATE_COMMAND} {repository['spatial']['site']['name']}"
 
 
 def rewrite_manifests(
@@ -1132,7 +1128,7 @@ def ensure_store_metadata(
         repository,
         config,
         store_path=store_path,
-        migrate_command=store_command("migrate-metadata", site_name, store_type),
+        migrate_command=f"{SITE_MIGRATE_COMMAND} {site_name}",
         gnss_repository=gnss_repository,
     )
     return repository

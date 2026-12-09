@@ -534,7 +534,7 @@ def show_metadata(
     if meta.written_before_migration:
         print(
             "This snapshot was written before migration: the store kept its "
-            "metadata in one attribute then (canvodpy store migrate-metadata)."
+            "metadata in one attribute then (canvodpy store migrate SITE)."
         )
     local = path.path if isinstance(path, LocalStoreLocation) else None
     print(format_metadata(meta, section, store_path=local))

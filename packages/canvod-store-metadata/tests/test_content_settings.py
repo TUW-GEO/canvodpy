@@ -420,7 +420,7 @@ def test_a_precise_run_differs_from_a_broadcast_store_in_the_source_only(setting
 def test_a_store_without_content_settings_is_refused(tmp_path, settings):
     path = give_test_metadata(tmp_path / "gnss", receivers={"canopy_01": "canopy"})
 
-    with pytest.raises(MissingContentSettingsError, match="migrate-metadata"):
+    with pytest.raises(MissingContentSettingsError, match="canvodpy store migrate "):
         ensure_store_metadata(
             path,
             config=settings,
@@ -478,7 +478,7 @@ class TestMigration:
         message = str(caught.value)
         key = f"sites.{testing.SITE_KEY}.receivers.reference_01.paired_canopies"
         assert f"  - {key}" in message
-        assert f"--set {key}=VALUE" in message
+        assert f"--gnss-set {key}=VALUE" in message
         assert "canopy_01.paired_canopies" not in message
         assert open_repository(old_store).lookup_branch("main") == before
         assert not read_repository_metadata(old_store).get("content_settings")

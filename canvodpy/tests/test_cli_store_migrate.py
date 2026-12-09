@@ -179,17 +179,6 @@ def test_rinex_next_to_gnss_is_refused(tmp_path):
     assert (site / "rinex").exists()
 
 
-def test_stores_on_s3_need_no_migration(tmp_path):
-    config_dir = tmp_path / "config"
-    _write_config(config_dir, tmp_path / "stores")
-    _change_settings(config_dir, {"storage": {"stores_root_dir": "s3://bucket/x"}})
-
-    result = _migrate(config_dir)
-
-    assert result.exit_code == 1
-    assert "need no migration" in _text(result)
-
-
 def test_a_rerun_with_the_same_values_passes_the_migrated_stores(tmp_path):
     """A run stopped by the VOD store ends with the same line run again."""
     from canvod.store_metadata import read_repository_metadata
@@ -320,3 +309,66 @@ def test_a_store_the_settings_dont_name_is_only_moved_and_named(tmp_path):
     assert hint in _text(result)
     assert "are migrated" in _text(again)
     assert hint in _text(again)
+
+
+# ── Stores of canVODpy 1.x: the move to group summaries (#738) ──────────────
+
+
+def _v1_site(tmp_path):
+    """A site whose GNSS store is in the form canVODpy 1.x left it in."""
+    from canvod.store_metadata.testing import write_form_2
+
+    config_dir, site = _setup(tmp_path)
+    assert _migrate(config_dir).exit_code == 0
+    write_form_2(site / "gnss")
+    return config_dir, site
+
+
+def _form(store_path) -> str:
+    from canvod.store_metadata import read_repository_metadata
+
+    return read_repository_metadata(store_path)["metadata_version"]
+
+
+def test_a_v1_store_is_moved_to_group_summaries(tmp_path):
+    from canvod.store_metadata.schema import FORM_VERSION
+
+    config_dir, site = _v1_site(tmp_path)
+
+    result = _migrate(config_dir)
+
+    assert result.exit_code == 0, result.output
+    assert "from the form 2.0.0" in _text(result)
+    assert _form(site / "gnss") == FORM_VERSION
+    assert "are migrated" in _text(_migrate(config_dir))
+
+
+def test_a_dry_run_lists_the_steps_and_changes_nothing(tmp_path):
+    from canvod.store_metadata import open_repository
+
+    config_dir, site = _v1_site(tmp_path)
+    tip = open_repository(site / "gnss").lookup_branch("main")
+
+    result = _migrate(config_dir, "--dry-run")
+
+    assert result.exit_code == 0, result.output
+    assert "from the form 2.0.0" in _text(result)
+    assert "nothing was changed" in _text(result)
+    assert open_repository(site / "gnss").lookup_branch("main") == tip
+    assert _form(site / "gnss") == "2.0.0"
+
+
+@pytest.mark.parametrize("command", ["migrate-metadata", "migrate-layout"])
+def test_the_single_step_commands_warn_and_still_work(tmp_path, command):
+    config_dir, _ = _setup(tmp_path, folder="gnss")
+    _migrate(config_dir)
+
+    with pytest.warns(FutureWarning, match="canvodpy store migrate SITE"):
+        result = runner.invoke(
+            main_app,
+            ["store", command, "TestSite", "--store", "gnss", "--yes"],
+            env=_env(config_dir),
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "already" in _text(result)

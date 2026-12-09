@@ -33,14 +33,12 @@ def _content_settings(repository: dict[str, Any], store: Any) -> dict[str, Any]:
     content = repository.get("content_settings")
     if not content:
         site = repository.get("spatial", {}).get("site", {}).get("name", "SITE")
-        store_type = repository.get("identity", {}).get("store_type", "gnss_store")
-        kind = "gnss" if store_type == "gnss_store" else store_type
         raise MissingContentSettingsError(
             f"The store at {store} has no content settings: it was created "
             "before stores kept them, so its settings cannot be reproduced "
             "from it. Write them once, from the settings recorded in the "
             "store's first commit:\n"
-            f"  canvodpy store migrate-metadata {site} --store {kind}"
+            f"  canvodpy store migrate {site}"
         )
     return content["settings"]
 
@@ -117,7 +115,7 @@ def settings_from_store(store: Any) -> dict[str, Any]:
     ------
     MissingContentSettingsError
         If the store has no content settings (created before ADR 0019):
-        names the ``canvodpy store migrate-metadata`` command that gives it
+        names the ``canvodpy store migrate`` command that gives it
         them.
     """
     repository = read_repository_metadata(store)

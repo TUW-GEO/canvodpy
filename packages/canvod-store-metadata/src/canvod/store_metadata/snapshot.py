@@ -306,7 +306,7 @@ def _replay_amendments(copy: dict[str, Any], repository: dict[str, Any]) -> bool
         return False
     replayed = copy_module.deepcopy({**copy, "amendments": amendments})
     # Content settings are written once into a store that has none
-    # (canvodpy store migrate-metadata, ADR 0019); never changed after.
+    # (canvodpy store migrate, ADR 0019); never changed after.
     if not copy.get("content_settings"):
         replayed["content_settings"] = repository.get("content_settings")
     elif repository.get("content_settings"):
@@ -317,6 +317,10 @@ def _replay_amendments(copy: dict[str, Any], repository: dict[str, Any]) -> bool
         )
     for amendment in amendments[len(done) :]:
         _set_field(replayed, amendment["field"], amendment["new"])
+    # The store's form changes only by its move to the current form
+    # (canvodpy store migrate, ADR 0026), which commits the root copy anew.
+    if repository.get("metadata_version") == FORM_VERSION:
+        replayed["metadata_version"] = FORM_VERSION
     # An amendment under an unset section (e.g. a receiver's antenna) creates
     # the whole section, with defaults for the fields it does not name.
     try:

@@ -108,7 +108,7 @@ def root_attributes(metadata: StoreMetadata) -> dict[str, Any]:
         msg = (
             f"The metadata has no identity.{', identity.'.join(missing)}: it is "
             "from before the migration. Migrate the store: canvodpy store "
-            "migrate-metadata."
+            "migrate SITE."
         )
         raise ValueError(msg)
     repository = RepositoryMetadata.from_store_metadata(

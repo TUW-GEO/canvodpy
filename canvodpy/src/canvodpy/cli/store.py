@@ -19,10 +19,12 @@ from rich.tree import Tree
 from zarr.errors import GroupNotFoundError
 
 from canvod.store_metadata.location import S3StoreLocation
+from canvod.utils.tools import deprecated
 from canvodpy.cli.options import CONFIG_DIR_OPTION
 from canvodpy.cli.theme import console
 
 if TYPE_CHECKING:
+    from canvod.config import CanvodConfig
     from canvod.store_metadata import StoreMetadata
 
 store_app = typer.Typer(
@@ -224,7 +226,7 @@ def _content_settings_line(store_path) -> str:
 
     content = read_repository_metadata(store_path).get("content_settings")
     if not content:
-        return "none (canvodpy store migrate-metadata writes them)"
+        return "none (canvodpy store migrate writes them)"
     return (
         f"{content['hash'][:12]}, {content.get('origin')} "
         f"{str(content.get('set_at'))[:10]} by {content.get('set_by')}; "
@@ -772,7 +774,15 @@ def maintain_due(
                 console.print(f"  Compacted manifests: snapshot {snapshot_id}")
 
 
-@store_app.command("migrate-metadata")
+_REPLACED_BY_MIGRATE = (
+    "`canvodpy store {command}` takes one step of the migration only and "
+    "will be removed with the next major version. Use `canvodpy store "
+    "migrate SITE`, which takes every step a store needs."
+)
+
+
+@store_app.command("migrate-metadata", deprecated=True)
+@deprecated(_REPLACED_BY_MIGRATE.format(command="migrate-metadata"))
 def migrate_metadata_command(
     site: Annotated[
         str,
@@ -806,7 +816,10 @@ def migrate_metadata_command(
     yes: Annotated[bool, typer.Option("--yes", help="Migrate without asking.")] = False,
     config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
 ) -> None:
-    """Move a store written before repository metadata to the current form.
+    """Move a store written before repository metadata to repository metadata.
+
+    Deprecated: canvodpy store migrate SITE takes this step and every other
+    one a store needs.
 
     Writes the store's description into its repository metadata, gives it
     a new store id, made of the site name in lowercase and the store kind,
@@ -841,7 +854,14 @@ def migrate_metadata_command(
     store_delta_snr, store_radial_diff, store_radial_distance) is read
     from the data: canVODpy 0.x recorded settings its runs didn't follow.
     """
-    _migrate_metadata(site, store, naming_authority, set_values, yes=yes)
+    _migrate_metadata(
+        site,
+        store,
+        naming_authority,
+        set_values,
+        yes=yes,
+        command=f"canvodpy store migrate-metadata {site} --store {store}",
+    )
 
 
 def _migrate_metadata(
@@ -1327,7 +1347,8 @@ def _refuse_missing_recipe(site: str, receiver: str, recipe: str) -> None:
     raise typer.Exit(1)
 
 
-@store_app.command("migrate-layout")
+@store_app.command("migrate-layout", deprecated=True)
+@deprecated(_REPLACED_BY_MIGRATE.format(command="migrate-layout"))
 def migrate_layout_command(
     site: Annotated[
         str,
@@ -1343,6 +1364,9 @@ def migrate_layout_command(
 ) -> None:
     """Move a store written by appending files to day blocks (ADR 0016).
 
+    Deprecated: canvodpy store migrate SITE takes this step and every other
+    one a store needs.
+
     Runs write day blocks only, so a store whose groups were written by
     appending has to be moved first. Each such group is written again, day
     by day: every day gets a block of slots at its cadence, the finest step
@@ -1355,6 +1379,11 @@ def migrate_layout_command(
     snapshots from before stay readable. A store written before repository
     metadata is moved with canvodpy store migrate SITE.
     """
+    _migrate_layout(site, store, yes=yes)
+
+
+def _migrate_layout(site: str, store: str, *, yes: bool) -> None:
+    """migrate-layout, also a step of canvodpy store migrate."""
     from canvod.config import load_config
     from canvod.store.day_blocks import CadenceError
     from canvod.store.migrate_layout import (
@@ -1614,7 +1643,7 @@ def migrate_command(
         str | None,
         typer.Option(
             "--naming-authority",
-            help="As for migrate-metadata: your institution's domain in reverse order.",
+            help="Your institution's domain in reverse order, for example org.middle-earth, for a store from canVODpy 0.x. Default: the store's own, if it is a reverse DNS name; otherwise processing.metadata.naming_authority in the settings.",
         ),
     ] = None,
     gnss_set: Annotated[
@@ -1622,7 +1651,7 @@ def migrate_command(
         typer.Option(
             "--gnss-set",
             metavar="field.path=value",
-            help="A field or content setting the GNSS store lacks (migrate-metadata --set). Repeat for more.",
+            help="A field or content setting the GNSS store lacks, for example identity.description=Beech forest site. Repeat for more.",
         ),
     ] = None,
     vod_set: Annotated[
@@ -1630,31 +1659,43 @@ def migrate_command(
         typer.Option(
             "--vod-set",
             metavar="field.path=value",
-            help="A field or content setting the VOD store lacks (migrate-metadata --set). Repeat for more.",
+            help="A field or content setting the VOD store lacks, for example gnss_content_hash=.... Repeat for more.",
         ),
     ] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Migrate without asking.")] = False,
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="List the steps and change nothing."),
+    ] = False,
     config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
 ) -> None:
-    """Move a site's stores from canVODpy 0.x to the current form, in one go.
+    """Move a site's stores from any older canVODpy to the current form.
+
+    Stores written by canVODpy 1.x keep the summary of their data in the
+    root group; since v2.0.0 each data group keeps its own (ADR 0026), so
+    that runs on several machines can commit to one store. One commit per
+    store moves them; their data are not changed. A run refuses a store in
+    an older form and names this command.
+
+    Stores from canVODpy 0.x take more steps:
 
     1. Folders: a store's folder is named by its kind (gnss, vod), with an
        optional suffix (vod-recompute). The GNSS store's old folder rinex is
        moved to gnss; any other folder whose name is not a kind is moved to
        the name given with --rename. The store id is taken from the new
        folder name.
-    2. The GNSS store, then the VOD store: their metadata
-       (migrate-metadata), and their groups to day blocks (migrate-layout).
+    2. The GNSS store, then the VOD store: their repository metadata and
+       content settings, and their groups to day blocks.
     3. A GNSS store made with CLK files loses its clock variable and records
        fetch_clock: false; since v1.0.0 runs read no CLK files by default,
        and VOD doesn't use the clock. The VOD store records the GNSS store's
        new content-settings hash.
 
-    Shows the plan and asks once. Each step that is done already is
-    skipped, so the command can run again after a step failed;
-    migrate-metadata and migrate-layout rerun single steps. Snapshots from
-    before stay readable in the store's history. Stores on S3 need no
-    migration: canVODpy writes stores to S3 since v1.0.0 only.
+    Shows the plan and asks once; --dry-run shows it and changes nothing.
+    Each step that is done already is skipped, so the command can run
+    again after a step failed. Snapshots from before stay readable in the
+    store's history. Stores on S3 take only the first step: canVODpy writes
+    stores to S3 since v1.0.0.
     """
     from canvod.config import load_config
     from canvod.store_metadata.migration import gnss_content_hash_behind
@@ -1665,11 +1706,8 @@ def migrate_command(
         raise typer.Exit(1)
     storage = config.processing.storage
     if isinstance(storage.stores_root_dir, str):
-        console.print(
-            "[canvod.error]❌ The stores are on S3, which canVODpy writes stores to "
-            "since v1.0.0 only: they need no migration.[/canvod.error]"
-        )
-        raise typer.Exit(1)
+        _migrate_s3_stores(site, config, yes=yes, dry_run=dry_run)
+        return
     site_dir = Path(storage.stores_root_dir) / site
     stores = {
         "gnss": Path(storage.get_gnss_store_path(site)),
@@ -1721,6 +1759,9 @@ def migrate_command(
         "  Each step adds a commit; snapshots from before stay readable in "
         "the store's history."
     )
+    if dry_run:
+        console.print("Dry run: nothing was changed.")
+        return
     if not yes and not typer.confirm("Migrate the stores?"):
         raise typer.Exit(1)
 
@@ -1733,6 +1774,42 @@ def migrate_command(
     if steps["vod"]:
         _follow_gnss_hash(site, stores, config)
     _print_left_out(others)
+
+
+def _migrate_s3_stores(
+    site: str, config: CanvodConfig, *, yes: bool, dry_run: bool
+) -> None:
+    """Move a site's stores on S3 to the current form, the one step they take."""
+    from canvod.store_metadata import store_exists
+
+    storage = config.processing.storage
+    stores = {
+        "gnss": storage.get_gnss_store_path(site),
+        "vod": storage.get_vod_store_path(site),
+    }
+    steps = {
+        kind: step
+        for kind, path in stores.items()
+        if store_exists(path) and (step := _form_step(path))
+    }
+    if not steps:
+        console.print(f"[canvod.ok]✓ The stores of '{site}' are migrated.[/canvod.ok]")
+        return
+    console.print(f"\n[bold]{site}[/bold]: stores on S3")
+    for kind, step in steps.items():
+        console.print(f"  {kind.upper()} store ({stores[kind]}):")
+        console.print(f"    - {step}")
+    console.print(
+        "  Each step adds a commit; snapshots from before stay readable in "
+        "the store's history."
+    )
+    if dry_run:
+        console.print("Dry run: nothing was changed.")
+        return
+    if not yes and not typer.confirm("Migrate the stores?"):
+        raise typer.Exit(1)
+    for kind in steps:
+        _move_form(site, kind, config)
 
 
 def _parse_renames(pairs: list[str]) -> dict[str, str]:
@@ -1929,11 +2006,14 @@ def _migration_steps(kind: str, path: Path) -> list[str]:
         return []
     steps = []
     repository = open_repository(path).get_metadata()
+    form_step = _form_step(path)
+    if form_step:
+        steps.append(form_step)
     if not repository:
         steps.append(
             "move its metadata to repository metadata: a store id from the "
             "site and folder name, a UUID, the content settings from its "
-            "first commit (migrate-metadata)"
+            "first commit"
         )
     elif not repository.get("content_settings"):
         steps.append("write its content settings from its first commit")
@@ -1962,6 +2042,21 @@ def _migration_steps(kind: str, path: Path) -> list[str]:
     return steps
 
 
+def _form_step(path: Path | str) -> str | None:
+    """The move to the current form, if the store at ``path`` needs it."""
+    from canvod.store_metadata.migration import form_behind
+    from canvod.store_metadata.schema import FORM_VERSION
+
+    old = form_behind(path)
+    if old is None:
+        return None
+    return (
+        f"move it from the form {old} to {FORM_VERSION}: each data group "
+        "keeps its own summary, the root group only the copy of the "
+        "repository metadata (ADR 0026)"
+    )
+
+
 def _move_store_folder(old: Path, new: Path) -> None:
     """Rename a store's folder while no run commits to it."""
     from canvod.store_metadata import commit_lock
@@ -1980,6 +2075,7 @@ def _migrate_store(
 ) -> None:
     from canvod.store_metadata.migration import drop_clock
 
+    _move_form(site, kind, config)
     _migrate_metadata(
         site,
         kind,
@@ -1995,7 +2091,21 @@ def _migrate_store(
             console.print(
                 "[canvod.ok]✓ Removed the clock variable; fetch_clock: false[/canvod.ok]"
             )
-    migrate_layout_command(site, store=kind, yes=True)
+    _migrate_layout(site, kind, yes=True)
+
+
+def _move_form(site: str, kind: str, config: object) -> None:
+    """Move a store with repository metadata to the current form (ADR 0026)."""
+    from canvod.store_metadata.migration import form_behind, move_to_group_summaries
+    from canvod.store_metadata.schema import FORM_VERSION
+
+    path, _ = _store_path(site, kind)
+    # A store without repository metadata gets it in the current form.
+    if form_behind(path) and move_to_group_summaries(path, config=config):
+        console.print(
+            f"[canvod.ok]✓ The {kind} store is in the form {FORM_VERSION}: "
+            "each data group keeps its summary[/canvod.ok]"
+        )
 
 
 def _follow_gnss_hash(site: str, stores: dict[str, Path], config: object) -> None:

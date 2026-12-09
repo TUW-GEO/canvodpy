@@ -24,8 +24,10 @@ import zarr
 from canvod.store_metadata import open_repository, store_exists, store_location
 from canvod.store_metadata.io import ensure_metadata, read_metadata
 from canvod.store_metadata.location import S3StoreLocation, read_store_uuid
+from canvod.store_metadata.migration import move_to_group_summaries
+from canvod.store_metadata.schema import FORM_VERSION
 from canvod.store_metadata.show import show_metadata
-from canvod.store_metadata.testing import made_up_metadata
+from canvod.store_metadata.testing import made_up_metadata, write_form_2
 from canvod.utils.testing import SITE_KEY
 
 S3_URL = os.environ.get("CANVOD_TEST_S3_URL", "")
@@ -86,6 +88,15 @@ def test_show_prints_the_metadata_of_a_store_on_s3(with_metadata, capsys) -> Non
 
     out = capsys.readouterr().out
     assert made_up_metadata().identity.title in out
+
+
+def test_a_v1_store_on_s3_is_moved_to_the_current_form(with_metadata) -> None:
+    write_form_2(with_metadata)
+
+    assert move_to_group_summaries(with_metadata) is not None
+
+    repository = open_repository(with_metadata).get_metadata()
+    assert repository["metadata_version"] == FORM_VERSION
 
 
 def test_a_second_commit_on_an_old_tip_is_refused(location) -> None:

@@ -21,11 +21,17 @@ from canvod.config.store_names import STORE_TYPE_KINDS
 if TYPE_CHECKING:
     from canvod.config.models.compression import IcechunkConfig
 
-#: The command that moves a store to the metadata form of ADR 0014.
-MIGRATE_COMMAND = "canvodpy store migrate-metadata"
 #: The command that moves all stores of a site to the current form: the
-#: folder, the metadata and the layout (#456).
+#: folder, the metadata, the layout (#456) and the group summaries (#738).
 SITE_MIGRATE_COMMAND = "canvodpy store migrate"
+#: The same command; ``canvodpy store migrate-metadata``, which it named
+#: before, takes one step only and is deprecated.
+MIGRATE_COMMAND = SITE_MIGRATE_COMMAND
+
+
+def migrate_set_option(store_type: str) -> str:
+    """The option of ``canvodpy store migrate`` that gives a store's values."""
+    return f"--{STORE_TYPE_KINDS.get(store_type, 'gnss')}-set"
 
 
 def store_command(command: str, site_name: str, store_type: str) -> str:
