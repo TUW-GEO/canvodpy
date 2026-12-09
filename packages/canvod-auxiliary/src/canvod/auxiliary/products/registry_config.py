@@ -3,7 +3,6 @@
 import difflib
 import re
 import tomllib
-import warnings
 from pathlib import Path
 from typing import Any, Literal
 
@@ -121,23 +120,6 @@ class ProductSpec(BaseModel):
                 "clock files) instead."
             )
             raise ValueError(msg)
-        return data
-        warnings.warn(
-            "The ProductSpec fields 'sampling_rate', 'duration' and "
-            "'available_formats' are left over from development and will be "
-            "removed with the next major version. Use 'sp3_samplings' and "
-            "'clk_samplings' (empty: no clock files) instead.",
-            FutureWarning,
-            stacklevel=2,
-        )
-        data = dict(data)
-        sampling = data.pop("sampling_rate", None)
-        data.pop("duration", None)
-        formats = data.pop("available_formats", ["SP3", "CLK"])
-        if sampling is not None:
-            data.setdefault("sp3_samplings", [sampling])
-        if "CLK" in formats:
-            data.setdefault("clk_samplings", ["30S"])
         return data
 
     @field_validator("prefix")

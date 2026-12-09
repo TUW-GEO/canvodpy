@@ -12,7 +12,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import xarray as xr
-from _helpers import make_synthetic_dataset, new_gnss_store, write_appended
+from _helpers import make_synthetic_dataset, new_gnss_store
+
+from canvod.store.testing import write_appended
 
 _GROUP = "canopy_01"
 _DAYS = ["2027-01-01", "2025-01-01", "2026-01-01"]

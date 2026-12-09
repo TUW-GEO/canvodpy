@@ -25,7 +25,7 @@ from canvod.utils import testing
 
 from .figures import GROUP_ATTRIBUTE_KEYS
 from .identity import stac_link
-from .io import _set_field, commit_with_rebase, ensure_metadata
+from .io import commit_with_rebase, ensure_metadata
 from .location import StoreLocation, open_repository, store_location
 from .schema import (
     Creator,
@@ -38,6 +38,7 @@ from .schema import (
     StoreMetadata,
     TemporalExtent,
     VodAnalysisInfo,
+    _set_field,
 )
 from .snapshot import SNAPSHOT_SUMMARY_ATTR, root_copy, snapshot_summary
 from .summary import _observation_groups

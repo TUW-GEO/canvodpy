@@ -16,10 +16,11 @@ import numpy as np
 import pytest
 import xarray as xr
 import zarr
-from _helpers import GROUP, SBF_CANOPY_DIR, make_synthetic_dataset, write_appended
+from _helpers import GROUP, SBF_CANOPY_DIR, make_synthetic_dataset
 from build_day0_store import build_store
 
 from canvod.store import MyIcechunkStore
+from canvod.store.testing import write_appended
 
 # ---------------------------------------------------------------------------
 # Structure tests

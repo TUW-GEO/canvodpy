@@ -13,11 +13,11 @@ from _helpers import (
     make_synthetic_dataset,
     new_gnss_store,
     new_vod_store,
-    write_appended,
 )
 
 from canvod.config import loader
 from canvod.store import open_gnss_store, open_vod_store
+from canvod.store.testing import write_appended
 
 GROUP = "canopy_01"
 

@@ -18,8 +18,9 @@ from _helpers import (
     _array_checksum,
     make_synthetic_dataset,
     new_gnss_store,
-    write_appended,
 )
+
+from canvod.store.testing import write_appended
 
 
 @pytest.fixture

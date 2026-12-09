@@ -13,7 +13,6 @@ import pytest
 
 import canvodpy
 from canvod.utils.tools import RemovedError
-from canvodpy import Pipeline
 
 PIPELINE = r"Site\(<site>\)\.pipeline\(\)"
 
@@ -54,7 +53,9 @@ def test_removed_module_raises_when_imported(module: str) -> None:
 
 def test_pipeline_calculate_vod_raises() -> None:
     with pytest.raises(RemovedError, match=r"vod\.compute_bulk"):
-        Pipeline.calculate_vod(object(), "canopy_01", "reference_01", "2025001")
+        canvodpy.Pipeline.calculate_vod(
+            object(), "canopy_01", "reference_01", "2025001"
+        )
 
 
 def test_run_header_shows_no_unit_day_cap(capsys) -> None:

@@ -14,7 +14,6 @@ from _helpers import (
     make_synthetic_vod_dataset,
     new_gnss_store,
     new_vod_store,
-    write_appended,
 )
 
 from canvod.store import MyIcechunkStore, open_gnss_store, open_vod_store
@@ -27,6 +26,7 @@ from canvod.store.migrate_layout import (
     plan_layout_migration,
 )
 from canvod.store.store import VodWriteItem
+from canvod.store.testing import write_appended
 from canvod.store_metadata.figures import GROUP_SUMMARY_ATTR
 from canvod.store_metadata.layout import (
     DAY_BLOCK_INDEX_ATTR,

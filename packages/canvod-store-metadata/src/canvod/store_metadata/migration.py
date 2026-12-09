@@ -45,7 +45,6 @@ from .content import (
 )
 from .identity import check_naming_authority, new_uuid, stac_link, store_id
 from .io import (
-    _set_field,
     check_who,
     commit_lock,
     commit_with_rebase,
@@ -65,6 +64,7 @@ from .schema import (
     MigrationRecord,
     RepositoryMetadata,
     StoreMetadata,
+    _set_field,
     describe_rule_breaks,
     rule_breaks,
     validate_existing,

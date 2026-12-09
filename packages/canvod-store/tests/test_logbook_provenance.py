@@ -19,7 +19,9 @@ import numpy as np
 import pytest
 import xarray as xr
 import zarr
-from _helpers import new_gnss_store, new_vod_store, write_appended
+from _helpers import new_gnss_store, new_vod_store
+
+from canvod.store.testing import write_appended
 
 
 def _make_dataset(start: str, n_epochs: int, file_hash: str) -> xr.Dataset:

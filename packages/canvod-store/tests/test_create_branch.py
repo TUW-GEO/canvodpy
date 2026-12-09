@@ -4,7 +4,9 @@ from the history of any branch or tag."""
 from __future__ import annotations
 
 import pytest
-from _helpers import make_synthetic_dataset, new_gnss_store, write_appended
+from _helpers import make_synthetic_dataset, new_gnss_store
+
+from canvod.store.testing import write_appended
 
 
 @pytest.fixture
