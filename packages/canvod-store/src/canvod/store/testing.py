@@ -1,22 +1,21 @@
 """Build stores the way canvodpy 1.x wrote them, for tests.
 
-canvodpy 1.x appended each file to a group's epoch axis. Runs now write
-day blocks (ADR 0016), and ``canvodpy store migrate`` moves 1.x stores
-to day blocks. Tests of reading, comparing or moving such a store build
-it with :func:`write_appended`:
-
-    from canvod.store.testing import write_appended
-
-    write_appended(store, "canopy_01", ds_a, ds_b)
+See :func:`write_appended`, for example
+``write_appended(store, "canopy_01", ds_a, ds_b)``.
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import xarray as xr
+
+if TYPE_CHECKING:
+    from canvod.store.store import MyIcechunkStore
 
 
 def write_appended(
-    store,
+    store: MyIcechunkStore,
     group: str,
     *datasets: xr.Dataset,
     branch: str = "main",
@@ -29,8 +28,25 @@ def write_appended(
     write day blocks (ADR 0016) and 1.x stores are moved to day blocks by
     ``canvodpy store migrate``. Tests of reading, comparing or moving such
     a store build it with this, one commit per file with its log-book row.
-    A dataset needs a ``"File Hash"`` attribute. ``commit_message``
-    replaces the commit message of every file it writes.
+
+    Parameters
+    ----------
+    store : MyIcechunkStore
+        The store to write into.
+    group : str
+        The group, for example ``"canopy_01"``. The first dataset creates
+        it if it does not exist; every later one is appended.
+    *datasets : xr.Dataset
+        The files' datasets, in the order they are written. Each needs a
+        ``"File Hash"`` attribute, the hash of its log-book row.
+    branch : str
+        The branch to write on.
+    action : str
+        The action of the log-book rows, as 1.x wrote it (``"write"`` or
+        ``"append"``).
+    commit_message : str, optional
+        Replaces the commit message of every file. By default it is
+        ``"{action} {File Hash} to '{group}'"``.
     """
     import zarr
 
