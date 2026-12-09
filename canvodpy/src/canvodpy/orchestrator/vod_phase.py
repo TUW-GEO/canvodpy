@@ -29,6 +29,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 import numpy as np
@@ -56,6 +57,7 @@ from canvod.store.store import (
     VodWriteItem,
     normalize_encodings,
 )
+from canvod.store_metadata.io import CONFLICT_TRIES
 from canvod.store_metadata.layout import LayoutError
 from canvod.utils.tools import canvodpy_version
 from canvodpy.orchestrator.resources import run_measured
@@ -291,6 +293,40 @@ def _overlapping(rows: pl.DataFrame | None, day: np.datetime64) -> pl.DataFrame:
     )
 
 
+def _changed_by_others(
+    repo: Any, snapshot: str, planned_on: str, own: set[str], groups: set[str]
+) -> bool:
+    """Whether a commit other than ``own`` since ``planned_on`` changed ``groups``.
+
+    The commits from ``planned_on`` to ``snapshot`` that are not ``own``
+    are compared with their parents (``Repository.diff``); a commit that
+    changed a path under one of ``groups`` counts.
+    """
+    ancestry = list(repo.ancestry(snapshot_id=snapshot))
+    for ancestor, parent in pairwise(ancestry):
+        if ancestor.id == planned_on:
+            return False
+        if ancestor.id in own:
+            continue
+        diff = repo.diff(from_snapshot_id=parent.id, to_snapshot_id=ancestor.id)
+        paths = [
+            *diff.new_groups,
+            *diff.new_arrays,
+            *diff.deleted_groups,
+            *diff.deleted_arrays,
+            *diff.updated_groups,
+            *diff.updated_arrays,
+            *diff.updated_chunks,
+        ]
+        if any(
+            path.strip("/") == g or path.strip("/").startswith(g + "/")
+            for path in paths
+            for g in groups
+        ):
+            return True
+    return not any(a.id == planned_on for a in ancestry)
+
+
 def plan_vod_unit(
     gnss_store: MyIcechunkStore,
     vod_store: MyIcechunkStore,
@@ -298,8 +334,11 @@ def plan_vod_unit(
     pairs: Sequence[VodPair],
     days: Sequence[np.datetime64],
     calculator: str,
+    vod_snapshot: str | None = None,
 ) -> tuple[list[VodDayPlan], VodUnitReport]:
     """Plan a unit's days of each pair from the log books; no data are read.
+
+    The VOD store is read at ``vod_snapshot``, or at the tip of ``main``.
 
     The GNSS files behind a day are those whose log-book rows reach into
     it. A day whose VOD the store holds from the same files gets no plan
@@ -315,7 +354,11 @@ def plan_vod_unit(
     """
     report = VodUnitReport()
     plans: list[VodDayPlan] = []
-    vod_session = vod_store.repo.readonly_session("main")
+    vod_session = (
+        vod_store.repo.readonly_session("main")
+        if vod_snapshot is None
+        else vod_store.repo.readonly_session(snapshot_id=vod_snapshot)
+    )
     for pair in pairs:
         group = f"{calculator}/{pair.analysis}"
         cadences, missing = _gnss_cadences(gnss, pair, days)
@@ -395,14 +438,29 @@ class VodPhase:
         pair are planned (:func:`plan_vod_unit`), the existing groups get
         blocks for them in one small commit, and one task per pair and day
         runs in the pool. The forks are merged and committed once.
+
+        If another run committed to the unit's VOD groups after the days were
+        planned and before the session the tasks write into was opened, the
+        days are planned again on the new tip (ADR 0026), up to
+        :data:`~canvod.store_metadata.io.CONFLICT_TRIES` times in all: a day
+        that run stored from the same files is not written again.
         """
+        return self._run_unit([np.datetime64(d, "D") for d in days], tries=1)
+
+    def _run_unit(self, days: list[np.datetime64], tries: int) -> VodUnitReport:
         from canvod.utils.logging import record_stage_timing
 
-        days = [np.datetime64(d, "D") for d in days]
         vod_store = self.vod_store
         gnss = self.gnss_store.repo.readonly_session("main")
+        planned_on = vod_store.repo.lookup_branch("main")
         plans, report = plan_vod_unit(
-            self.gnss_store, vod_store, gnss, self.pairs, days, self.calculator
+            self.gnss_store,
+            vod_store,
+            gnss,
+            self.pairs,
+            days,
+            self.calculator,
+            vod_snapshot=planned_on,
         )
         for analysis, missing in report.missing.items():
             for day, reason in missing:
@@ -422,9 +480,10 @@ class VodPhase:
             group = f"{self.calculator}/{plan.pair.analysis}"
             if group in existing:
                 growth.setdefault(group, {})[plan.day] = plan.cadence_s
+        own: set[str] = set()
         if growth:
             t_growth = time.perf_counter()
-            vod_store.grow_day_blocks(
+            grown = vod_store.grow_day_blocks(
                 growth,
                 message=(
                     f"[v{canvodpy_version()}] VOD day blocks for "
@@ -432,8 +491,20 @@ class VodPhase:
                 ),
             )
             record_stage_timing("vod_day_block_growth", time.perf_counter() - t_growth)
+            if grown is not None:
+                own.add(grown)
 
         session = vod_store.repo.writable_session("main")
+        if tries < CONFLICT_TRIES and _changed_by_others(
+            vod_store.repo, session.snapshot_id, planned_on, own, groups
+        ):
+            self.log.info(
+                "vod_unit_planned_again",
+                first=_yyyydoy(days[0]),
+                last=_yyyydoy(days[-1]),
+                reason="another run committed to these VOD groups",
+            )
+            return self._run_unit(days, tries + 1)
         blocks = {g: day_blocks(session.store, g) for g in existing}
         chunk_of = {g: stored_epoch_chunk(session.store, g) for g in existing}
         futures: list[tuple[VodDayPlan, Future]] = []

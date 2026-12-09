@@ -13,13 +13,17 @@ that run's commits) are read the same way: the log book only grows at its
 end. Groups the commit does not change are not read at all. The rows come
 from :class:`~canvod.store_metadata.log_book.LogBooks`, one per store and
 branch: the log books at the snapshot the commit builds on (kept), then
-the commit's own rows (read, not kept).
+the commit's own rows (read, not kept). The state follows only committed
+rows: a commit's own rows go onto a copy of it. So a commit that fails
+(another run committed to the same group first) leaves the state as it
+was, and after the unit is planned again on the new tip, its commit reads
+only the rows the other run added (ADR 0026).
 
 A group's state is rebuilt from its whole log book at the first commit
 in a process that changes it, and when its log book no longer starts with
 the rows the state knows: its columns changed, it shrank, or its last
 known row differs (a table written again). The whole state is dropped
-when a commit fails, so the next commit starts from the store.
+when reading it fails, so the next commit starts from the store.
 
 A group written by appending (before day blocks), or with a log book
 without row numbers (``index``) or with a stored row without a first or
@@ -97,6 +101,21 @@ class _Group:
         # Per day a file starts on: its files and their epochs.
         self.day_counts: Counter[int] = Counter()
         self.day_starts: Counter[int] = Counter()
+
+    def copy(self) -> _Group:
+        """A copy to take a commit's own rows, which may never be committed."""
+        other = _Group(self.path)
+        other.columns = self.columns
+        other.rows = self.rows
+        other.last_row = self.last_row
+        other.files = dict(self.files)
+        other.positions = dict(self.positions)
+        other.index = dict(self.index)
+        other.day_keys = defaultdict(set, {d: set(k) for d, k in self.day_keys.items()})
+        other.days = dict(self.days)
+        other.day_counts = Counter(self.day_counts)
+        other.day_starts = Counter(self.day_starts)
+        return other
 
     @property
     def file_count(self) -> int | None:
@@ -293,14 +312,27 @@ class SummaryState:
         if not is_day_block_group(group.attrs):
             self._groups.pop(name, None)
             return summarize_group(group)
-        # The log books at the snapshot this commit builds on are kept; the
-        # commit's own rows are read on top and not kept (LogBooks).
+        # The state follows the snapshot this commit builds on, which is
+        # committed; the commit's own rows go onto a copy, so a commit that
+        # fails leaves the state as it was (ADR 0026). The log books keep
+        # only committed rows too (LogBooks).
         base = repo.readonly_session(snapshot_id=session.snapshot_id)
         try:
-            self._log_books.rows(base, name)
-            frame = self._log_books.rows(session, name)
+            committed = self._log_books.rows(base, name)
             state = self._groups.setdefault(name, _Group(group.path))
-            state.refresh(group, frame)
+            if committed is not None:
+                base_group = zarr.open_group(base.store, mode="r", path=name)
+                # A group the commit moves to day blocks, or gives its
+                # block index (a migration), has no committed state yet.
+                if (
+                    is_day_block_group(base_group.attrs)
+                    and DAY_BLOCK_INDEX_ATTR in base_group.attrs
+                ):
+                    state.refresh(base_group, committed)
+            frame = self._log_books.rows(session, name)
+            if frame is not committed:
+                state = state.copy()
+                state.refresh(group, frame)
         except _FullRebuildError:
             self._groups.pop(name, None)
             return summarize_group(group)
@@ -347,10 +379,4 @@ def summary_state(store_path: StoreLocation | Path | str, branch: str) -> Summar
         return _states.setdefault((_key(store_path), branch), SummaryState())
 
 
-def forget_summary_state(store_path: StoreLocation | Path | str, branch: str) -> None:
-    """Drop the state, so the next commit reads the store's log books again."""
-    with _states_guard:
-        _states.pop((_key(store_path), branch), None)
-
-
-__all__ = ["SummaryState", "forget_summary_state", "summary_state"]
+__all__ = ["SummaryState", "summary_state"]
