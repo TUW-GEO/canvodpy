@@ -265,7 +265,7 @@ def _gnss_cadences(
             msg = (
                 f"GNSS group '{group}' was written by appending, so the VOD "
                 f"of {pair.analysis} has no day blocks to follow. Move the "
-                "GNSS store to day blocks first (canvodpy store migrate-layout)."
+                "GNSS store to day blocks first (canvodpy store migrate SITE)."
             )
             raise LayoutError(msg)
         blocks[group] = day_blocks(gnss.store, group)

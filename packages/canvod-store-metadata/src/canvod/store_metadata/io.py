@@ -151,6 +151,7 @@ def commit_with_rebase(
     repository: dict[str, Any] | None = None,
     rebase: bool = True,
     keep_summary: bool = False,
+    form_before: str | None = None,
 ) -> str:
     """Commit a session, rebasing it if the branch moved since it was opened.
 
@@ -213,6 +214,11 @@ def commit_with_rebase(
         unless its only changes are new day blocks in day-block groups:
         epoch axes grown at the end, epoch chunks and new block-index
         entries. It is also refused together with ``repository``.
+    form_before
+        The form the store is moved from, by the one commit that moves it
+        (:func:`~canvod.store_metadata.migration.move_to_group_summaries`,
+        with ``repository`` in the current form). Only this commit may
+        change the form the root copy records.
 
     Returns
     -------
@@ -315,6 +321,7 @@ def commit_with_rebase(
                     config=config,
                     groups=groups,
                     write_environment=not stores_lockfile_first,
+                    form_before=form_before,
                     summarize_groups=(
                         (lambda names: state.group_summaries(session, repo, names))
                         if state is not None
@@ -548,11 +555,7 @@ def _check_content_at_tip(
 
 
 def _migrate_command(repository: dict[str, Any]) -> str:
-    return store_command(
-        "migrate-metadata",
-        repository["spatial"]["site"]["name"],
-        repository["identity"]["store_type"],
-    )
+    return f"{SITE_MIGRATE_COMMAND} {repository['spatial']['site']['name']}"
 
 
 def rewrite_manifests(
@@ -1132,7 +1135,7 @@ def ensure_store_metadata(
         repository,
         config,
         store_path=store_path,
-        migrate_command=store_command("migrate-metadata", site_name, store_type),
+        migrate_command=f"{SITE_MIGRATE_COMMAND} {site_name}",
         gnss_repository=gnss_repository,
     )
     return repository

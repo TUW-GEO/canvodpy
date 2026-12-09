@@ -201,7 +201,7 @@ Dashed arrows are optional inputs.
   alone; the other days of the unit are stored. Files that share a chunk
   go to one worker task. A
   store written by appending, by versions before day blocks, is refused
-  until `canvodpy store migrate-layout` moves it. On a file system, Icechunk
+  until `canvodpy store migrate` moves it. On a file system, Icechunk
   can't detect two commits at the same time, so every commit takes the
   store's commit lock. A commit from another process waits for it (see
   [How a run writes](packages/store/overview.md#how-a-run-writes)).

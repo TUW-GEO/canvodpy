@@ -4,7 +4,7 @@ Whoever creates a store sets its content settings; every run that writes
 to the store must have the same ones, or it stops (ADR 0019; grilling on
 two writers, 2026-10-16). They are a fixed field of the repository
 metadata (ADR 0014), written when the store is created, or by
-``canvodpy store migrate-metadata`` for a store created before, and never
+``canvodpy store migrate`` for a store created before, and never
 amended. A change means a new store.
 
 Which settings count is :data:`CONTENT_KEYS`, plus three settings of each
@@ -32,7 +32,7 @@ from typing import Any
 from canvod.config.models.aux_data import PRECISE_ONLY_SETTINGS
 from canvod.config.models.processing_params import RENAMED_EPHEMERIS_SOURCES
 
-from .location import StoreLocation, store_command
+from .location import SITE_MIGRATE_COMMAND, StoreLocation
 
 #: Version of the stored form; a reader refuses a newer one.
 CONTENT_SETTINGS_FORMAT = 1
@@ -293,7 +293,7 @@ def new_content_settings(
         process: stores are shared.
     origin
         ``"created"`` (a new store) or ``"migrated"``
-        (``canvodpy store migrate-metadata``).
+        (``canvodpy store migrate``).
     gnss_repository
         The GNSS store's repository metadata, for a VOD store: its
         content-settings hash is recorded as ``gnss_content_hash``. Not
@@ -433,7 +433,7 @@ def gnss_content_hash_from(repository: Mapping[str, Any] | None) -> str:
             "The GNSS store the VOD is computed from has no content settings, "
             "so its hash cannot be recorded with the VOD store. Write them "
             "once, from the settings recorded in the store's first commit:\n"
-            f"  {store_command('migrate-metadata', site, 'gnss_store')}"
+            f"  {SITE_MIGRATE_COMMAND} {site}"
         )
         raise MissingContentSettingsError(msg)
     return repository[CONTENT_SETTINGS_FIELD]["hash"]
@@ -467,7 +467,7 @@ def check_gnss_hash(
             "The GNSS store this VOD run reads has no content settings, so "
             "its hash cannot be checked. Write them once, from the settings "
             "recorded in the store's first commit:\n"
-            f"  {store_command('migrate-metadata', site, 'gnss_store')}"
+            f"  {SITE_MIGRATE_COMMAND} {site}"
         )
         raise MissingContentSettingsError(msg)
     if not stored_hash:
@@ -477,8 +477,8 @@ def check_gnss_hash(
             "its content settings cannot be checked against the GNSS store "
             "this run reads. Write it once, from the GNSS store's content "
             "settings:\n"
-            f"  {store_command('migrate-metadata', site, 'vod_store')} "
-            f"--set gnss_content_hash={current_hash}"
+            f"  {SITE_MIGRATE_COMMAND} {site} "
+            f"--vod-set gnss_content_hash={current_hash}"
         )
         raise MissingContentSettingsError(msg)
     if stored_hash == current_hash:

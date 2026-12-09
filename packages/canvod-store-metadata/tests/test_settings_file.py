@@ -274,7 +274,7 @@ def test_a_store_without_content_settings_names_the_migrate_command(tmp_path):
 
     from canvod.store_metadata import MissingContentSettingsError
 
-    with pytest.raises(MissingContentSettingsError, match="migrate-metadata"):
+    with pytest.raises(MissingContentSettingsError, match="canvodpy store migrate "):
         settings_from_store(store)
 
 

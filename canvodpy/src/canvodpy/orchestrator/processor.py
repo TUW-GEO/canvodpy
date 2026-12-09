@@ -81,7 +81,7 @@ from canvod.store.store import StoredOverlapError, _with_run_id
 from canvod.store.time_encoding import with_time_units
 from canvod.store_metadata.io import commit_lock, commit_with_rebase
 from canvod.store_metadata.layout import LayoutError, is_day_block_group
-from canvod.store_metadata.location import store_command, store_exists
+from canvod.store_metadata.location import store_exists
 from canvod.utils.logging import (
     get_run_id,
     record_stage_timing,
@@ -2961,7 +2961,7 @@ class RinexDataProcessor:
         ------
         LayoutError
             If a group of the store was written by appending: the store has
-            to be moved to day blocks first (``canvodpy store migrate-layout``).
+            to be moved to day blocks first (``canvodpy store migrate``).
         """
         # Before self.site.gnss_store, which opens the store.
         if not store_exists(self.site.gnss_store_path):
@@ -2982,7 +2982,7 @@ class RinexDataProcessor:
                 f"The GNSS store at {self.site.gnss_store_path} holds groups "
                 f"written by appending ({', '.join(sorted(appended))}); runs "
                 "write day blocks only. Move the store to day blocks first:\n"
-                f"  {store_command('migrate-layout', self.site.site_name, 'gnss_store')}"
+                f"  canvodpy store migrate {self.site.site_name}"
             )
             raise LayoutError(msg)
         return True

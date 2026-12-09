@@ -283,7 +283,7 @@ class TestMigrationLicenseRule:
 
         with pytest.raises(ValueError, match=r"publisher\.license") as e:
             migrate_metadata(path, who=testing.PERSON_INITIALS)
-        assert "--set publisher.license=" in str(e.value)
+        assert "--gnss-set publisher.license=" in str(e.value)
         assert not _repo(path).get_metadata()
 
     def test_the_license_can_be_given_at_migration_time(self, tmp_path):
@@ -304,7 +304,7 @@ class TestMigrationFieldRules:
 
         with pytest.raises(ValueError, match=r"creator\.orcid.*ORCID") as e:
             migrate_metadata(path, who=testing.PERSON_INITIALS)
-        assert "--set creator.orcid=" in str(e.value)
+        assert "--gnss-set creator.orcid=" in str(e.value)
 
     def test_a_bad_computed_value_does_not_stop_the_migration(self, tmp_path):
         path = _old_store(

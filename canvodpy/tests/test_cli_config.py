@@ -371,7 +371,7 @@ class TestConfigInitFromStore:
         result = self._invoke(store, config_dir, "--no-interactive")
 
         assert result.exit_code == 1
-        assert "migrate-metadata" in result.output
+        assert "canvodpy store migrate fangorn" in result.output
 
 
 class TestValidateListsPlaceholders:
