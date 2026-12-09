@@ -34,6 +34,11 @@ Background: `docs/packages/store/overview.md`,
   `packages/canvod-config/src/canvod/config/models/storage.py`; keep code
   and that description in step.
 - **VOD writes** check `validate_vod_dataset` (canvod-readers) first.
+- **Reserved top-level groups**: `canvod` (store metadata) and `grids`
+  (`grids/<grid_name>`, #717) are no data groups. The site settings refuse
+  a receiver or VOD analysis with one of these names
+  (`RESERVED_STORE_GROUPS`, canvod-config). `store_grid` never replaces a
+  grid that a data group's `cell_id_<grid_name>` refers to.
 - **Release tags** (no `/`) belong to the release command
   (`create_release` in canvod-store-metadata, `canvodpy stac release`);
   this package never creates, moves or deletes one. Its own tags hold a

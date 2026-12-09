@@ -12,7 +12,10 @@ Versioned data storage using Icechunk.
         - open_vod_store
         - GnssResearchSite
         - store_grid
+        - write_grid_once
+        - write_settings_grid
         - load_grid
+        - add_grid
         - AnalysisStorage
 
 ## Store manager

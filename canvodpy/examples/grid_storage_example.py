@@ -7,7 +7,7 @@ Demonstrates how to:
 4. Use it for VOD data processing
 """
 
-from canvod.grids import create_hemigrid
+from canvod.grids import create_hemigrid, grid_name
 from canvod.store import store_grid
 
 
@@ -22,9 +22,9 @@ def example_store_grids(store, grid_configs):
             angular_resolution=config["resolution"],
             grid_type=config["type"],
         )
-        grid_name = f"{config['type']}_{int(config['resolution'])}deg"
-        snapshot_id = store_grid(grid=grid, store=store, grid_name=grid_name)
-        print(f"  → {grid_name}: {snapshot_id[:16]}...")
+        name = grid_name(config["type"], config["resolution"])
+        snapshot_id = store_grid(grid=grid, store=store, grid_name=name)
+        print(f"  → {name}: {snapshot_id[:16]}...")
 
 
 def main():
@@ -36,14 +36,14 @@ def main():
 This workflow shows:
 
 1. CREATE and STORE grids:
-   grid = create_hemigrid(angular_resolution=4, grid_type='equal_area')
-   store_grid(grid, store, 'equal_area_4deg')
+   grid = create_hemigrid(angular_resolution=4.0, grid_type='equal_area')
+   store_grid(grid, store, grid_name('equal_area', 4.0))  # 'equal_area_4.0deg'
 
 2. LOAD grids later:
-   grid = load_grid(store, 'equal_area_4deg')
+   grid = load_grid(store, 'equal_area_4.0deg')
 
 3. USE for processing:
-   vod_ds = add_cell_ids_to_ds_fast(vod_ds, grid, 'equal_area_4deg')
+   vod_ds = add_cell_ids_to_ds_fast(vod_ds, grid, 'equal_area_4.0deg')
 
 Benefits:
 - Store grids once, reuse across datasets
@@ -54,8 +54,8 @@ Store structure:
   store/
     ├── reference_01_canopy_01/  # VOD data with cell_id_*
     ├── grids/
-    │   ├── equal_area_2deg/     # Grid definitions
-    │   └── htm_4deg/
+    │   ├── equal_area_2.0deg/   # Grid definitions
+    │   └── htm_4.0deg/
 """)
 
 

@@ -86,11 +86,11 @@ class GridAssignment(Op):
             return ds, result
 
         grid = self._get_grid()
-        grid_name = f"{self._grid_type}_{self._angular_resolution}deg"
+        from canvod.grids.operations import add_cell_ids_to_ds_fast, grid_name
 
-        from canvod.grids.operations import add_cell_ids_to_ds_fast
+        name = grid_name(self._grid_type, self._angular_resolution)
 
-        ds = add_cell_ids_to_ds_fast(ds, grid, grid_name)
+        ds = add_cell_ids_to_ds_fast(ds, grid, name)
         duration = time.perf_counter() - t0
 
         output_shape = {str(k): int(v) for k, v in dict(ds.sizes).items()}
@@ -102,7 +102,7 @@ class GridAssignment(Op):
             duration_seconds=duration,
             result={
                 "assigned": True,
-                "variable": f"cell_id_{grid_name}",
+                "variable": f"cell_id_{name}",
                 "n_cells": int(grid.ncells),
             },
         )
@@ -148,7 +148,8 @@ def assign_grid_cells_in_store(
     run, applied afterwards to all data of ``group_name`` (a GNSS receiver
     group or a VOD analysis group). Only the new ``cell_id_<grid>`` variable
     is written; the data, the log book and the other subgroups stay as they
-    are (``MyIcechunkStore.add_group_variables``).
+    are (``MyIcechunkStore.add_group_variables``). The store gets the grid
+    at ``grids/<grid_name>``, unless it has it.
 
     Later writes into the group must carry the cells too: a run is accepted
     only with ``processing.preprocessing.grid_assignment`` set to the same
@@ -189,6 +190,21 @@ def assign_grid_cells_in_store(
             "assign to grid cells"
         )
     variable = result.result["variable"]
+    # The grid first, in a commit of its own: the store holds the grid of
+    # every cell_id_<grid_name> it holds (#717)
+    # canvod-store is not a dependency of canvod-ops; whoever holds a store
+    # has it installed
+    try:
+        from canvod.store.grid_storage import write_grid_once
+    except ImportError as err:
+        raise ImportError(
+            "assign_grid_cells_in_store needs canvod-store: install it "
+            "with 'uv add canvod-store'"
+        ) from err
+
+    write_grid_once(
+        op._get_grid(), store, variable.removeprefix("cell_id_"), branch=branch
+    )
     return store.add_group_variables(
         group_name,
         out[[variable]],
