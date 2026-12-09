@@ -55,8 +55,8 @@
         </aside>
         <h2>
             <span class="text">114 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">69<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">45<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">70<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">44<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">3<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_a01ab117a5bf0d76_charts_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 15:19 +0000
+            created at 2026-12-09 17:01 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -151,9 +151,9 @@
     <p class="run"><span class="n"><a id="t69" href="#t69">69</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  started        </span><span class="op">{</span><span class="nam">datetime</span><span class="op">.</span><span class="nam">now</span><span class="op">(</span><span class="op">)</span><span class="op">:</span><span class="fst">%Y-%m-%d %H:%M:%S</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t70" href="#t70">70</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  ephemeris      </span><span class="op">{</span><span class="nam">proc</span><span class="op">.</span><span class="nam">ephemeris_source</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t71" href="#t71">71</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  keep_vars      </span><span class="op">{</span><span class="nam">proc</span><span class="op">.</span><span class="nam">keep_gnss_observables</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t72" href="#t72">72</a></span><span class="t">        <span class="nam">cap</span> <span class="op">=</span> <span class="op">(</span><span class="nam">args</span><span class="op">.</span><span class="nam">days_per_batch</span> <span class="key">if</span> <span class="nam">args</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span> <span class="key">else</span> <span class="key">None</span><span class="op">)</span> <span class="key">or</span> <span class="nam">proc</span><span class="op">.</span><span class="nam">days_per_batch</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t72" href="#t72">72</a></span><span class="t">        <span class="nam">cap</span> <span class="op">=</span> <span class="nam">proc</span><span class="op">.</span><span class="nam">days_per_batch</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t73" href="#t73">73</a></span><span class="t">        <span class="key">if</span> <span class="nam">cap</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t74" href="#t74">74</a></span><span class="t">            <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  unit_days_cap  </span><span class="op">{</span><span class="nam">cap</span><span class="op">}</span><span class="fst"> (days_per_batch, deprecated)</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t74" href="#t74">74</a></span><span class="t">            <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  unit_days_cap  </span><span class="op">{</span><span class="nam">cap</span><span class="op">}</span><span class="fst"> (days_per_batch, deprecated)</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t75" href="#t75">75</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  resource_mode  </span><span class="op">{</span><span class="nam">proc</span><span class="op">.</span><span class="nam">resource_mode</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t76" href="#t76">76</a></span><span class="t">        <span class="nam">print</span><span class="op">(</span><span class="fst">f&quot;</span><span class="fst">  store_strategy </span><span class="op">{</span><span class="nam">storage</span><span class="op">.</span><span class="nam">gnss_store_strategy</span><span class="op">}</span><span class="fst">&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t77" href="#t77">77</a></span><span class="t">        <span class="key">if</span> <span class="nam">args</span> <span class="key">is</span> <span class="key">not</span> <span class="key">None</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
@@ -351,7 +351,7 @@
             <a class="nav" href="z_a01ab117a5bf0d76_charts_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-09 15:19 +0000
+            created at 2026-12-09 17:01 +0000
         </p>
     </div>
 </footer>
