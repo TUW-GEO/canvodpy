@@ -29,7 +29,8 @@ it. A removed module keeps its file, which raises `RemovedError` when
 imported. A package `__init__` that imported names from it stops
 importing the module and defines stubs under those names, so that
 importing the package still works. A removed command-line option is
-hidden from the help and fails with the same kind of message.
+hidden from the help and fails with the same kind of message. A removed
+command stays installed and exits with that message.
 
 A stub raises; it does not warn and go on. Without its logic it cannot
 return a correct result, and a warning followed by `None` would be a

@@ -5,10 +5,10 @@ description: Install canVODpy, describe your site and data in canvod-settings.ya
 
 # Retrieve VOD from your GNSS data
 
-!!! warning "Upgrading from 0.x?"
+!!! warning "Upgrading from 0.x or 1.x?"
 
-    Migrate your stores and check your settings first:
-    [Upgrading to v1.0.0](../guides/upgrading.md).
+    Move your stores and check your settings first:
+    [Upgrading](../guides/upgrading.md).
 
 There are two ways to run canVODpy, and they're equivalent:
 

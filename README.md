@@ -25,10 +25,10 @@ ratio of the same [GNSS](https://gssc.esa.int/navipedia/index.php/GNSS)
 signal, received at the same time by one receiver below the canopy and one
 with an unobstructed view of the sky.
 
-> **Upgrading from 0.x?** Stores written with canVODpy 0.x must be migrated
-> before a v1.0.0 run writes to them. See
-> [Upgrading to v1.0.0](https://canvodpy.eu/guides/upgrading/) for the
-> commands, the changed settings and what is deprecated.
+> **Upgrading from 0.x or 1.x?** Stores written with canVODpy 0.x or 1.x
+> must be moved before a v2.0.0 run writes to them. See
+> [Upgrading](https://canvodpy.eu/guides/upgrading/) for the
+> commands, the changed settings, and what was removed.
 
 ## Try it
 

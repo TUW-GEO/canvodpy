@@ -103,7 +103,8 @@ module and a function share a name (`canvodpy.workflow`), say which of
 the two is removed.
 
 A removed command-line option is hidden from `--help` and exits with the
-message when given.
+message when given. A removed command keeps its entry point, which
+prints the message and exits with status 1 (`canvod-preflight`).
 
 In the same PR:
 

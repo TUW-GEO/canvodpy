@@ -1,13 +1,14 @@
 ---
-title: Upgrading to v1.0.0
-description: What to do before your first run with canVODpy v1.0.0 - migrate your stores, update your settings file, and replace deprecated code.
+title: Upgrading to v2.0.0
+description: What to do before your first run with canVODpy v2.0.0 - move your stores, update your settings file, and replace removed and deprecated code.
 ---
 
-# Upgrading to v1.0.0
+# Upgrading to v2.0.0
 
-This page is for everyone who used canVODpy 0.x. Do the
-[four steps](#before-your-first-run) before your first run with v1.0.0;
-the rest of the page lists what changed, what is deprecated and what is new.
+This page is for everyone who used canVODpy 0.x or 1.x. Do the
+[four steps](#before-your-first-run) before your first run with v2.0.0;
+the rest of the page lists what changed, what was
+[removed in v2.0.0](#removed-in-v200), what is deprecated and what is new.
 
 !!! warning "Stores written with 0.x must be migrated"
 
@@ -306,8 +307,13 @@ The rest of the documentation leaves it out.
 
 | Deprecated | Use instead |
 |---|---|
-| `CompressionConfig` | `NetcdfCompressionConfig` |
 | `canvod.utils.tools.get_version_from_pyproject()`, `canvod.readers.gnss_specs.utils.get_version_from_pyproject()` (since v2.0.0): they give the version of canvod-utils or canvod-readers, not of canvodpy | `canvod.utils.tools.canvodpy_version()` |
+
+### Command line
+
+| Deprecated | Use instead |
+|---|---|
+| `canvodpy store migrate-metadata`, `canvodpy store migrate-layout` (since v2.0.0): each takes one step of the migration only | `canvodpy store migrate SITE`, which takes every step a store needs |
 
 ---
 

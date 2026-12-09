@@ -68,6 +68,13 @@ and size are computed when read, from the groups' attributes. The option
 below that rejected a summary computed on read assumed a scan of every
 group's coordinates; reading the groups' attributes is not one.
 
+*Amended 2026-12-09 (#751), from v2.0.0.* Snapshots with the single
+`canvod_metadata` attribute stay readable after v2.0.0, not only until
+it: releases and tags point at them, and a release stays readable.
+`read_metadata` reads such a snapshot and marks it
+`written_before_migration`. A store is still moved once before a run
+writes to it; reading an old snapshot needs no move.
+
 ## Considered options
 
 - **Root group attributes only**, as before. They are part of every

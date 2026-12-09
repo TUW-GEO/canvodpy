@@ -40,7 +40,7 @@ fixed when the store is created, so a store's folder can't be renamed
 later (a run refuses it, naming the cause).
 
 Before v1.0.0 the GNSS store's folder was `rinex`. `canvodpy store migrate
-SITE` moves it to `gnss` ([Upgrading to v1.0.0](../../guides/upgrading.md)).
+SITE` moves it to `gnss` ([Upgrading](../../guides/upgrading.md)).
 
 A store knows its site from its own metadata, not from the folder it
 sits in: `store.site_name` stays the same when the folder is moved or

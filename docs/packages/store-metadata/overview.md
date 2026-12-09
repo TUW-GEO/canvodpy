@@ -403,7 +403,7 @@ are never amended.
 
 `canvodpy store migrate SITE` moves all stores of a site from any older
 canVODpy to the current form, one commit per step
-([Upgrading to v1.0.0](../../guides/upgrading.md#3-migrate-each-sites-stores)).
+([Upgrading](../../guides/upgrading.md#3-migrate-each-sites-stores)).
 `--dry-run` lists the steps and changes nothing.
 
 ### Stores of canVODpy 1.x
@@ -426,7 +426,7 @@ are. Stores on S3 are moved the same way. In Python:
 A store written before the repository metadata keeps its metadata in one
 root attribute. Runs refuse such a store, and the error names the
 command that moves all stores of its site, their folders, metadata and
-layout ([Upgrading to v1.0.0](../../guides/upgrading.md#3-migrate-each-sites-stores)):
+layout ([Upgrading](../../guides/upgrading.md#3-migrate-each-sites-stores)):
 
 ```bash
 canvodpy store migrate ExampleSite \

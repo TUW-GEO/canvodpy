@@ -51,7 +51,7 @@ Dates are `YYYYDDD`: the year and the day of year, for example
 | `--workers` | `site.pipeline(n_workers=...)` | Number of worker processes. |
 | `--config-dir`, `-c` | `CANVOD_CONFIG_DIR` | Folder that holds `canvod-settings.yaml` and `recipes/`, or the link of a settings file in a GitHub repository; see [Where canVODpy finds the settings](configuration.md#where-canvodpy-finds-the-settings). |
 | `--config` | `CANVOD_CONFIG_FILE` | [Overlay file](configuration.md#overlay-file) applied on top of `canvod-settings.yaml`. |
-| `--ephemeris-source` | `processing.params.ephemeris_source` in the settings | `precise` (orbit and clock products of an analysis center; `final` is its old name) or `broadcast` (the broadcast ephemeris the receiver recorded: the satellite angles an SBF file holds, or the receiver's RINEX navigation files); see [Ephemeris sources](../packages/readers/ephemeris-sources.md). |
+| `--ephemeris-source` | `processing.params.ephemeris_source` in the settings | `precise` (orbit and clock products of an analysis center; `final`, its old name, was removed in v2.0.0) or `broadcast` (the broadcast ephemeris the receiver recorded: the satellite angles an SBF file holds, or the receiver's RINEX navigation files); see [Ephemeris sources](../packages/readers/ephemeris-sources.md). |
 | `--vod-calculator` | `VodComputer(site, calculator=...)` | VOD calculator; `tau_omega` unless a [plugin](plugins.md) adds others. |
 | `--dashboard` | None; run `canvodpy dashboard` | Start the performance dashboard for the run's logs. `--dashboard-host` and `--dashboard-port` set its address. It stays up after the run until its button shuts it down; `--dashboard-stop-at-end` stops it with the run. |
 
@@ -223,8 +223,9 @@ with site.pipeline() as pipeline:
         # vod = site.vod.compute_day(data, "canopy_01_vs_reference_01", write=False)
 ```
 
-Writing VOD this way (`write=True`, `write_day`) is deprecated; see
-[Upgrading](upgrading.md).
+These calls only compute and need `write=False`. To write VOD, use
+`pipeline.run()`, or `site.vod.compute_days` for days already in the
+GNSS store (below).
 
 From observations already in the GNSS store, for example after you
 change the VOD settings, computed and written in the worker pool:

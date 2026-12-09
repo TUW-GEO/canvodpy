@@ -1,9 +1,49 @@
 ---
 title: What's new
-description: The changes canVODpy v1.1.0 and v1.0.0 bring, by area
+description: The changes canVODpy v2.0.0, v1.1.0 and v1.0.0 bring, by area
 ---
 
 # What's new
+
+## v2.0.0
+
+!!! warning "Upgrading from 1.x?"
+
+    A v2.0.0 run refuses a store written with canVODpy 1.x until
+    `canvodpy store migrate SITE` has moved it, and code left over from
+    development is removed. [Upgrading](guides/upgrading.md) has the
+    commands, the removed code and settings, and what replaces each.
+
+<div class="grid cards" markdown>
+
+-   :fontawesome-solid-database: &nbsp; **Stores**
+
+    ---
+
+    - Several runs may write one store at the same time; each data group
+      keeps the summary of its own data
+    - A gridded store holds its grid, next to the cell IDs it assigned
+    - `grids` and `canvod` are reserved names for receivers and VOD
+      analyses
+
+    [:octicons-arrow-right-24: Storage](packages/store/overview.md)
+
+-   :fontawesome-solid-broom: &nbsp; **Removed code**
+
+    ---
+
+    - What was deprecated in v1.x is removed. Calling it, importing a
+      removed module or passing a removed argument raises an error that
+      names the replacement
+    - Removed settings make the settings file fail to load, with the
+      same kind of message
+
+    [:octicons-arrow-right-24: Removed in v2.0.0](guides/upgrading.md#removed-in-v200)
+
+</div>
+
+The full list is in the
+[changelog](https://github.com/TUW-GEO/canvodpy/blob/main/CHANGELOG.md).
 
 ## v1.1.0
 
@@ -72,7 +112,7 @@ The full list is in the
 !!! warning "Upgrading from 0.x?"
 
     Stores written with canVODpy 0.x must be migrated before a v1.0.0 run
-    writes to them. [Upgrading to v1.0.0](guides/upgrading.md) has the
+    writes to them. [Upgrading](guides/upgrading.md) has the
     commands, the changed settings and what is deprecated.
 
 <div class="grid cards" markdown>
@@ -171,5 +211,5 @@ The full list is in the
 
 </div>
 
-The full list is in [Upgrading to v1.0.0](guides/upgrading.md#new-in-v100)
+The full list is in [Upgrading](guides/upgrading.md#new-in-v100)
 and the [changelog](https://github.com/TUW-GEO/canvodpy/blob/main/CHANGELOG.md).
