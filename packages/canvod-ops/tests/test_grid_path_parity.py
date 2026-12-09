@@ -1,8 +1,7 @@
 """Parity of every cell-assignment entry point on the same points.
 
-``add_cell_ids_to_ds_fast`` (eager and dask), the ``GridAssignment`` op
-(used by the runs) and the deprecated ``add_cell_ids_to_vod_fast`` and
-``add_cell_ids_to_vod`` must assign the same cell, as float64, to every
+``add_cell_ids_to_ds_fast`` (eager and dask) and the ``GridAssignment`` op
+(used by the runs) must assign the same cell, as float64, to every
 observation, for every grid type, whether ``phi``/``theta`` are data
 variables (as written by ``add_spherical_coords_to_dataset``) or
 coordinates.
@@ -17,8 +16,6 @@ import xarray as xr
 from canvod.grids import create_hemigrid
 from canvod.grids.operations import (
     add_cell_ids_to_ds_fast,
-    add_cell_ids_to_vod,
-    add_cell_ids_to_vod_fast,
 )
 from canvod.ops.grid import GridAssignment
 
@@ -70,17 +67,11 @@ def test_cell_assignment_paths_agree(grid_type, as_coords):
     name = f"{grid_type}_{RES}deg"
     var = f"cell_id_{name}"
 
-    with pytest.warns(FutureWarning):
-        vod_fast = add_cell_ids_to_vod_fast(_dataset(as_coords), grid, name)[var]
-    with pytest.warns(FutureWarning):
-        vod = add_cell_ids_to_vod(_dataset(as_coords), grid, name)[var]
     results = {
         "ds_fast_eager": add_cell_ids_to_ds_fast(_dataset(as_coords), grid, name)[var],
         "ds_fast_dask": add_cell_ids_to_ds_fast(
             _dataset(as_coords).chunk({"epoch": 7}), grid, name
         )[var].compute(),
-        "vod_fast": vod_fast,
-        "vod_elementwise": vod,
     }
     problems = []
     op = GridAssignment(grid_type=grid_type, angular_resolution=RES)

@@ -50,12 +50,49 @@ def _file(day: int, preprocessing: PreprocessingConfig | None) -> xr.Dataset:
     return out
 
 
+def _write(store, ds: xr.Dataset) -> None:
+    """Write one file into the block of its day, with its log-book row."""
+    from canvod.store.day_blocks import add_day_block, write_file_region
+    from canvod.store_metadata.io import commit_with_rebase
+
+    day = ds["epoch"].values[0].astype("M8[D]")
+    with store.writable_session("main") as session:
+        add_day_block(session, _GROUP, day, 5.0, template=ds)
+        region = write_file_region(session, _GROUP, ds)
+        store.append_metadata_bulk(
+            _GROUP,
+            [
+                {
+                    "fname": f"/data/day{day}.rnx",
+                    "rinex_hash": ds.attrs["File Hash"],
+                    "start": region.start,
+                    "end": region.end,
+                    "epochs": region.epochs,
+                    "dataset_attrs": ds.attrs,
+                    "exists": False,
+                    "rel_path": f"data/day{day}.rnx",
+                    "canonical_name": "",
+                    "physical_path": f"/data/day{day}.rnx",
+                    "action": "initial",
+                    "write_strategy": "skip",
+                    "run_id": "",
+                    "commit_msg": "",
+                    "snapshot_id": "",
+                }
+            ],
+            session=session,
+        )
+        commit_with_rebase(
+            session, f"day {day}", store_path=store.store_path, config=store.settings
+        )
+
+
 @pytest.fixture
 def store(tmp_path):
     store = open_gnss_store(create_test_store(tmp_path / "site" / "gnss_store"))
     give_test_metadata(store.store_path)
-    store.write_initial_group(_file(1, None), _GROUP)
-    store.append_to_group(_file(2, None), _GROUP)
+    _write(store, _file(1, None))
+    _write(store, _file(2, None))
     return store
 
 
@@ -76,11 +113,12 @@ def test_run_with_the_same_grid_appends(store) -> None:
     new = _file(3, _GRID)
 
     store.check_preprocessing_matches(_GROUP, new)
-    store.append_to_group(new, _GROUP)
+    _write(store, new)
 
     group = store.read_group(_GROUP)
     assert group[_CELLS].shape == group["SNR"].shape
-    assert np.isfinite(group[_CELLS].values[-1]).all()
+    cells = group[_CELLS].sel(epoch=new["epoch"].values)
+    assert np.isfinite(cells.values).all()
 
 
 def test_run_without_the_grid_refused(store) -> None:
@@ -90,28 +128,13 @@ def test_run_without_the_grid_refused(store) -> None:
     with pytest.raises(PreprocessingMismatchError):
         store.check_preprocessing_matches(_GROUP, new)
     with pytest.raises(GroupVariablesMismatchError):
-        store.append_to_group(new, _GROUP)
+        _write(store, new)
 
 
 def test_second_assignment_of_the_same_grid_refused(store) -> None:
     assign_grid_cells_in_store(store, _GROUP, "equal_area", 10.0)
     with pytest.raises(ValueError, match="already has"):
         assign_grid_cells_in_store(store, _GROUP, "equal_area", 10.0)
-
-
-def test_store_dataset_with_cell_ids_keeps_log_book(store) -> None:
-    from canvod.grids import store_dataset_with_cell_ids
-
-    rows_before = store.metadata_row_count(_GROUP)
-    ds = store.read_group(_GROUP).compute()
-    grid = create_hemigrid("equal_area", angular_resolution=10.0)
-    ds = add_cell_ids_to_ds_fast(ds, grid, "x")
-
-    with pytest.warns(FutureWarning, match="assign_grid_cells_in_store"):
-        store_dataset_with_cell_ids(ds, store, _GROUP)
-
-    assert store.metadata_row_count(_GROUP) == rows_before + 1
-    assert "cell_id_x" in store.read_group(_GROUP)
 
 
 def _drop_grids(store) -> None:
