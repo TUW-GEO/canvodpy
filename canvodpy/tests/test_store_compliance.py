@@ -45,7 +45,7 @@ def _known(spec: str, check: str, msg: str) -> bool:
 
 
 def _netcdf_attrs(attrs: dict[str, Any]) -> dict[str, Any]:
-    """Root attributes as netCDF global attributes.
+    """Store attributes (root or group) as netCDF global attributes.
 
     netCDF attributes are flat: the zarr conventions (nested objects) and
     the ``canvod:`` attributes stay in the store, and the license is its
@@ -64,7 +64,11 @@ def _netcdf_attrs(attrs: dict[str, Any]) -> dict[str, Any]:
 def _failures(ds: xr.Dataset, root_attrs: dict[str, Any], path: Path) -> list[str]:
     from compliance_checker.runner import CheckSuite, ComplianceChecker
 
-    ds.assign_attrs(_netcdf_attrs(root_attrs)).to_netcdf(path / "day.nc")
+    # The group's own attributes (its canvod:group_summary, ADR 0026) follow
+    # the same rule as the root's.
+    ds = ds.copy()
+    ds.attrs = _netcdf_attrs(ds.attrs) | _netcdf_attrs(root_attrs)
+    ds.to_netcdf(path / "day.nc")
     CheckSuite.load_all_available_checkers()
     report_path = path / "report.json"
     ComplianceChecker.run_checker(
