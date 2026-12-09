@@ -59,6 +59,9 @@ just store-ops <site> [gnss|vod]      # operations log (expiry, GC, resets)
 with `--execute`, after a confirmation. `canvodpy store maintain-due` is
 the unattended form; it does nothing unless
 `processing.storage.maintenance.enabled` is set and no run is active.
-Garbage collection deletes files for good: always a dry run first, a
-retention window of weeks to months, never while a run writes. Details in
+Garbage collection deletes files for good: always a dry run first and a
+retention window of weeks to months. Maintenance may run while runs
+write, on any machine (ADR 0026): it keeps at least 7 days
+(`MIN_MAINTENANCE_DAYS`), and one store's maintenance runs from one
+machine at a time. Details in
 `docs/packages/store/icechunk.md`.
