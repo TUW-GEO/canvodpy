@@ -13,7 +13,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
-from _helpers import new_gnss_store, write_appended
+from _helpers import new_gnss_store
+
+from canvod.store.testing import write_appended
 
 
 def _make_dataset(start: str, end: str, n_epochs: int = 10) -> xr.Dataset:

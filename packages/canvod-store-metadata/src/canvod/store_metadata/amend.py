@@ -18,13 +18,12 @@ from pydantic import ValidationError
 
 from .io import (
     _field_exists,
-    _set_field,
     check_who,
     commit_lock,
     commit_with_rebase,
 )
 from .location import StoreLocation, open_repository, store_location
-from .schema import RepositoryMetadata, StoreMetadata, validate_existing
+from .schema import RepositoryMetadata, StoreMetadata, _set_field, validate_existing
 
 #: Fields that define which store this is; a different value is a
 #: different store.

@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 import xarray as xr
 import zarr
-from _helpers import GROUP, make_synthetic_dataset, write_appended
+from _helpers import GROUP, make_synthetic_dataset
 
 from canvod.config.models import (
     PREPROCESSING_ATTR,
@@ -20,6 +20,7 @@ from canvod.config.models import (
     vod_preprocessing_record,
 )
 from canvod.store import MyIcechunkStore
+from canvod.store.testing import write_appended
 
 AGGREGATE = {
     "op": "temporal_aggregate",

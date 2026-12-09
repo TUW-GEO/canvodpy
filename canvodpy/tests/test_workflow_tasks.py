@@ -510,7 +510,7 @@ def test_removed_task_raises_with_its_replacement(task, replacement):
 
 
 def test_removed_tasks_are_importable_but_not_exported():
-    import canvodpy.workflows as workflows
+    from canvodpy.workflows import __all__ as exported
     from canvodpy.workflows import check_rinex, process_rinex  # noqa: F401
 
-    assert {"check_rinex", "process_rinex", "cleanup"}.isdisjoint(workflows.__all__)
+    assert {"check_rinex", "process_rinex", "cleanup"}.isdisjoint(exported)

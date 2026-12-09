@@ -49,9 +49,6 @@ from .schema import (
     describe_rule_breaks,
     rule_breaks,
 )
-
-# Kept for amend, migration, snapshot and testing, which import it from here.
-from .schema import _set_field as _set_field
 from .snapshot import (
     REPOSITORY_METADATA_ATTR,
     changed_groups,

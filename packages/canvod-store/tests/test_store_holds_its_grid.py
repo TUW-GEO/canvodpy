@@ -9,7 +9,7 @@ import icechunk
 import numpy as np
 import pytest
 import xarray as xr
-from _helpers import make_synthetic_dataset, new_gnss_store, write_appended
+from _helpers import make_synthetic_dataset, new_gnss_store
 
 from canvod.config.models import GridAssignmentConfig, PreprocessingConfig
 from canvod.grids import create_hemigrid
@@ -22,6 +22,7 @@ from canvod.store import (
     write_grid_once,
     write_settings_grid,
 )
+from canvod.store.testing import write_appended
 
 NAME = "equal_area_10.0deg"
 

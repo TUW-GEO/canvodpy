@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 import xarray as xr
 import zarr
-from _helpers import new_gnss_store, new_vod_store, write_appended
+from _helpers import new_gnss_store, new_vod_store
 
 from canvod.config.models import (
     PREPROCESSING_ATTR,
@@ -34,6 +34,7 @@ from canvod.store.prepare import (
     GroupVariablesMismatchError,
 )
 from canvod.store.store import GROUP_WIDE_ACTION
+from canvod.store.testing import write_appended
 
 _SIDS = ["G01|L1|C", "G02|L1|C"]
 _STEP = {"op": "grid_assign", "settings": {"grid_type": "equal_area"}, "result": {}}

@@ -31,8 +31,9 @@ from _helpers import (  # noqa: E402
     GROUP,
     _array_checksum,
     make_synthetic_dataset,
-    write_appended,
 )
+
+from canvod.store.testing import write_appended  # noqa: E402
 
 
 def build_store(store_path: Path) -> dict:

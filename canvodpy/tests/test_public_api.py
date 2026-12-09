@@ -310,11 +310,16 @@ class TestAPIExports:
 
     def test_all_leaves_out_the_removed_names(self):
         """The stubs of v2.0.0 are importable but not exported."""
-        import canvodpy
+        from canvodpy import (  # noqa: F401
+            FluentWorkflow,
+            VODWorkflow,
+            __all__,
+            read_rinex,
+            workflow,
+        )
 
         removed = {"FluentWorkflow", "VODWorkflow", "workflow", "read_rinex"}
-        assert removed.isdisjoint(canvodpy.__all__)
-        assert all(hasattr(canvodpy, name) for name in removed)
+        assert removed.isdisjoint(__all__)
 
 
 class TestConfigurationCompatibility:

@@ -7,8 +7,6 @@ canopy and reference receivers across multiple dates.
 from canvod.readers.gnss_specs.constants import RINEX_OBS_GLOB_PATTERNS
 from canvod.utils.tools import removed
 
-DATE_DIR_LEN = 5
-
 #: Files that make a directory count as holding GNSS data: RINEX and
 #: Septentrio short names, canonical canVOD names, and their compressed forms.
 _GNSS_FILE_GLOBS: tuple[str, ...] = (
