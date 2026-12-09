@@ -651,7 +651,13 @@ def write_metadata(
         If the store already has repository metadata, or another run
         committed its creation first. A store on S3 has no commit lock, so
         two runs may both find it without metadata; the creation commit
-        does not rebase, so only one of them creates it (#358).
+        does not rebase, so only one of them creates it (#358). A commit
+        that came first but created nothing, such as a rewrite of the
+        manifests, doesn't count: the creation is tried again, up to
+        :data:`CONFLICT_TRIES` times.
+    icechunk.ConflictError
+        If other commits still came first after :data:`CONFLICT_TRIES`
+        tries.
     ValueError
         If ``metadata`` lacks a fixed field (build it with
         ``collect_metadata``), or a field breaks a rule of its standard
@@ -687,28 +693,37 @@ def write_metadata(
             )
             raise StoreCreatedByAnotherRunError(msg)
         repository = repository_metadata.model_dump(mode="json")
-        session = repo.writable_session(branch)
-        root = zarr.open_group(session.store, mode="a")
         created_meanwhile = (
             f"Another run created the store at {store_path} first; nothing "
             "was committed."
         )
-        if REPOSITORY_METADATA_ATTR in root.attrs:
-            # Committed, but its repository metadata is not written yet.
-            raise StoreCreatedByAnotherRunError(created_meanwhile)
-        try:
-            snapshot_id = commit_with_rebase(
-                session,
-                "Write store metadata",
-                store_path=store_path,
-                config=metadata.config,
-                repository=repository,
-                rebase=False,
-            )
-        except icechunk.ConflictError as exc:
-            raise StoreCreatedByAnotherRunError(created_meanwhile) from exc
-        repo.set_metadata(repository)
-        return snapshot_id
+        for retry in range(CONFLICT_TRIES):
+            session = repo.writable_session(branch)
+            root = zarr.open_group(session.store, mode="a")
+            if REPOSITORY_METADATA_ATTR in root.attrs:
+                # Committed, but its repository metadata is not written yet.
+                raise StoreCreatedByAnotherRunError(created_meanwhile)
+            try:
+                snapshot_id = commit_with_rebase(
+                    session,
+                    "Write store metadata",
+                    store_path=store_path,
+                    config=metadata.config,
+                    repository=repository,
+                    rebase=False,
+                )
+            except icechunk.ConflictError:
+                # Another commit came first: another run's creation (seen
+                # at the new tip above), or one that creates nothing, such
+                # as a rewrite of the manifests by maintenance (ADR 0026).
+                if retry == CONFLICT_TRIES - 1:
+                    raise
+                wait_after_conflict(retry)
+                continue
+            repo.set_metadata(repository)
+            return snapshot_id
+    msg = "CONFLICT_TRIES must be at least 1"
+    raise AssertionError(msg)
 
 
 def read_metadata(
