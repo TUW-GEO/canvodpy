@@ -234,13 +234,13 @@ def reference_store_group(reference_receiver: str, canopy_receiver: str) -> str:
     return f"{reference_receiver}_{canopy_receiver}"
 
 
-#: File format read by each reader format; ``rinex3_stripped`` reads RINEX 3.
 #: The top-level groups a store keeps for itself: its metadata
 #: (``canvod.store_metadata.RESERVED_GROUP``) and its grids
 #: (``canvod.store.grid_storage.GRIDS_GROUP``). A receiver or VOD analysis
 #: with one of these names would write its group onto them.
 RESERVED_STORE_GROUPS = frozenset({"canvod", "grids"})
 
+#: File format read by each reader format; ``rinex3_stripped`` reads RINEX 3.
 _FILE_FORMAT: dict[str, str] = {"rinex3_stripped": "rinex3"}
 
 #: Reader formats of canvodpy itself; plugins add more (:func:`reader_formats`).

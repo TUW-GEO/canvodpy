@@ -97,18 +97,43 @@ def store_grid(
     >>> snapshot_id = store_grid(grid, my_store, grid_name('equal_area', 2.0))
 
     """
+    snapshot_id = _write_grid(
+        grid, store, grid_name, branch=branch, config=config, keep_stored=False
+    )
+    assert snapshot_id is not None
+    return snapshot_id
+
+
+def _write_grid(
+    grid: GridData,
+    store: MyIcechunkStore,
+    grid_name: str,
+    *,
+    branch: str,
+    config: Any,
+    keep_stored: bool,
+) -> str | None:
+    """Write ``grid`` to ``grids/<grid_name>`` in a commit of its own.
+
+    The store is checked in the writing session: a grid committed before
+    it opened is seen there, one committed after makes the commit conflict.
+    A stored grid is kept with ``keep_stored`` (``None`` is returned), and
+    is never replaced while a data group holds its cell IDs.
+    """
     from icechunk.xarray import to_icechunk
 
     group_path = f"{GRIDS_GROUP}/{grid_name}"
-    if grid_stored(store, grid_name, branch):
-        users = _groups_with_cells(store, grid_name, branch)
-        if users:
-            msg = (
-                f"The store's grid {grid_name} is not replaced: the groups "
-                f"{users} hold {CELL_ID_PREFIX}{grid_name}, which refer to it"
-            )
-            raise ValueError(msg)
     with store.writable_session(branch) as session:
+        if _grid_in(session.store, grid_name):
+            if keep_stored:
+                return None
+            users = _groups_with_cells(session.store, grid_name)
+            if users:
+                msg = (
+                    f"The store's grid {grid_name} is not replaced: the groups "
+                    f"{users} hold {CELL_ID_PREFIX}{grid_name}, which refer to it"
+                )
+                raise ValueError(msg)
         to_icechunk(grid_to_dataset(grid), session, group=group_path, mode="w")
         snapshot_id = commit_with_rebase(
             session,
@@ -127,29 +152,31 @@ def store_grid(
     return snapshot_id
 
 
+def _grid_in(zarr_store: Any, grid_name: str) -> bool:
+    """Whether ``zarr_store`` (a session's store) holds the grid."""
+    try:
+        root = zarr.open_group(zarr_store, mode="r")
+    except FileNotFoundError, GroupNotFoundError:
+        return False
+    return f"{GRIDS_GROUP}/{grid_name}" in root
+
+
 def grid_stored(store: MyIcechunkStore, grid_name: str, branch: str = "main") -> bool:
     """Whether the store holds the grid ``grid_name`` on ``branch``."""
     with store.readonly_session(branch) as session:
-        try:
-            root = zarr.open_group(session.store, mode="r")
-        except FileNotFoundError, GroupNotFoundError:
-            return False
-        return f"{GRIDS_GROUP}/{grid_name}" in root
+        return _grid_in(session.store, grid_name)
 
 
-def _groups_with_cells(
-    store: MyIcechunkStore, grid_name: str, branch: str = "main"
-) -> list[str]:
-    """The data groups that hold ``cell_id_<grid_name>``."""
+def _groups_with_cells(zarr_store: Any, grid_name: str) -> list[str]:
+    """The data groups of ``zarr_store`` that hold ``cell_id_<grid_name>``."""
     variable = f"{CELL_ID_PREFIX}{grid_name}"
-    with store.readonly_session(branch) as session:
-        root = zarr.open_group(session.store, mode="r")
-        return [
-            group
-            for group in data_groups(session.store)
-            if isinstance(member := root[group], zarr.Group)
-            and variable in set(member.array_keys())
-        ]
+    root = zarr.open_group(zarr_store, mode="r")
+    return [
+        group
+        for group in data_groups(zarr_store)
+        if isinstance(member := root[group], zarr.Group)
+        and variable in set(member.array_keys())
+    ]
 
 
 def write_grid_once(
@@ -165,8 +192,9 @@ def write_grid_once(
     The grid goes into a commit of its own, before the data: the writes of
     a run's data, in parallel sessions merged afterwards, then never touch
     the grid. Two runs that start on a store without the grid may both
-    write it: the second commit then conflicts, finds the grid stored by
-    the first, and goes on.
+    write it: the second finds the grid in its writing session, or its
+    commit conflicts and it finds the grid then; either way it goes on and
+    replaces nothing.
 
     Returns
     -------
@@ -176,7 +204,9 @@ def write_grid_once(
     if grid_stored(store, grid_name, branch):
         return None
     try:
-        return store_grid(grid, store, grid_name, branch=branch, config=config)
+        return _write_grid(
+            grid, store, grid_name, branch=branch, config=config, keep_stored=True
+        )
     except icechunk.ConflictError, icechunk.RebaseFailedError:
         if grid_stored(store, grid_name, branch):
             return None

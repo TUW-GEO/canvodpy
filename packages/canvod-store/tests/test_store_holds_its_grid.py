@@ -87,14 +87,38 @@ def test_a_run_without_grid_assignment_writes_no_grid(store) -> None:
 def test_a_grid_another_run_wrote_meanwhile_is_kept(store, monkeypatch) -> None:
     grid = create_hemigrid("equal_area", angular_resolution=10.0)
     # The other run's commit lands between this run's check and its commit.
-    real_store_grid = grid_storage.store_grid
+    real_write_grid = grid_storage._write_grid
 
-    def racing_store_grid(*args, **kwargs):
-        real_store_grid(grid, store, NAME)
+    def racing_write_grid(*args, **kwargs):
+        real_write_grid(
+            grid, store, NAME, branch="main", config=None, keep_stored=False
+        )
         raise icechunk.ConflictError("simulated")  # ty: ignore[call-non-callable]
 
-    monkeypatch.setattr(grid_storage, "store_grid", racing_store_grid)
+    monkeypatch.setattr(grid_storage, "_write_grid", racing_write_grid)
     assert write_grid_once(grid, store, NAME) is None
+
+
+def test_a_grid_and_cells_another_run_wrote_meanwhile_are_kept(
+    store, monkeypatch
+) -> None:
+    # After this run found no grid, the other run committed the grid and
+    # data assigned to it: this run goes on and replaces nothing.
+    real_grid_stored = grid_storage.grid_stored
+
+    def other_run_commits_first(*args, **kwargs):
+        stored = real_grid_stored(*args, **kwargs)
+        store_grid(create_hemigrid("equal_area", angular_resolution=10.0), store, NAME)
+        ds = make_synthetic_dataset(0)
+        ds[f"cell_id_{NAME}"] = xr.full_like(ds["S1C"], 3.0, dtype=float)
+        store.write_initial_group(ds, "canopy_01")
+        monkeypatch.setattr(grid_storage, "grid_stored", real_grid_stored)
+        return stored
+
+    monkeypatch.setattr(grid_storage, "grid_stored", other_run_commits_first)
+    other = create_hemigrid("equal_angle", angular_resolution=10.0)
+    assert write_grid_once(other, store, NAME) is None
+    assert load_grid(store, NAME).grid_type == "equal_area"
 
 
 def test_the_grids_are_no_data_groups(store) -> None:
