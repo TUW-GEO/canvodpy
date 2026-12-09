@@ -147,9 +147,10 @@ def test_a_store_in_the_current_form_is_not_moved(tmp_path, settings):
 def test_a_root_copy_put_back_to_the_old_form_is_refused(tmp_path):
     """After the move, a root group in the old form is refused again.
 
-    canvodpy 1.x doesn't know the current form: a 1.x install committing
-    to a moved store would write a root copy in the form 2.0.0. Only the
-    move's own commit may change the form of the root copy.
+    canvodpy 1.0.0 and 1.1.0 stop before committing to a moved store (no
+    root summary to check against); a root copy in the form 2.0.0 written
+    any other way is refused. Only the move's own commit may change the
+    form of the root copy.
     """
     path = _old_form_store(tmp_path)
     settings = _settings(tmp_path)
@@ -159,7 +160,7 @@ def test_a_root_copy_put_back_to_the_old_form_is_refused(tmp_path):
     root = zarr.open_group(session.store, mode="a")
     old = {**repo.get_metadata(), "metadata_version": FORM_2}
     root.attrs.put({**dict(root.attrs), **root_copy(old)})
-    session.commit("Root copy, as canvodpy 1.x committed it (test)")
+    session.commit("Root copy in the form 2.0.0 (test)")
     tip = repo.lookup_branch("main")
 
     with pytest.raises(ValueError, match="differs from its repository metadata"):

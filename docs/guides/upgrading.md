@@ -26,6 +26,10 @@ the rest of the page lists what changed, what is deprecated and what is new.
     commit per store, and leaves the data as they are. Stores on S3 are
     moved the same way.
 
+    Upgrade every machine that writes to a store before you move it.
+    canVODpy 1.x can't commit to a moved store: its commit stops with
+    `KeyError: 'temporal'` and leaves the store unchanged.
+
 ---
 
 ## Before your first run
