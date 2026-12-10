@@ -23,13 +23,36 @@ the rest of the page lists what changed, what was
     data, so that runs on several machines can commit to one store
     ([ADR 0026](../adr/0026-concurrent-runs.md)). A v2.0.0 run refuses a
     store written by canVODpy 1.x and names the same command,
-    `canvodpy store migrate SITE`. For a 1.x store it takes one step, one
-    commit per store, and leaves the data as they are. Stores on S3 are
-    moved the same way.
+    `canvodpy store migrate SITE`. For a 1.x store it takes one or two
+    steps, one commit each, and leaves the data as they are. Stores on S3
+    are moved the same way.
 
     Upgrade every machine that writes to a store before you move it.
     canVODpy 1.x can't commit to a moved store: its commit stops with
     `KeyError: 'temporal'` and leaves the store unchanged.
+
+!!! warning "Stores with `sids.mode: all` keep the signals they hold"
+
+    `sids.mode: all`, the default, keeps every signal of the global list,
+    and v2.0.0 adds signals to it: 5013 SIDs instead of 4429
+    ([Supported signals](../packages/readers/signals.md)). A store keeps
+    the SID labels of a group once for all its data, so a run with the
+    longer list would be refused at its first write. `canvodpy store
+    migrate SITE` therefore records the SIDs such a store holds as
+    `sids.mode: custom` (step 4 below). After it, copy the `sids` section
+    of the store's settings into your settings file:
+
+    ```bash
+    canvodpy config init --from-store <store>
+    ```
+
+    Until you do, a run stops and names this command. The new signals stay
+    out of the store, and a run says which of them a file held
+    (`DroppedSignalsWarning`). To keep them, write to a new store and
+    build it again from the raw files. That also brings back what v1.x
+    dropped without saying so: the satellites R25 to R30, and BeiDou B2I
+    from SBF files. Stores with `sids.mode: preset` or `custom` aren't
+    affected.
 
 ---
 
@@ -85,8 +108,9 @@ canvodpy store migrate SITE
 It shows what it will do, asks once (`--yes` skips the question), and
 then takes the steps the stores need, skipping each one that is done
 already. `--dry-run` shows the steps and changes nothing. A store written
-by canVODpy 1.x takes only the move to group summaries (step 2). A store
-written by canVODpy 0.x takes all of them:
+by canVODpy 1.x takes only the move to group summaries (step 2) and, with
+`sids.mode: all`, the SID list (step 4). A store written by canVODpy 0.x
+takes all of them:
 
 1. **The folders.** A store's folder is named by its kind, `gnss` or
    `vod`, optionally with a suffix (`vod-recompute`,
@@ -106,6 +130,10 @@ written by canVODpy 0.x takes all of them:
    the clock: the variable is removed and the store records
    `fetch_clock: false`. The VOD store records the GNSS store's new
    content-settings hash, so VOD runs go on.
+4. **The SID list.** A GNSS store with `sids.mode: all` records the SIDs
+   its groups hold as `sids.mode: custom` (see the warning at the top of
+   this page). The data stay as they are; the VOD store records the GNSS
+   store's new content-settings hash.
 
 If a step stops, fix the cause and run the command again. The steps of
 each store:
@@ -337,6 +365,16 @@ The rest of the documentation leaves it out.
 - **`grids` and `canvod` are reserved names**: the stores keep their own
   groups under them, so the site settings refuse a receiver or VOD
   analysis named `grids` or `canvod`. Rename it in your settings.
+- **New signals**: the satellites R25 to R30, QZSS L1C/B, the RINEX 4.02
+  codes of GPS and BeiDou, and NavIC L1; SBF files keep BeiDou B2I
+  ([Supported signals](../packages/readers/signals.md)). Stores with
+  `sids.mode: all` keep the signals they hold (see the warning at the top
+  of this page).
+- **GLONASS G1 and G2 cover the P code**: their bandwidths grow from
+  8.3345 to 17.5325 MHz (G1) and from 6.7095 to 15.9075 MHz (G2), so
+  `freq_min` and `freq_max` of every `Rxx|G1|…` and `Rxx|G2|…` SID
+  change. New groups record the new values. Groups written before keep
+  the values they hold, because a run writes only the epochs of its days.
 
 ---
 

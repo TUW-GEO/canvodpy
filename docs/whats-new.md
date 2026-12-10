@@ -7,12 +7,19 @@ description: The changes canVODpy v2.0.0, v1.1.0 and v1.0.0 bring, by area
 
 ## v2.0.0
 
+The release notebook shows each change.
+
+[Open the release notebook](https://molab.marimo.io/github/TUW-GEO/canvodpy/blob/main/release-notes/v2.0.0.py){ .md-button .md-button--primary }
+[View it on GitHub](https://github.com/TUW-GEO/canvodpy/blob/main/release-notes/v2.0.0.py){ .md-button }
+
 !!! warning "Upgrading from 1.x?"
 
     A v2.0.0 run refuses a store written with canVODpy 1.x until
     `canvodpy store migrate SITE` has moved it, and code left over from
     development is removed. [Upgrading](guides/upgrading.md) has the
-    commands, the removed code and settings, and what replaces each.
+    commands, the removed code and settings, and what replaces each. A
+    store with `sids.mode: all` keeps the signals it holds: the migration
+    records them as `sids.mode: custom`.
 
 <div class="grid cards" markdown>
 
@@ -27,6 +34,18 @@ description: The changes canVODpy v2.0.0, v1.1.0 and v1.0.0 bring, by area
       analyses
 
     [:octicons-arrow-right-24: Storage](packages/store/overview.md)
+
+-   :fontawesome-solid-satellite-dish: &nbsp; **Signals**
+
+    ---
+
+    - GLONASS R25 to R30, QZSS L1C/B, NavIC L1, and the RINEX 4.02 codes
+      of GPS and BeiDou: 5013 SIDs instead of 4429
+    - SBF files keep BeiDou B2I
+    - GLONASS G1 and G2 cover the P code
+    - A page written from the code lists every band and code
+
+    [:octicons-arrow-right-24: Supported signals](packages/readers/signals.md)
 
 -   :fontawesome-solid-broom: &nbsp; **Removed code**
 
