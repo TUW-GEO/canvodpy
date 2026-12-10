@@ -339,8 +339,11 @@ The rest of the documentation leaves it out.
   analysis named `grids` or `canvod`. Rename it in your settings.
 - **SBAS satellites from NMEA files get their RINEX names**: NMEA
   numbers 33 to 64 are SBAS PRN 120 to 151, so NMEA 33 is `S20`, as in
-  RINEX and SBF files; 1.x named it `S01`. SBAS signals that a store
-  holds from NMEA files written with 1.x keep the old names.
+  RINEX and SBF files; 1.x named it `S01`. A store that 1.x filled
+  from NMEA files keeps the old names, so new days of the same SBAS
+  satellite go under a different SID (for example `S01` before the
+  upgrade and `S20` after). To join them, rebuild the store from the
+  raw files.
 
 ---
 
