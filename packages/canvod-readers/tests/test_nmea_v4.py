@@ -101,8 +101,21 @@ class TestPrnToSv:
         assert prn_to_sv("GP", 32) == "G32"
 
     def test_sbas_in_gp(self):
-        assert prn_to_sv("GP", 33) == "S01"
-        assert prn_to_sv("GP", 48) == "S16"
+        # NMEA 33-64 are SBAS PRN 120-151 (NMEA + 87); RINEX Snn = PRN - 100.
+        assert prn_to_sv("GP", 33) == "S20"
+        assert prn_to_sv("GP", 36) == "S23"  # EGNOS PRN 123
+        assert prn_to_sv("GP", 64) == "S51"
+
+    def test_sbas_extended_numbering(self):
+        # u-blox "extended" numbering: NMEA 152-158 are SBAS PRN 152-158.
+        assert prn_to_sv("GP", 152) == "S52"
+        assert prn_to_sv("GN", 158) == "S58"
+        assert prn_to_sv("GP", 151) is None
+        assert prn_to_sv("GP", 159) is None
+
+    def test_sbas_in_gn(self):
+        assert prn_to_sv("GN", 33) == "S20"
+        assert prn_to_sv("GN", 49) == "S36"  # EGNOS PRN 136
 
     def test_glonass(self):
         assert prn_to_sv("GL", 1) == "R01"
