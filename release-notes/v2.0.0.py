@@ -101,6 +101,7 @@ def _(mo):
     | BeiDou | `Cxx\|B1C\|S`, `L`, `Z` (B1A); `Cxx\|B3I\|D`, `P`, `Z` (B3A) | RINEX 4.02 |
     | BeiDou | `Cxx\|B2b\|I` from SBF files (B2I) | v1.1 dropped SBF B2I |
     | NavIC | `Ixx\|L1\|D`, `P`, `X` | RINEX 4.02 |
+    | SBAS | RINEX names from NMEA files (NMEA 33 is `S20`) | v1.x named NMEA 33 `S01` |
 
     The GLONASS G1 and G2 bands now cover the P code as well as C/A, so
     `freq_min` and `freq_max` of their SIDs change in new groups. A file's

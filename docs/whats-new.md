@@ -12,9 +12,9 @@ The release notebook shows each change.
 [Open the release notebook](https://molab.marimo.io/github/TUW-GEO/canvodpy/blob/main/release-notes/v2.0.0.py){ .md-button .md-button--primary }
 [View it on GitHub](https://github.com/TUW-GEO/canvodpy/blob/main/release-notes/v2.0.0.py){ .md-button }
 
-!!! warning "Upgrading from 1.x?"
+!!! warning "Upgrading from 0.x or 1.x?"
 
-    A v2.0.0 run refuses a store written with canVODpy 1.x until
+    A v2.0.0 run refuses a store written with canVODpy 0.x or 1.x until
     `canvodpy store migrate SITE` has moved it, and code left over from
     development is removed. [Upgrading](guides/upgrading.md) has the
     commands, the removed code and settings, and what replaces each. A
@@ -42,6 +42,8 @@ The release notebook shows each change.
     - GLONASS R25 to R30, QZSS L1C/B, NavIC L1, and the RINEX 4.02 codes
       of GPS and BeiDou: 5013 SIDs instead of 4429
     - SBF files keep BeiDou B2I
+    - SBAS satellites from NMEA files get their RINEX names (NMEA 33 is
+      `S20`)
     - GLONASS G1 and G2 cover the P code
     - A page written from the code lists every band and code
 

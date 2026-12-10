@@ -8,7 +8,8 @@ Supports:
 - RMC and GGA sentences for epoch timestamps (UTC, converted to GPS time
   with the leap seconds of the date, see ``gnss_specs.leap_seconds``)
 - GGA fixes for the receiver position (``APPROX POSITION X/Y/Z``)
-- PRN-to-RINEX SV mapping per NMEA v4 PRN numbering scheme
+- NMEA satellite numbers to RINEX SVs, SBAS by the u-blox numbering
+  scheme (see ``prn_to_sv``)
 - Checksum validation
 
 Classes:
@@ -160,11 +161,36 @@ UBLOX_SIGNAL_ID_MAP: Final[dict[str, dict[str, tuple[str, str]]]] = {
 }
 
 _GPS_PRN_MAX = 32
-_SBAS_PRN_MAX = 64
+
+# SBAS satellite numbers, from the NMEA satellite numbering scheme of the
+# u-blox F9 HPG 1.32 Interface Description (UBX-22008968, R01, 2022),
+# section 1.5.3, Table 3: NMEA 33-64 are SBAS PRN 120-151 (NMEA number
+# + 87; the GSV field description: "33 = SBAS PRN 120"), and in the
+# "extended" numbering NMEA 152-158 are SBAS PRN 152-158 themselves.
+# RINEX names SBAS satellites Snn with nn = PRN - 100 (RINEX 3.04,
+# section 8.4), so NMEA 33 is S20 and NMEA 158 is S58.
+_SBAS_NMEA_RANGE: Final = range(33, 65)
+_SBAS_NMEA_OFFSET: Final = 87
+_SBAS_NMEA_EXTENDED_RANGE: Final = range(152, 159)
+_SBAS_RINEX_PRN_OFFSET: Final = 100
+
+
+def _sbas_sv(nmea_number: int) -> str | None:
+    """Return the RINEX SV of an NMEA SBAS number, or None outside SBAS."""
+    if nmea_number in _SBAS_NMEA_RANGE:
+        prn = nmea_number + _SBAS_NMEA_OFFSET
+    elif nmea_number in _SBAS_NMEA_EXTENDED_RANGE:
+        prn = nmea_number
+    else:
+        return None
+    return f"S{prn - _SBAS_RINEX_PRN_OFFSET:02d}"
 
 
 def prn_to_sv(talker: str, prn: int) -> str | None:
     """Map an NMEA talker + PRN to a RINEX-style SV identifier.
+
+    SBAS satellites (NMEA 33-64, and 152-158 in u-blox's "extended"
+    numbering) get their RINEX names: NMEA 33 is SBAS PRN 120, ``"S20"``.
 
     Returns
     -------
@@ -175,9 +201,7 @@ def prn_to_sv(talker: str, prn: int) -> str | None:
     if talker == "GP":
         if 1 <= prn <= _GPS_PRN_MAX:
             return f"G{prn:02d}"
-        if _GPS_PRN_MAX < prn <= _SBAS_PRN_MAX:
-            return f"S{prn - _GPS_PRN_MAX:02d}"
-        return None
+        return _sbas_sv(prn)
     if talker == "GL":
         if 1 <= prn <= 32:
             return f"R{prn:02d}"
@@ -195,10 +219,10 @@ def prn_to_sv(talker: str, prn: int) -> str | None:
     if talker == "GN":
         if 1 <= prn <= 32:
             return f"G{prn:02d}"
-        if 33 <= prn <= 64:
-            return f"S{prn - 32:02d}"
         if 65 <= prn <= 96:
             return f"R{prn - 64:02d}"
+        if (sv := _sbas_sv(prn)) is not None:
+            return sv
         if 301 <= prn <= 336:
             return f"E{prn - 300:02d}"
         if 401 <= prn <= 463:

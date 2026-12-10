@@ -375,6 +375,13 @@ The rest of the documentation leaves it out.
   `freq_min` and `freq_max` of every `Rxx|G1|…` and `Rxx|G2|…` SID
   change. New groups record the new values. Groups written before keep
   the values they hold, because a run writes only the epochs of its days.
+- **SBAS satellites from NMEA files get their RINEX names**: NMEA
+  numbers 33 to 64 are SBAS PRN 120 to 151, so NMEA 33 is `S20`, as in
+  RINEX and SBF files; 1.x named it `S01`. A store that 1.x filled
+  from NMEA files keeps the old names, so new days of the same SBAS
+  satellite go under a different SID (for example `S01` before the
+  upgrade and `S20` after). To join them, rebuild the store from the
+  raw files.
 
 ---
 
