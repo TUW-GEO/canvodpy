@@ -517,14 +517,23 @@ migrate the GNSS store first; otherwise the command lists
 calculator and its parameters of each group are recorded in the group's
 attributes (ADR 0019 D2), not in the content settings.
 
-Content settings are never amended, with one exception. A GNSS store
-written with CLK files holds a `clock` variable, and v1.0.0 runs read no
-CLK files by default. `canvodpy store migrate` removes the variable and
-records `fetch_clock: false`; the content settings keep the change under
-`changes`, with the old value, the old hash, who made it and why. The
-site's VOD store then records the GNSS store's new hash, which it accepts
-only if the hash it held is one the GNSS store had before such a change.
-In Python: `drop_clock()` and `follow_gnss_content_hash()` from
+Content settings are never amended, with two exceptions, both made by
+`canvodpy store migrate`:
+
+- A GNSS store written with CLK files holds a `clock` variable, and
+  v1.0.0 runs read no CLK files by default. The command removes the
+  variable and records `fetch_clock: false`.
+- A GNSS store with `sids.mode: all` keeps every SID of the global list
+  of the canvodpy that wrote it, and v2.0.0 adds SIDs to that list. The
+  command records the SIDs the store's groups hold as `sids.mode: custom`,
+  and the data stay as they are
+  ([Upgrading](../../guides/upgrading.md)).
+
+The content settings keep each change under `changes`, with the old
+value, the old hash, who made it and why. The site's VOD store then
+records the GNSS store's new hash, which it accepts only if the hash it
+held is one the GNSS store had before such a change. In Python:
+`drop_clock()`, `pin_sid_list()` and `follow_gnss_content_hash()` from
 `canvod.store_metadata.migration`.
 
 ## List the stores of a directory

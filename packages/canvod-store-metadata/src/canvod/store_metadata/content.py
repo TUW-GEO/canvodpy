@@ -341,6 +341,29 @@ def stored_form(
     return data
 
 
+#: The section of the settings that selects the SIDs. A migration that
+#: changes it to ``mode: custom`` changes the resolved SID list with it.
+SIDS_SECTION = "sids"
+
+
+def _apply_change(content: dict[str, Any], key: str, new: Any) -> Any:
+    """Set one changed value in ``content``; return the value before.
+
+    A change of the :data:`SIDS_SECTION` to ``mode: custom`` sets the
+    resolved SID list to its ``custom_sids``, as a run with that section
+    would resolve it.
+    """
+    if key == GNSS_CONTENT_HASH:
+        old = content.get(GNSS_CONTENT_HASH)
+        content[GNSS_CONTENT_HASH] = new
+        return old
+    old = _get(content["settings"], key)
+    _put(content["settings"], key, new)
+    if key == SIDS_SECTION and isinstance(new, Mapping) and new.get("mode") == "custom":
+        content["resolved_sids"] = list(new.get("custom_sids") or [])
+    return old
+
+
 def changed_content_settings(
     stored: Mapping[str, Any], *, key: str, new: Any, who: str, reason: str
 ) -> dict[str, Any]:
@@ -349,7 +372,8 @@ def changed_content_settings(
     Content settings are never amended: a run with other settings writes to
     a new store. A migration that changes the store's data to fit a new
     value (``canvodpy store migrate`` removes the ``clock`` variable and
-    sets ``fetch_clock`` off) records the value here. The hash is computed
+    sets ``fetch_clock`` off; it pins the SID list of a ``sids.mode: all``
+    store) records the value here. The hash is computed
     again, and :data:`CHANGES_FIELD` keeps the old value and the old hash,
     so a VOD store that recorded the old hash can follow
     (:func:`~.migration.follow_gnss_content_hash`).
@@ -360,12 +384,7 @@ def changed_content_settings(
         A dotted key of the settings, or :data:`GNSS_CONTENT_HASH`.
     """
     content = json.loads(json.dumps(dict(stored), default=str))
-    if key == GNSS_CONTENT_HASH:
-        old = content.get(GNSS_CONTENT_HASH)
-        content[GNSS_CONTENT_HASH] = new
-    else:
-        old = _get(content["settings"], key)
-        _put(content["settings"], key, new)
+    old = _apply_change(content, key, new)
     content["hash"] = settings_hash(
         content["settings"],
         content.get("resolved_sids"),
@@ -404,10 +423,7 @@ def replay_content_changes(
     for change in changes[len(done) :]:
         if change.get("old_hash") != content.get("hash"):
             return dict(before)
-        if change["key"] == GNSS_CONTENT_HASH:
-            content[GNSS_CONTENT_HASH] = change["new"]
-        else:
-            _put(content["settings"], change["key"], change["new"])
+        _apply_change(content, change["key"], change["new"])
         content["hash"] = settings_hash(
             content["settings"],
             content.get("resolved_sids"),
@@ -604,6 +620,15 @@ def mismatch_message(
             "\n  The store was created before canvodpy 1.1.0, which interpolated "
             "the orbits with the Hermite spline: set "
             "processing.aux_data.sp3_interpolation: hermite to continue it."
+        )
+    if any(d.key.startswith(f"{SIDS_SECTION}.") for d in found) and any(
+        change.get("key") == SIDS_SECTION for change in stored.get(CHANGES_FIELD, [])
+    ):
+        lines += (
+            "\n  canvodpy store migrate recorded the SIDs this store holds as "
+            "sids.mode: custom, since sids.mode: all gains SIDs in v2.0.0: "
+            "copy the sids section that canvodpy config init --from-store "
+            "writes into your settings."
         )
     return (
         f"The settings of this run differ from the content settings of the "

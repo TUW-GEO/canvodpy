@@ -83,6 +83,16 @@ unit again only when the rebase fails. Network mounts stay unsupported
 and local stores keep the commit lock; the reason holds in Icechunk
 2.4.1 (concurrent commits on a file system can be lost).
 
+*Amended 2026-12-10 (#728), from v2.0.0.* `sids.mode: all` names no
+list: it means the global list of the canvodpy that writes, and v2.0.0
+adds SIDs to it. A store of `sids.mode: all` would then be refused at
+its first write, since a group keeps its SID labels once for all its
+data. `canvodpy store migrate` records the SIDs such a store holds as
+`sids.mode: custom`, under `changes` like the `fetch_clock` change, so
+the store keeps its data and the meaning of its content settings. The
+alternative, writing the new SIDs into every group, would rewrite all
+data of every store for signals none of them holds.
+
 ## Considered options
 
 - **Record the settings per file and allow differences** (each log-book

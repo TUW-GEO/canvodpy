@@ -219,7 +219,11 @@ and its own. You then have two options:
   another `stores_root_dir`.
 
 There is no option to write anyway. A store's content settings never
-change; to process with other settings, create a new store.
+change; to process with other settings, create a new store. Only
+`canvodpy store migrate` records a change, when a new canVODpy needs it
+for the store to go on: `fetch_clock: false` for a store with a `clock`
+variable, and `sids.mode: custom` for a store of `sids.mode: all`
+([Upgrading](upgrading.md)).
 
 | Content setting | Where |
 | --------------- | ----- |

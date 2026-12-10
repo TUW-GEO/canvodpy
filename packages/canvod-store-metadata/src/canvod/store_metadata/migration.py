@@ -40,6 +40,7 @@ from .content import (
     CONTENT_SETTINGS_FIELD,
     GNSS_CONTENT_HASH,
     RECEIVER_KEYS,
+    SIDS_SECTION,
     VOD_CONTENT_KEYS,
     _put,
 )
@@ -70,6 +71,7 @@ from .schema import (
     validate_existing,
 )
 from .snapshot import RESERVED_GROUP, preview_metadata
+from .summary import _observation_groups
 from .validate import validate_all
 
 _logger = structlog.get_logger(__name__)
@@ -1083,6 +1085,142 @@ def drop_clock(
         commit_id = commit_with_rebase(
             session,
             f"Remove the '{CLOCK_VARIABLE}' variable; record fetch_clock: false",
+            store_path=store_path,
+            config=config,
+            repository=updated,
+        )
+        repo.set_metadata(updated)
+        return commit_id
+
+
+def _sids_section(repository: Mapping[str, Any]) -> Mapping[str, Any]:
+    settings = (repository.get(CONTENT_SETTINGS_FIELD) or {}).get("settings") or {}
+    return settings.get(SIDS_SECTION) or {}
+
+
+def _stored_sids(root: zarr.Group) -> dict[str, list[str]]:
+    """The ``sid`` labels of each observation group that has them."""
+    found = {}
+    for name, group in _observation_groups(root).items():
+        array = group.get("sid")
+        if isinstance(array, zarr.Array):
+            found[name] = [str(v) for v in np.asarray(array[...])]
+    return found
+
+
+def _one_sid_list(
+    store_path: StoreLocation, groups: Mapping[str, list[str]]
+) -> list[str]:
+    lists = {tuple(sids) for sids in groups.values()}
+    if len(lists) > 1:
+        sizes = ", ".join(
+            f"{name}: {len(sids)}" for name, sids in sorted(groups.items())
+        )
+        msg = (
+            f"The groups of the store at {store_path} hold different SID "
+            f"lists ({sizes}), so no one list can be recorded for sids.mode: "
+            "custom. Write to a new store."
+        )
+        raise ValueError(msg)
+    return list(next(iter(lists)))
+
+
+def sids_to_pin(
+    store_path: StoreLocation | Path | str, branch: str = "main"
+) -> list[str] | None:
+    """The SID list :func:`pin_sid_list` records, or ``None`` if none.
+
+    ``None``: the store is not a GNSS store with content settings of
+    ``sids.mode: all``, or no group holds SIDs yet.
+
+    Raises
+    ------
+    ValueError
+        If the groups hold different SID lists.
+    """
+    store_path = store_location(store_path)
+    repository = open_repository(store_path).get_metadata() or {}
+    if repository.get("identity", {}).get("store_type") != "gnss_store":
+        return None
+    if _sids_section(repository).get("mode") != "all":
+        return None
+    groups = _stored_sids(_root_group(store_path, branch))
+    if not groups:
+        return None
+    return _one_sid_list(store_path, groups)
+
+
+def pin_sid_list(
+    store_path: StoreLocation | Path | str,
+    *,
+    who: str,
+    config: Any = None,
+    branch: str = "main",
+) -> str | None:
+    """Record the SIDs a ``sids.mode: all`` store holds as ``sids.mode: custom``.
+
+    ``sids.mode: all`` keeps every SID of the global list, and the list of
+    the canvodpy that writes. v2.0.0 adds SIDs to it (#711), and a group
+    keeps its SID labels once for all its data: a run with the longer list
+    is refused at its first write (``GroupCoordinatesMismatchError``). This
+    records ``sids.mode: custom`` with the SIDs the groups hold, in the
+    content settings, with the old value and hash
+    (:func:`~.content.changed_content_settings`); every v1.x global list
+    is part of the v2.0.0 one. The data stay as they are. Runs then need
+    the same ``sids`` section (``canvodpy config init --from-store``
+    writes it).
+
+    Parameters
+    ----------
+    who
+        Who migrates the store, e.g. ``"NFB"``.
+    config
+        The settings recorded in the commit metadata; ``None`` loads them.
+
+    Returns
+    -------
+    str or None
+        Snapshot ID of the commit, or ``None`` if there was nothing to do
+        (:func:`sids_to_pin`).
+
+    Raises
+    ------
+    ValueError
+        If ``who`` is blank, or the groups hold different SID lists.
+    """
+    from .content import changed_content_settings
+
+    who = check_who(who)
+    store_path = store_location(store_path)
+    with commit_lock(store_path):
+        repo = open_repository(store_path)
+        repository = repo.get_metadata() or {}
+        if repository.get("identity", {}).get("store_type") != "gnss_store":
+            return None
+        section = _sids_section(repository)
+        if section.get("mode") != "all":
+            return None
+        session = repo.writable_session(branch)
+        groups = _stored_sids(zarr.open_group(session.store, mode="r"))
+        if not groups:
+            return None
+        sids = _one_sid_list(store_path, groups)
+        updated = {
+            **repository,
+            CONTENT_SETTINGS_FIELD: changed_content_settings(
+                repository[CONTENT_SETTINGS_FIELD],
+                key=SIDS_SECTION,
+                new={**section, "mode": "custom", "preset": None, "custom_sids": sids},
+                who=who,
+                reason=(
+                    "canvodpy v2.0.0 adds SIDs to the list of sids.mode: all; "
+                    f"the store keeps the {len(sids)} SIDs its groups hold"
+                ),
+            ),
+        }
+        commit_id = commit_with_rebase(
+            session,
+            f"Record sids.mode: custom with the {len(sids)} SIDs the store holds",
             store_path=store_path,
             config=config,
             repository=updated,
