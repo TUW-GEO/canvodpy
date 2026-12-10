@@ -1709,10 +1709,12 @@ def migrate_command(
         raise typer.Exit(1)
 
     steps = {kind: _migration_steps(kind, path) for kind, path in now.items()}
-    # The VOD store follows a GNSS hash that the clock step changes now, or
-    # that a run stopped before the VOD store followed changed already.
-    clock_changes = any("fetch_clock" in step for step in steps["gnss"])
-    follow = (clock_changes and _has_content_settings(now["vod"])) or (
+    # The VOD store follows a GNSS hash that the clock or SID step changes
+    # now, or that a run stopped before the VOD store followed changed already.
+    content_changes = any(
+        "fetch_clock" in step or PIN_STEP in step for step in steps["gnss"]
+    )
+    follow = (content_changes and _has_content_settings(now["vod"])) or (
         gnss_content_hash_behind(now["vod"], now["gnss"])
     )
     if follow:
@@ -1946,6 +1948,7 @@ def _refused_ids(stores: dict[str, Path], now: dict[str, Path]) -> list[str]:
 
 
 FOLLOW_STEP = "record the GNSS store's new content-settings hash"
+PIN_STEP = "record sids.mode: custom"
 
 
 def _values_due(path: Path, set_values: list[str] | None) -> list[str] | None:
@@ -1983,7 +1986,7 @@ def _migration_steps(kind: str, path: Path) -> list[str]:
     """What the migration does to the store now at ``path``."""
     from canvod.store.migrate_layout import NOTHING, plan_layout_migration
     from canvod.store_metadata import open_repository, store_exists
-    from canvod.store_metadata.migration import clock_to_drop
+    from canvod.store_metadata.migration import clock_to_drop, sids_to_pin
 
     if not store_exists(path):
         return []
@@ -2009,6 +2012,16 @@ def _migration_steps(kind: str, path: Path) -> list[str]:
             )
         elif groups is not None:
             steps.append("record fetch_clock: false (no group holds 'clock')")
+        try:
+            sids = sids_to_pin(path)
+        except ValueError as exc:  # shown, and raised again when the step runs
+            steps.append(f"{PIN_STEP}: {exc}")
+        else:
+            if sids:
+                steps.append(
+                    f"{PIN_STEP} with the {len(sids)} SIDs it holds "
+                    "(sids.mode: all gains SIDs in v2.0.0)"
+                )
     if not repository:
         steps.append("write groups not made of day blocks again (checked then)")
     else:
@@ -2056,7 +2069,7 @@ def _migrate_store(
     set_values: list[str] | None,
     config: object,
 ) -> None:
-    from canvod.store_metadata.migration import drop_clock
+    from canvod.store_metadata.migration import drop_clock, pin_sid_list
 
     _move_form(site, kind, config)
     _migrate_metadata(
@@ -2073,6 +2086,12 @@ def _migrate_store(
         if drop_clock(path, who=_who(), config=config):
             console.print(
                 "[canvod.ok]✓ Removed the clock variable; fetch_clock: false[/canvod.ok]"
+            )
+        if pin_sid_list(path, who=_who(), config=config):
+            console.print(
+                "[canvod.ok]✓ Recorded sids.mode: custom with the SIDs the store "
+                "holds. Copy the sids section from canvodpy config init "
+                "--from-store into your settings[/canvod.ok]"
             )
     _migrate_layout(site, kind, yes=True)
 

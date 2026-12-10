@@ -9,7 +9,7 @@ canvod-store (`{group}/metadata/table`).
 | Path (under `src/canvod/store_metadata/`) | What |
 |---|---|
 | `schema.py` | The metadata models: `RepositoryMetadata` in Icechunk's repository metadata, `StoreMetadata` as read from one snapshot (repository metadata, snapshot summary and commit metadata); the old root attribute `canvod_metadata` only in snapshots from before ADR 0014 |
-| `amend.py`, `migration.py` | `amend_metadata` (amendable fields, with a reason), `migrate_metadata` (stores from before ADR 0014), `migrate_content_settings` (stores from before ADR 0019) and `move_to_group_summaries` (stores in the form before ADR 0026); `canvodpy store migrate` runs every step a store needs |
+| `amend.py`, `migration.py` | `amend_metadata` (amendable fields, with a reason), `migrate_metadata` (stores from before ADR 0014), `migrate_content_settings` (stores from before ADR 0019), `move_to_group_summaries` (stores in the form before ADR 0026), `drop_clock` and `pin_sid_list` (the two changes of content settings a migration makes, recorded under `changes`); `canvodpy store migrate` runs every step a store needs |
 | `content.py` | Content settings (ADR 0019): which settings count (`CONTENT_KEYS`, `VOD_CONTENT_KEYS`, `RECEIVER_KEYS`), their stored form (`stored_form`, with `gnss_content_hash` for a VOD store), the key-by-key comparison (`differences`, `check_content_settings`) and the GNSS-hash check (`check_gnss_hash`) |
 | `identity.py` | Store id, UUID, naming authority and catalog link of a new store |
 | `collectors.py` | `collect_metadata`: fills the model from settings, dataset and environment |

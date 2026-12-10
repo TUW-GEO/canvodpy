@@ -372,3 +372,31 @@ def test_the_single_step_commands_warn_and_still_work(tmp_path, command):
 
     assert result.exit_code == 0, result.output
     assert "already" in _text(result)
+
+
+# ── Stores of sids.mode: all keep the SIDs they hold (#728) ─────────────────
+
+
+def test_a_store_of_sids_mode_all_records_the_sids_it_holds(tmp_path):
+    from canvod.store_metadata import read_repository_metadata
+
+    config_dir = tmp_path / "config"
+    stores_root = tmp_path / "stores"
+    _write_config(config_dir, stores_root)
+    path = config_dir / "canvod-settings.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["sids"] = {"mode": "all"}
+    path.write_text(yaml.safe_dump(data))
+    loader_module.load_config.cache_clear()
+    _write_old_form_store(stores_root / "TestSite" / "rinex")
+    _add_log_book(stores_root / "TestSite" / "rinex")
+    gnss = stores_root / "TestSite" / "gnss"
+
+    result = _migrate(config_dir)
+
+    assert result.exit_code == 0, result.output
+    assert "Recorded sids.mode: custom" in _text(result)
+    content = read_repository_metadata(gnss)["content_settings"]
+    assert content["settings"]["sids"]["mode"] == "custom"
+    assert content["resolved_sids"] == content["settings"]["sids"]["custom_sids"]
+    assert content["resolved_sids"]
