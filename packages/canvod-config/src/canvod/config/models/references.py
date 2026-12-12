@@ -22,7 +22,12 @@ class FundingRef(_StrictModel):
         None, description="ROR identifier of the funding organization"
     )
     grant_number: str | None = Field(None, description="Grant number")
-    award_title: str | None = Field(None, description="Title of the grant")
+    award_title: str | None = Field(
+        None,
+        description=(
+            "Title of the grant; the stores name it as their project (ACDD 'project')"
+        ),
+    )
 
 
 class ReferencesConfig(_StrictModel):

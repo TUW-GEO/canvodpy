@@ -55,6 +55,26 @@ ACDD_RECOMMENDED = (
     "time_coverage_resolution",
 )
 
+#: ACDD 1.3 recommended attributes a store never holds, and why (#536).
+#: They are not listed as recommendations: no setting could fill them.
+ACDD_LEFT_OUT = {
+    "history": (
+        "the history of a store is its commit log (ADR 0014), which "
+        "`canvodpy store log` shows; a copy in an attribute would grow with "
+        "every commit"
+    ),
+    "processing_level": (
+        "a level means something only in the level scheme of a data center, "
+        "and canVODpy follows none"
+    ),
+    "comment": "everything a store says about itself has its own attribute",
+    "geospatial_bounds_vertical_crs": (
+        "the site's height, when the settings give it, is part of "
+        "`geospatial_bounds_crs` (EPSG:4979, 3D), and ACDD forbids a vertical "
+        "CRS next to a 3D one"
+    ),
+}
+
 #: The ACDD 1.3 values of a variable's ``coverage_content_type``.
 COVERAGE_CONTENT_TYPES = (
     "image",
@@ -75,6 +95,11 @@ _ACDD_SOURCE = {
     "creator_url": "creator.website",
     "publisher_name": "publisher.name",
     "publisher_url": "publisher.url",
+    "publisher_email": "publisher.email",
+    "project": "references.funding[].award_title",
+    "acknowledgement": "references.funding",
+    "geospatial_bounds": "spatial.geospatial_lat and spatial.geospatial_lon",
+    "geospatial_bounds_crs": "spatial.geospatial_lat and spatial.geospatial_lon",
     "geospatial_lat_min": "spatial.geospatial_lat",
     "geospatial_lat_max": "spatial.geospatial_lat",
     "geospatial_lon_min": "spatial.geospatial_lon",
@@ -163,7 +188,8 @@ def validate_acdd(metadata: StoreMetadata, *, recommended: bool = True) -> list[
     """Check the root attributes against the ACDD 1.3 global attributes.
 
     A missing highly recommended attribute is a failure; a missing
-    recommended one is listed with ``recommended=True``.
+    recommended one is listed with ``recommended=True``, except those in
+    ``ACDD_LEFT_OUT``, which no store holds.
     """
     try:
         attrs = root_attributes(metadata)
@@ -178,7 +204,7 @@ def validate_acdd(metadata: StoreMetadata, *, recommended: bool = True) -> list[
         issues += [
             f"[recommended] {_acdd_issue(name, 'recommended')}"
             for name in ACDD_RECOMMENDED
-            if attrs.get(name) in (None, "")
+            if name not in ACDD_LEFT_OUT and attrs.get(name) in (None, "")
         ]
     return issues
 

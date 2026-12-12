@@ -53,7 +53,13 @@ recipes run these from the command line (`just metadata-show <store>`,
   copy: it passes `form_before`, and `check_root_copy` accepts the old
   form only then, so a root copy put back to an older form is refused
   after the move; canvodpy 1.x can't commit to a moved store at all). Tests make a store in the old
-  form with `testing.write_form_2`.
+  form with `testing.write_form_2`. The root attributes the form 3.0.0
+  added (`ROOT_COPY_KEYS_SINCE_3`, #536) may be missing only before that
+  commit; a new root attribute in a later form needs its own such list.
+- The ACDD recommended attributes no store holds are `ACDD_LEFT_OUT`
+  (`validate.py`), each with its reason; `validate_acdd` never lists
+  them. Every other recommendation must be one a setting or the data can
+  fill.
 - A GNSS store's content settings (ADR 0019) are a fixed field of its
   repository metadata, written when the store is created; only a receiver
   added by amendment adds its own entry. `ensure_store_metadata` (when a

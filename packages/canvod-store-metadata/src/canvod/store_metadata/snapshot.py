@@ -18,9 +18,12 @@ ADR 0014: each commit carries
 from __future__ import annotations
 
 import copy as copy_module
+import functools
 import json
+import re
 from collections.abc import Callable, Collection, Mapping
 from datetime import UTC, datetime
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
@@ -92,7 +95,14 @@ _ROOT_COPY_KEYS = (
     "institution",
     "publisher_name",
     "publisher_url",
+    "publisher_email",
     "publisher_type",
+    "project",
+    "acknowledgement",
+    "source",
+    "standard_name_vocabulary",
+    "geospatial_bounds",
+    "geospatial_bounds_crs",
     "geospatial_lat_min",
     "geospatial_lat_max",
     "geospatial_lon_min",
@@ -117,6 +127,18 @@ _ROOT_COPY_KEYS = (
     _METADATA_KEY,
 )
 
+#: Root attributes the form 3.0.0 added (#536): a store in an older form
+#: lacks them until the commit that moves it writes them.
+ROOT_COPY_KEYS_SINCE_3 = (
+    "publisher_email",
+    "project",
+    "acknowledgement",
+    "source",
+    "standard_name_vocabulary",
+    "geospatial_bounds",
+    "geospatial_bounds_crs",
+)
+
 
 def _acdd_type(value: str | None) -> str | None:
     """The ACDD word for a creator or publisher type.
@@ -127,6 +149,81 @@ def _acdd_type(value: str | None) -> str | None:
     if value is None:
         return None
     return ACDD_TYPES.get(value, value)
+
+
+@functools.cache
+def standard_name_vocabulary() -> str:
+    """The CF standard name table the data's ``standard_name`` values come from.
+
+    The version of the table vendored in ``standards/``, which the tests
+    check every ``standard_name`` the readers and the VOD calculators
+    write against (ACDD 1.3, section 3.2, ``standard_name_vocabulary``:
+    https://wiki.esipfed.org/Attribute_Convention_for_Data_Discovery_1-3).
+    """
+    header = (
+        resources.files("canvod.store_metadata")
+        .joinpath("standards/cf_standard_names_v95.txt")
+        .read_text()
+        .splitlines()[0]
+    )
+    version = re.search(r"Table version (\d+)", header)
+    if version is None:
+        msg = f"The vendored CF standard name table names no version: {header!r}"
+        raise ValueError(msg)
+    return f"CF Standard Name Table v{version[1]}"
+
+
+def _source(identity: Mapping[str, Any]) -> str:
+    """What the store's data were produced from (ACDD and CF ``source``)."""
+    fmt = identity["source_format"]
+    if identity["store_type"] == "gnss_store":
+        return f"GNSS receiver observations read from {fmt} files by canVODpy"
+    if identity["store_type"] == "vod_store":
+        return (
+            f"VOD computed by canVODpy with the {fmt} calculator from GNSS "
+            "receiver observations"
+        )
+    return fmt
+
+
+def _projects(funding: list[dict[str, Any]]) -> str | None:
+    """ACDD ``project``: the award titles of the funding, comma-separated."""
+    titles = [f["award_title"] for f in funding if f.get("award_title")]
+    return ", ".join(titles) or None
+
+
+def _acknowledgement(funding: list[dict[str, Any]]) -> str | None:
+    """ACDD ``acknowledgement``: the funders, with their grant numbers."""
+    parts = [
+        f"{f['funder']} (grant {f['grant_number']})"
+        if f.get("grant_number")
+        else f["funder"]
+        for f in funding
+    ]
+    return f"Funded by {'; '.join(parts)}." if parts else None
+
+
+def _bounds(spatial: Mapping[str, Any]) -> dict[str, str]:
+    """ACDD ``geospatial_bounds`` of the site, a point, and its CRS.
+
+    ACDD 1.3, section 3.2: OGC WKT, in the order of the CRS axes; EPSG:4326
+    and its 3D form EPSG:4979 take latitude, then longitude (then the
+    height above the WGS84 ellipsoid, which ``altitude_m`` holds). With a 3D
+    CRS, ACDD forbids ``geospatial_bounds_vertical_crs``.
+    """
+    lat, lon = spatial.get("geospatial_lat"), spatial.get("geospatial_lon")
+    if lat is None or lon is None:
+        return {}
+    alt = spatial.get("geospatial_alt_m")
+    if alt is None:
+        return {
+            "geospatial_bounds": f"POINT ({lat} {lon})",
+            "geospatial_bounds_crs": "EPSG:4326",
+        }
+    return {
+        "geospatial_bounds": f"POINT Z ({lat} {lon} {alt})",
+        "geospatial_bounds_crs": "EPSG:4979",
+    }
 
 
 def _acdd_keywords(keywords: list[str]) -> str | None:
@@ -245,6 +342,7 @@ def root_copy(repository: dict[str, Any]) -> dict[str, Any]:
     publisher = repository.get("publisher", {})
     spatial = repository["spatial"]
     instruments = repository.get("instruments", {})
+    funding = repository.get("references", {}).get("funding", [])
     lat, lon = spatial.get("geospatial_lat"), spatial.get("geospatial_lon")
     alt = spatial.get("geospatial_alt_m")
 
@@ -265,7 +363,13 @@ def root_copy(repository: dict[str, Any]) -> dict[str, Any]:
         "institution": creator.get("institution"),
         "publisher_name": publisher.get("name"),
         "publisher_url": publisher.get("url"),
+        "publisher_email": publisher.get("email"),
         "publisher_type": _acdd_type(publisher.get("type")),
+        "project": _projects(funding),
+        "acknowledgement": _acknowledgement(funding),
+        "source": _source(identity),
+        "standard_name_vocabulary": standard_name_vocabulary(),
+        **_bounds(spatial),
         "geospatial_lat_min": lat,
         "geospatial_lat_max": lat,
         "geospatial_lon_min": lon,
@@ -357,7 +461,9 @@ def check_root_copy(
     be the ones derived from it. ``form_before`` is set only by the commit
     that moves the store from that form to the current one
     (:func:`~canvod.store_metadata.migration.move_to_group_summaries`):
-    the root copy's ``metadata_version`` may then be ``form_before``.
+    the root copy's ``metadata_version`` may then be ``form_before``, and
+    the attributes that form lacked (``ROOT_COPY_KEYS_SINCE_3``) may be
+    missing.
 
     Raises
     ------
@@ -372,7 +478,13 @@ def check_root_copy(
     differing = sorted(
         key
         for key in derived
-        if key != REPOSITORY_METADATA_ATTR and attrs.get(key) != derived[key]
+        if key != REPOSITORY_METADATA_ATTR
+        and attrs.get(key) != derived[key]
+        and not (
+            form_before is not None
+            and key in ROOT_COPY_KEYS_SINCE_3
+            and key not in attrs
+        )
     )
     if not _replay_amendments(copy, repository, form_before):
         differing.insert(0, REPOSITORY_METADATA_ATTR)
