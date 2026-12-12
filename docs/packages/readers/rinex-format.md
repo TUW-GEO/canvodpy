@@ -349,7 +349,7 @@ record's `F11.7` field.
 ## Error handling
 
 A file the reader can't read ends in one of two kinds of error, both
-naming the file: a reader error (`RinexError` or a subclass), or pydantic's
+naming the file: a reader error (`RinexError` or a subclass), or Pydantic's
 `ValidationError` for a header that fails its model, such as a file of
 another RINEX version.
 
@@ -367,7 +367,7 @@ except (RinexError, ValidationError) as e:
 | Error | When |
 |---|---|
 | `ValidationError` | The first line gives a RINEX version other than 3.0x. |
-| `CorruptedFileError` | The header is damaged: a line too short for its fixed columns, a header georinex can't read, a missing or unreadable `PGM / RUN BY / DATE` or `TIME OF FIRST OBS` record, or a mixed file whose `TIME OF FIRST OBS` gives no time system. |
+| `CorruptedFileError` | The header is damaged: a line too short for its fixed columns, a header `georinex` can't read, a missing or unreadable `PGM / RUN BY / DATE` or `TIME OF FIRST OBS` record, or a mixed file whose `TIME OF FIRST OBS` gives no time system. |
 | `InvalidEpochError` | An epoch has an impossible date or time (month 13, second 99). It rejects the whole file. |
 | `UnsupportedTimeSystemError` | The epochs are not GPS time (see [Epoch time](#epoch-time)). |
 

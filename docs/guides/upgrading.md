@@ -384,7 +384,7 @@ The rest of the documentation leaves it out.
   raw files.
 - **Reader errors**: the RINEX and NMEA readers no longer raise a plain
   `ValueError` for a file they can't read. They raise their own errors
-  (`RinexError`, `NmeaError` and their subclasses) or pydantic's
+  (`RinexError`, `NmeaError` and their subclasses) or Pydantic's
   `ValidationError`, and name the file. Code that catches `ValueError`
   around a reader catches these instead
   ([Error handling](../packages/readers/rinex-format.md#error-handling)).
