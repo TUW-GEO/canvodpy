@@ -110,6 +110,13 @@ Publisher URL
 - Type: text, or null
 - Default: `null`
 
+#### `processing.metadata.publisher_email` {#processing-metadata-publisher_email}
+
+Email address for questions about the published stores, for example a data service of your institution. Optional.
+
+- Type: text, or null
+- Default: `null`
+
 #### `processing.metadata.naming_authority` {#processing-metadata-naming_authority}
 
 Your institution's domain in reverse order, lowercase (for example `org.middle-earth`). Required when a store is created: with the store id it gives the store's id in the STAC catalog.
@@ -799,7 +806,7 @@ Grant number
 
 #### `processing.references.funding[].award_title` {#processing-references-funding-award_title}
 
-Title of the grant
+Title of the grant; the stores name it as their project (ACDD `project`)
 
 - Type: text, or null
 - Default: `null`

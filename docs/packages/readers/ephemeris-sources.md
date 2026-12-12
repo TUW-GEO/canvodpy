@@ -276,8 +276,12 @@ interface specifications give none; canvodpy uses those records for 4
 hours too, 2 hours on either side of their time of ephemeris. A GLONASS
 record is used within 15 minutes of its time, the interval over which the
 ICD keeps its luni-solar acceleration constant (A.3.1.2). GLONASS records
-are in UTC; canvodpy converts them to GPS time with the leap seconds of
-the date. An SBAS record is used within 6 minutes of its time, the
+are in UTC; canvodpy converts them to GPS time with the leap seconds the
+file's header states (`LEAP SECONDS`, RINEX 3.04, Table A5), as the
+satellites broadcast them. A file whose header doesn't state them takes
+canvodpy's table, from IERS Bulletin C; a GLONASS record after the last
+date the table holds then stops the run. Header and table must agree
+where both give the date. An SBAS record is used within 6 minutes of its time, the
 time-out of the GEO navigation message for en route, terminal and
 non-precision approach (RTCA DO-229D, Table 2-1 and Table A-25). The
 standard counts the time-out from the end of reception; a RINEX

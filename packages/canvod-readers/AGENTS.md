@@ -33,6 +33,8 @@ Background: `docs/packages/readers/building-a-reader.md`,
   refused, not converted. SBF is GPS time (TOW/WNc, no leap seconds). NMEA
   is UTC, converted with the leap-second table of the date
   (`gnss_specs/leap_seconds.py`, extend it with each IERS Bulletin C).
+  GLONASS times of clock in navigation files are UTC too: they take the
+  header's `LEAP SECONDS` first, the table only without it.
   `DatasetBuilder(time_system="GPS")` is required.
 - RINEX 3: the validated parser is the default. `parser="unvalidated_fast"`
   stays opt-in, warns on every use (`UnvalidatedParserWarning`) and must

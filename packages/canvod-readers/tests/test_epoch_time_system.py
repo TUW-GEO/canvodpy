@@ -137,6 +137,10 @@ class TestLeapSeconds:
         utc = datetime(2024, 12, 31, 23, 59, 42, tzinfo=UTC)
         assert utc_to_gps(utc) == datetime(2025, 1, 1, tzinfo=UTC)
 
+    def test_no_leap_second_at_the_end_of_2026(self):
+        """IERS Bulletin C 72: none at the end of December 2026."""
+        assert gps_minus_utc(datetime(2027, 6, 30, 23, 59, 59, tzinfo=UTC)) == 18
+
     def test_before_gps_time_is_refused(self):
         with pytest.raises(ValueError, match="before GPS time started"):
             gps_minus_utc(datetime(1980, 1, 5))

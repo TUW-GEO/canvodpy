@@ -2,7 +2,9 @@
 
 from canvod.store_metadata.schema import (
     Creator,
+    FundingRef,
     Publisher,
+    References,
     SiteInfo,
     SpatialExtent,
     StoreIdentity,
@@ -10,6 +12,7 @@ from canvod.store_metadata.schema import (
     TemporalExtent,
 )
 from canvod.store_metadata.validate import (
+    ACDD_LEFT_OUT,
     ACDD_RECOMMENDED,
     COVERAGE_CONTENT_TYPES,
     root_attributes,
@@ -182,10 +185,55 @@ class TestPassRule:
     def test_recommendations_are_listed_and_marked(self):
         issues = validate_acdd(_make_complete_metadata())
 
-        assert "[recommended] ACDD 1.3 recommended attribute `history` is missing" in (
-            issues
+        # Each comes from an optional setting, or from the data (time coverage).
+        assert issues == [
+            "[recommended] ACDD 1.3 recommended attribute `acknowledgement` is "
+            "missing (from references.funding)",
+            "[recommended] ACDD 1.3 recommended attribute `creator_url` is "
+            "missing (from creator.website)",
+            "[recommended] ACDD 1.3 recommended attribute `project` is missing "
+            "(from references.funding[].award_title)",
+            "[recommended] ACDD 1.3 recommended attribute `publisher_email` is "
+            "missing (from publisher.email)",
+            "[recommended] ACDD 1.3 recommended attribute `publisher_url` is "
+            "missing (from publisher.url)",
+            *(
+                f"[recommended] ACDD 1.3 recommended attribute `{name}` is missing"
+                for name in (
+                    "time_coverage_start",
+                    "time_coverage_end",
+                    "time_coverage_duration",
+                    "time_coverage_resolution",
+                )
+            ),
+        ]
+
+    def test_a_store_with_every_optional_setting_has_no_recommendations(self):
+        meta = _make_complete_metadata()
+        meta.creator.website = "https://middle-earth.org/ents"
+        meta.publisher.url = "https://middle-earth.org"
+        meta.publisher.email = "data@middle-earth.org"
+        meta.temporal.time_coverage_start = "2025-01-01T00:00:00Z"
+        meta.temporal.time_coverage_end = "2025-12-31T23:59:55Z"
+        meta.temporal.time_coverage_duration = "P364DT23H59M55S"
+        meta.temporal.time_coverage_resolution = "PT5S"
+        meta.references = References(
+            funding=[FundingRef(funder="Ents Council", award_title="Old Forest")]
         )
-        assert all(i.startswith("[recommended]") for i in issues)
+
+        assert validate_acdd(meta) == []
+
+    def test_the_attributes_left_out_are_never_recommended(self):
+        issues = " ".join(validate_acdd(_make_complete_metadata()))
+
+        assert set(ACDD_LEFT_OUT) == {
+            "history",
+            "processing_level",
+            "comment",
+            "geospatial_bounds_vertical_crs",
+        }
+        assert set(ACDD_LEFT_OUT) <= set(ACDD_RECOMMENDED)
+        assert not any(f"`{name}`" in issues for name in ACDD_LEFT_OUT)
 
     def test_fair_advice_only_with_recommendations(self):
         meta = _make_complete_metadata()
@@ -206,6 +254,66 @@ class TestPassRule:
         assert attrs["Conventions"] == "CF-1.11, ACDD-1.3"
         assert attrs["summary"] == "GNSS observations from Fangorn research site"
         assert attrs["license"]["spdx"] == "CC-BY-4.0"
+
+    def test_funding_gives_project_and_acknowledgement(self):
+        meta = _make_complete_metadata()
+        meta.references = References(
+            funding=[
+                FundingRef(
+                    funder="Ents Council", grant_number="E-1", award_title="Old Forest"
+                ),
+                FundingRef(funder="Shire Trust"),
+                FundingRef(funder="Rohan Fund", award_title="Riders"),
+            ]
+        )
+
+        attrs = root_attributes(meta)
+
+        assert attrs["project"] == "Old Forest, Riders"
+        assert attrs["acknowledgement"] == (
+            "Funded by Ents Council (grant E-1); Shire Trust; Rohan Fund."
+        )
+
+    def test_publisher_email_is_written(self):
+        meta = _make_complete_metadata()
+        meta.publisher.email = "data@middle-earth.org"
+
+        assert root_attributes(meta)["publisher_email"] == "data@middle-earth.org"
+
+    def test_the_bounds_are_the_site_position_latitude_first(self):
+        attrs = root_attributes(_make_complete_metadata())
+
+        assert attrs["geospatial_bounds"] == (
+            f"POINT Z ({testing.LATITUDE} {testing.LONGITUDE} {testing.ALTITUDE_M})"
+        )
+        assert attrs["geospatial_bounds_crs"] == "EPSG:4979"
+        assert "geospatial_bounds_vertical_crs" not in attrs
+
+    def test_without_altitude_the_bounds_are_two_dimensional(self):
+        meta = _make_complete_metadata()
+        meta.spatial.geospatial_alt_m = None
+
+        attrs = root_attributes(meta)
+
+        assert attrs["geospatial_bounds"] == (
+            f"POINT ({testing.LATITUDE} {testing.LONGITUDE})"
+        )
+        assert attrs["geospatial_bounds_crs"] == "EPSG:4326"
+
+    def test_source_names_the_format_and_the_vocabulary_the_table(self):
+        gnss = root_attributes(_make_complete_metadata())
+        vod_meta = _make_complete_metadata()
+        vod_meta.identity.store_type = "vod_store"
+        vod_meta.identity.source_format = "tau_omega_zeroth"
+
+        assert gnss["source"] == (
+            "GNSS receiver observations read from rinex3 files by canVODpy"
+        )
+        assert root_attributes(vod_meta)["source"] == (
+            "VOD computed by canVODpy with the tau_omega_zeroth calculator from "
+            "GNSS receiver observations"
+        )
+        assert gnss["standard_name_vocabulary"] == "CF Standard Name Table v95"
 
     def test_the_acdd_lists_are_complete(self):
         # ACDD 1.3 lists 32 recommended global attributes and eight values

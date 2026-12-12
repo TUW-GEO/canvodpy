@@ -55,7 +55,7 @@ class MetadataConfig(_StrictModel):
             )
         return v
 
-    @field_validator("email", mode="before")
+    @field_validator("email", "publisher_email", mode="before")
     @classmethod
     def _reject_sentinel_email(cls, v: object) -> object:
         if isinstance(v, str) and v.strip() in {
@@ -103,6 +103,13 @@ class MetadataConfig(_StrictModel):
         None, description="Publisher name. Required when a store is created."
     )
     publisher_url: str | None = Field(None, description="Publisher URL")
+    publisher_email: str | None = Field(
+        None,
+        description=(
+            "Email address for questions about the published stores, for "
+            "example a data service of your institution. Optional."
+        ),
+    )
     naming_authority: str | None = Field(
         None,
         description=(

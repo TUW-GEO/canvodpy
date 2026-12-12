@@ -54,6 +54,8 @@ processing:
     publisher: null                      # Required to create a store, e.g. your institution
     # https://canvodpy.eu/guides/settings/#processing-metadata-publisher_url
     publisher_url: null                  # Optional
+    # https://canvodpy.eu/guides/settings/#processing-metadata-publisher_email
+    publisher_email: null                # Optional
     # https://canvodpy.eu/guides/settings/#processing-metadata-naming_authority
     naming_authority: null               # Required to create a store, e.g. "org.middle-earth"
     # https://canvodpy.eu/guides/settings/#processing-metadata-initials

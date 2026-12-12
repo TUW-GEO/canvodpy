@@ -399,7 +399,6 @@ class StoreIdentity(BaseModel):
     persistent_identifier: PersistentIdentifier | None = Field(
         None, description="DOI or other persistent identifier (FAIR F1)"
     )
-    standard_name_vocabulary: str | None = Field(None)
 
 
 # §2 — Creator
@@ -422,6 +421,7 @@ class Publisher(BaseModel):
     name: str | None = Field(None, description="Publisher name")
     type: AgentType = Field("Institutional", description="Publisher type")
     url: Url | None = Field(None, description="Publisher URL")
+    email: str | None = Field(None, description="Publisher email")
     license: str | None = Field(
         None,
         description=(

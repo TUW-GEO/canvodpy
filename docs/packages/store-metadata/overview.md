@@ -362,6 +362,29 @@ none. Without it, the lists also hold the ACDD recommendations, marked
 | `stac` | Identifier, title, bounding box, time range, license |
 | `fair` | Advice only: persistent identifier, access URL, cross-references, provenance |
 
+Every ACDD recommendation listed can be followed: each attribute comes
+from a setting, or from the data (the time coverage). Since v2.0.0 the
+root group also holds:
+
+| Attribute | From |
+|---|---|
+| `geospatial_bounds`, `geospatial_bounds_crs` | The site's latitude, longitude and `altitude_m`, as a WKT point, latitude first; EPSG:4979 with the height above the WGS84 ellipsoid, EPSG:4326 without it |
+| `project` | The award titles of `processing.references.funding` |
+| `acknowledgement` | Who funded the work, with the grant numbers, from `processing.references.funding` |
+| `publisher_email` | `processing.metadata.publisher_email` |
+| `source` | The store's source format: the reader of a GNSS store, the calculator of a VOD store |
+| `standard_name_vocabulary` | The CF standard name table the data's standard names come from |
+
+Four ACDD recommended attributes are never written, and never listed
+(`ACDD_LEFT_OUT` holds the reasons):
+
+| Attribute | Why |
+|---|---|
+| `history` | A store's history is its commit log (ADR 0014), which `canvodpy store log` shows |
+| `processing_level` | A level means something only in a data center's level scheme, and canVODpy follows none |
+| `comment` | Everything a store says about itself has its own attribute |
+| `geospatial_bounds_vertical_crs` | The height is part of `geospatial_bounds_crs`, and ACDD forbids a vertical CRS next to a 3D one |
+
 The tests also check a day of data exported to netCDF with IOOS
 compliance-checker, for CF 1.11 and ACDD 1.3. Three of its findings are
 known and accepted. CF has no standard names for GNSS observables,
