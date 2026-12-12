@@ -17,7 +17,7 @@ read history and earlier states. For the chunks of the stores, see
 ## What's on disk
 
 canVODpy creates stores in Icechunk format version 2 and requires
-`icechunk>=2.0.0`. A store is a directory:
+`icechunk>=2.4.1`. A store is a directory:
 
 ```text
 gnss/

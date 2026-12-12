@@ -18,7 +18,7 @@ name: S3 Tests
 #
 # The emulator is RustFS (Apache-2.0), the one Icechunk's own CI tests
 # against, at the tag Icechunk's compose.yaml uses at the version in
-# uv.lock (icechunk v2.3.0: rustfs/rustfs:1.0.0-rc.6). When uv.lock moves
+# uv.lock (icechunk v2.4.1: rustfs/rustfs:1.0.5). When uv.lock moves
 # to a new Icechunk, take the tag from that version's compose.yaml.
 # MinIO is not used: its community edition is no longer maintained.
 # The emulator is for tests only, not a recommendation for production.
@@ -30,7 +30,7 @@ permissions: read-all
 
 env:
     FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-    RUSTFS_IMAGE: rustfs/rustfs:1.0.0-rc.6@sha256:97171b3d72cd47dc81000f92ea84de25608bfc35a94c965501afaeb5d99f6035
+    RUSTFS_IMAGE: rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74
     BUCKET: canvod-test
 
 jobs:

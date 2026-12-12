@@ -339,7 +339,7 @@ def repository_config(
     ):
         # RepoUpdateRetryConfig is documented as
         # `icechunk.config.RepoUpdateRetryConfig` but not re-exported there
-        # or at `icechunk` as of icechunk==2.1.1, an upstream gap. Prefer
+        # or at `icechunk` as of icechunk==2.4.1, an upstream gap. Prefer
         # the public path in case a later release adds it.
         try:
             from icechunk import RepoUpdateRetryConfig  # ty: ignore[missing-module-member]
