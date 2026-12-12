@@ -120,6 +120,9 @@ The release notebook shows each change, on the demo data where it can.
       worker
     - SBAS satellites of SBF files keep their signals; RINEX 2.11 epochs
       that end early are left out
+    - Broadcast runs take the leap seconds of GLONASS records from the
+      navigation file's header, so they don't wait for a canVODpy update
+      after each IERS Bulletin C
 
     [:octicons-arrow-right-24: Parallel processing](guides/parallel-processing.md)
 

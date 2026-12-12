@@ -377,3 +377,83 @@ def test_a_byte_that_is_not_ascii_in_a_record_names_file_and_line(
 def test_the_navigation_error_is_a_rinex_error_and_a_value_error() -> None:
     assert issubclass(RinexNavError, RinexError)
     assert issubclass(RinexNavError, ValueError)
+
+
+def _glonass_file(tmp_path: Path, leap_seconds: str | None, *utc: str) -> Path:
+    """A GLONASS navigation file with a record at each UTC time of clock.
+
+    ``leap_seconds`` is columns 1-60 of the header's LEAP SECONDS line
+    (RINEX 3.04, Table A5), or ``None`` for a header without one.
+    """
+    header = (
+        "     3.04           N: GNSS NAV DATA    R: GLONASS          "
+        "RINEX VERSION / TYPE\n"
+    )
+    if leap_seconds is not None:
+        header += f"{leap_seconds:<60}LEAP SECONDS\n"
+    header += " " * 60 + "END OF HEADER\n"
+    orbit = "    " + "1.000000000000D+00 " * 4
+    records = "".join(
+        f"R07 {time} 1.000000000000D-04 0.000000000000D+00"
+        " 2.592000000000D+05\n" + (orbit.rstrip() + "\n") * 3
+        for time in utc
+    )
+    path = tmp_path / "FANA01INK_R_20250010000_01D_RN.rnx"
+    path.write_text(header + records)
+    return path
+
+
+def _toc(path: Path) -> list[np.datetime64]:
+    return list(read_rinex_nav([path])["R"].toc.values)
+
+
+def test_glonass_times_after_the_table_take_the_header_leap_seconds(
+    tmp_path: Path,
+) -> None:
+    """The receiver writes GPS - UTC as the satellites broadcast it."""
+    path = _glonass_file(tmp_path, "    19", "2030 01 01 00 15 00")
+    assert _toc(path) == [np.datetime64("2030-01-01T00:15:19", "ns")]
+
+
+def test_glonass_times_after_the_table_without_header_leap_seconds_are_refused(
+    tmp_path: Path,
+) -> None:
+    path = _glonass_file(tmp_path, None, "2030 01 01 00 15 00")
+    with pytest.raises(RinexNavError, match=r"line 3.*no LEAP SECONDS line"):
+        read_rinex_nav([path])
+
+
+def test_header_leap_seconds_that_contradict_the_table_are_refused(
+    tmp_path: Path,
+) -> None:
+    path = _glonass_file(tmp_path, "    17", "2025 01 01 00 15 00")
+    with pytest.raises(RinexNavError, match=r"LEAP SECONDS line says 17.*18"):
+        read_rinex_nav([path])
+
+
+def test_a_future_leap_second_of_the_header_applies_from_its_day(
+    tmp_path: Path,
+) -> None:
+    """GPS week 2600, day 3 (Tuesday, 2029-11-06) is the day before it."""
+    path = _glonass_file(
+        tmp_path,
+        "    18    19  2600     3",
+        "2029 11 06 23 45 00",
+        "2029 11 07 00 15 00",
+    )
+    assert _toc(path) == [
+        np.datetime64("2029-11-06T23:45:18", "ns"),
+        np.datetime64("2029-11-07T00:15:19", "ns"),
+    ]
+
+
+def test_beidou_leap_seconds_of_the_header_count_from_2006(tmp_path: Path) -> None:
+    """BDT - UTC is GPS - UTC minus 14 s (RINEX 3.04, Section 8.1)."""
+    path = _glonass_file(tmp_path, "     5" + " " * 18 + "BDS", "2030 01 01 00 15 00")
+    assert _toc(path) == [np.datetime64("2030-01-01T00:15:19", "ns")]
+
+
+def test_a_leap_seconds_line_that_cant_be_read_is_refused(tmp_path: Path) -> None:
+    path = _glonass_file(tmp_path, "    1x", "2025 01 01 00 15 00")
+    with pytest.raises(RinexNavError, match="LEAP SECONDS line can't be read"):
+        read_rinex_nav([path])
