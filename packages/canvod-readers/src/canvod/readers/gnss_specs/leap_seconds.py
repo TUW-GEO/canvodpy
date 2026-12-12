@@ -38,10 +38,10 @@ LEAP_SECONDS: Final[tuple[tuple[datetime, int], ...]] = tuple(
     )
 )
 
-# IERS Bulletin C 71 (January 2026): no leap second at the end of June 2026.
-# The next possible one is at the end of December 2026, so the table is
+# IERS Bulletin C 72 (6 July 2026): no leap second at the end of December
+# 2026. The next possible one is at the end of June 2027, so the table is
 # known to hold up to here. Extend it (and this date) with each Bulletin C.
-LEAP_SECONDS_KNOWN_UNTIL: Final = datetime(2027, 1, 1, tzinfo=UTC)
+LEAP_SECONDS_KNOWN_UNTIL: Final = datetime(2027, 7, 1, tzinfo=UTC)
 
 
 def gps_minus_utc(utc: datetime) -> int:
