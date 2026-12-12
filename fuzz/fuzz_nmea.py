@@ -1,9 +1,7 @@
 """Fuzz the NMEA reader (``NmeaObs``).
 
-Allowed for bad input: ``NmeaError``, pydantic's ``ValidationError`` and
-``ValueError``, which the reader still raises for bad input, but never
-``UnicodeError``. Plain ``ValueError`` goes once it raises reader errors
-there (canvodpy #680).
+Allowed for bad input: ``NmeaError`` and pydantic's ``ValidationError``,
+but never ``UnicodeError``. A plain ``ValueError`` is a bug (canvodpy #680).
 """
 
 from __future__ import annotations
@@ -23,7 +21,7 @@ def fuzz_one_input(data: bytes) -> None:
         NmeaObs(fpath=as_file(data, NAME)).to_ds()
     except UnicodeError:
         raise
-    except NmeaError, ValidationError, ValueError:
+    except NmeaError, ValidationError:
         # a documented error for bad input: not a bug
         pass
 

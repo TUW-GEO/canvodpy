@@ -497,8 +497,8 @@ class NmeaObs(GNSSDataReader, BaseModel):
 
     NMEA times are UTC. The epochs (and ``start_time``, ``end_time``) are
     GPS time: the UTC times plus the leap seconds of the date (18 s since
-    2017). A time after the leap seconds known to canVODpy raises
-    ``ValueError``.
+    2017). A time after the leap seconds known to canVODpy, or before GPS
+    time started, raises ``NmeaInvalidSentenceError`` naming the file.
 
     Parameters
     ----------
@@ -791,12 +791,15 @@ class NmeaObs(GNSSDataReader, BaseModel):
         def _flush_epoch() -> None:
             nonlocal current_dt, current_sats
             if current_dt is not None and current_sats:
+                # NMEA times are UTC; every stored epoch is GPS time
+                try:
+                    timestamp = utc_to_gps(current_dt)
+                except ValueError as e:
+                    # before GPS time, or after the known leap seconds
+                    msg = f"{self.fpath}: {e}"
+                    raise NmeaInvalidSentenceError(msg) from e
                 epochs.append(
-                    _ParsedEpoch(
-                        # NMEA times are UTC; every stored epoch is GPS time
-                        timestamp=utc_to_gps(current_dt),
-                        satellites=dict(current_sats),
-                    )
+                    _ParsedEpoch(timestamp=timestamp, satellites=dict(current_sats))
                 )
             current_sats = {}
 

@@ -50,6 +50,7 @@ from canvod.readers.gnss_specs.exceptions import (
     IncompleteEpochError,
     InvalidEpochError,
     MissingEpochError,
+    UnsupportedTimeSystemError,
 )
 from canvod.readers.gnss_specs.metadata import (
     CN0_METADATA,
@@ -77,7 +78,6 @@ from canvod.utils.tools import bytes_hash, removed
 log = structlog.get_logger(__name__)
 
 GLONASS_COD_PHS_MIN_COMPONENTS = 6
-PGM_RUNBY_MIN_COMPONENTS = 4
 # date, time and zone of PGM / RUN BY / DATE
 PGM_RUNBY_DATE_COMPONENTS = 3
 TIME_OF_FIRST_OBS_MIN_COMPONENTS = 6
@@ -305,6 +305,30 @@ def _epoch_datetime64(
     return start_of_minute + np.timedelta64(round(seconds * 1e7) * 100, "ns")
 
 
+def _file_epoch_datetime64(
+    fpath: Path,
+    year: int,
+    month: int,
+    day: int,
+    hour: int,
+    minute: int,
+    seconds: float,
+) -> np.datetime64:
+    """Return an epoch of the file as :func:`_epoch_datetime64` does.
+
+    An impossible date or time (such as month 13 or second 99) raises
+    ``InvalidEpochError`` naming the file and the epoch.
+    """
+    try:
+        return _epoch_datetime64(year, month, day, hour, minute, seconds)
+    except ValueError as e:
+        msg = (
+            f"{fpath}: the epoch {year} {month} {day} {hour} {minute} {seconds} "
+            f"is not a valid date and time ({e})"
+        )
+        raise InvalidEpochError(msg) from e
+
+
 class Rnxv3Header(BaseModel):
     """Enhanced RINEX v3 header following the original implementation logic.
 
@@ -380,27 +404,40 @@ class Rnxv3Header(BaseModel):
         # External validation models handle file and version checks
         _ = RnxObsFileModel(fpath=fpath)
 
+        # RINEX VERSION / TYPE is the first line, its version F9.2 (RINEX
+        # 3.04, Table A2). A file of another version gets a ValidationError
+        # before georinex reads the rest of its header with the parser of
+        # that version.
+        with fpath.open(encoding="ascii", errors="replace") as f:
+            first_line = f.readline()
+        try:
+            version = float(first_line[:9])
+        except ValueError:
+            version = None  # georinex reports the damage below
+        if version is not None:
+            RnxVersion3Model(fpath=fpath, version=version)
+
         try:
             header = gr.rinexheader(fpath)
-        except (OSError, ValueError, TypeError) as e:
-            msg = f"Failed to read RINEX header: {e}"
-            raise ValueError(msg) from e
         except IndexError as e:
             # georinex reads fixed columns of the first lines; a line too
             # short for them is a damaged header
             msg = f"{fpath}: the RINEX header can't be read (a line is too short)"
             raise CorruptedFileError(msg) from e
-        except AttributeError as e:
-            # georinex reads a version 2 header with its own parser, which
-            # passes every number of APPROX POSITION XYZ to the coordinate
-            # conversion: a fourth (and fifth) number fails there (canvodpy #716)
+        except (ValueError, TypeError, AttributeError) as e:
             msg = f"{fpath}: the RINEX header can't be read ({e})"
             raise CorruptedFileError(msg) from e
 
-        cast(Any, RnxVersion3Model).version_must_be_3(header["version"])
+        # georinex reads the version itself where the first line didn't
+        # give one
+        RnxVersion3Model(fpath=fpath, version=header["version"])
 
-        # Parse and create instance using original logic
-        parsed_data = cls._parse_header_data(cast(dict[str, Any], header), fpath)
+        try:
+            parsed_data = cls._parse_header_data(cast(dict[str, Any], header), fpath)
+        except ValueError as e:
+            # a record that can't be read, such as TIME OF FIRST OBS
+            msg = f"{fpath}: the RINEX header can't be read ({e})"
+            raise CorruptedFileError(msg) from e
         return cls.model_validate(parsed_data)
 
     @staticmethod
@@ -557,9 +594,12 @@ class Rnxv3Header(BaseModel):
     ) -> tuple[str, str, datetime]:
         """Parse ``PGM / RUN BY / DATE`` into program, run_by, and datetime.
 
-        The date is ``yyyymmdd hhmmss zone`` (RINEX 3.04, Table A2,
-        ``PGM / RUN BY / DATE``). The zone ``LCL`` means local time with
-        the zone unknown: the date is then returned without a time zone.
+        The record holds three fields of 20 characters each (``A20,A20,A20``;
+        RINEX 3.04, Table A2): the program, who ran it, and the date. They
+        are read by column, so a program or agency name may contain blanks.
+        The date is ``yyyymmdd hhmmss zone``. The zone ``LCL`` means local
+        time with the zone unknown: the date is then returned without a
+        time zone.
 
         Raises
         ------
@@ -567,17 +607,17 @@ class Rnxv3Header(BaseModel):
             If the record is missing or its date can't be read.
         """
         header_value = header_dict.get("PGM / RUN BY / DATE", "")
-        components = header_value.split()
-        if len(components) < PGM_RUNBY_DATE_COMPONENTS:
+        pgm = header_value[:20].strip()
+        run_by = header_value[20:40].strip()
+        components = header_value[40:60].split()
+        if len(components) != PGM_RUNBY_DATE_COMPONENTS:
             msg = (
                 f"{fpath}: the header has no readable PGM / RUN BY / DATE "
                 f"record ({header_value.strip()!r})"
             )
             raise CorruptedFileError(msg)
 
-        pgm = components[0]
-        run_by = components[1] if len(components) > PGM_RUNBY_MIN_COMPONENTS else ""
-        day, time, zone = components[-3:]
+        day, time, zone = components
         try:
             dt = datetime.strptime(day + time, "%Y%m%d%H%M%S")
             if zone != "LCL":
@@ -1776,8 +1816,14 @@ class Rnxv3Obs(GNSSDataReader):
         timestamps = np.empty(len(records), dtype="datetime64[ns]")
         for t_idx, (record, fields_per_satellite) in enumerate(records):
             info = record.info
-            timestamps[t_idx] = _epoch_datetime64(
-                info.year, info.month, info.day, info.hour, info.minute, info.seconds
+            timestamps[t_idx] = _file_epoch_datetime64(
+                self.fpath,
+                info.year,
+                info.month,
+                info.day,
+                info.hour,
+                info.minute,
+                info.seconds,
             )
             for satellite, fields in zip(
                 record.data, fields_per_satellite, strict=True
@@ -1851,8 +1897,14 @@ class Rnxv3Obs(GNSSDataReader):
                 valid_mask[t_idx] = False
                 continue
 
-            timestamps[t_idx] = _epoch_datetime64(
-                int(m[1]), int(m[2]), int(m[3]), int(m[4]), int(m[5]), float(m[6])
+            timestamps[t_idx] = _file_epoch_datetime64(
+                self.fpath,
+                int(m[1]),
+                int(m[2]),
+                int(m[3]),
+                int(m[4]),
+                int(m[5]),
+                float(m[6]),
             )
 
             for line_idx in range(start + 1, end):
@@ -2113,7 +2165,9 @@ class Rnxv3Obs(GNSSDataReader):
         parser = cast(RinexV3Parser, kwargs.pop("parser", "validated"))
 
         kept = None if keep_data_vars is None else frozenset(keep_data_vars)
-        require_gps_time(self.header.time_system, self.fpath.name)
+        require_gps_time(
+            self.header.time_system, self.fpath.name, UnsupportedTimeSystemError
+        )
         ds = self._create_dataset(kept, parser)
 
         if pad_global_sid:

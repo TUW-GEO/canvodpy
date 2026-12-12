@@ -119,7 +119,7 @@ def test_validated_keeps_only_valid_epochs(fpath):
         pytest.skip("header rejected")
     try:
         validated = obs._create_dataset(None, "validated")
-    except ValueError:
+    except InvalidEpochError:
         validated = None
     if validated is None:
         pytest.skip("invalid calendar epoch, the file is rejected as a whole")
