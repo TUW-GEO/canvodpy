@@ -4,6 +4,7 @@ and deeper Observation/Satellite/Epoch exercising.
 """
 
 from datetime import datetime
+from pathlib import Path
 
 import pint
 import pytest
@@ -216,6 +217,12 @@ class TestRnxVersion3Model:
     def test_invalid_version_4(self):
         with pytest.raises(ValueError, match=r"3\.0x"):
             RnxVersion3Model(version=4.0)
+
+    def test_the_file_is_named(self):
+        with pytest.raises(
+            ValueError, match=r"x\.rnx: RINEX version 2\.11 is not 3\.0x"
+        ):
+            RnxVersion3Model(fpath=Path("x.rnx"), version=2.11)
 
 
 # ---------------------------------------------------------------------------

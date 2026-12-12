@@ -341,37 +341,42 @@ Epochs are stored as written in the file. They must be GPS time, the time
 scale of the orbits and clocks: the time system of the `TIME OF FIRST OBS`
 header record (RINEX 3.04 Table A2; a single-system file defaults to its
 own system) must be `GPS`. `to_ds()` refuses a file in another time system
-(`GLO`, which is UTC, `GAL`, `QZS`, `BDT`, `IRN`) with a `ValueError`
-naming the file; nothing is converted. The epoch coordinate records
+(`GLO`, which is UTC, `GAL`, `QZS`, `BDT`, `IRN`) with an
+`UnsupportedTimeSystemError` naming the file; nothing is converted. The epoch coordinate records
 `time_system: GPS`. Seconds keep the 100 ns resolution of the epoch
 record's `F11.7` field.
 
 ## Error handling
 
+A file the reader can't read ends in one of two kinds of error, both
+naming the file: a reader error (`RinexError` or a subclass), or pydantic's
+`ValidationError` for a header that fails its model, such as a file of
+another RINEX version.
+
 ```python
 from pydantic import ValidationError
 
-# Construction errors: the header is invalid, or a mandatory record such as
-# TIME OF FIRST OBS is missing or malformed
-try:
-    reader = Rnxv3Obs(fpath=path)
-except (ValidationError, ValueError) as e:
-    print(f"Invalid RINEX header: {e}")
+from canvod.readers.gnss_specs.exceptions import RinexError
 
-# Data section: the validated parser drops epochs that fail validation and
-# logs them ("rinex_epochs_rejected", with their line numbers). An epoch with
-# an impossible date or time (e.g. month 13) rejects the whole file.
 try:
-    ds = reader.to_ds()
-except ValueError as e:
-    print(f"Invalid epoch date or time: {e}")
+    ds = Rnxv3Obs(fpath=path).to_ds()
+except (RinexError, ValidationError) as e:
+    print(f"Can't read {path.name}: {e}")
 ```
 
-A damaged header raises `CorruptedFileError` naming the file: a header
-line too short for its fixed columns, a version 2 header whose
-`APPROX POSITION XYZ` holds four or five numbers, a missing `PGM / RUN BY / DATE`
-record, or a date there that can't be read. The date is
-`yyyymmdd hhmmss zone` (RINEX 3.04, Table A2). The zone `LCL`, local time
+| Error | When |
+|---|---|
+| `ValidationError` | The first line gives a RINEX version other than 3.0x. |
+| `CorruptedFileError` | The header is damaged: a line too short for its fixed columns, a header georinex can't read, a missing or unreadable `PGM / RUN BY / DATE` or `TIME OF FIRST OBS` record, or a mixed file whose `TIME OF FIRST OBS` gives no time system. |
+| `InvalidEpochError` | An epoch has an impossible date or time (month 13, second 99). It rejects the whole file. |
+| `UnsupportedTimeSystemError` | The epochs are not GPS time (see [Epoch time](#epoch-time)). |
+
+The validated parser drops other epochs that fail validation and logs them
+(`rinex_epochs_rejected`, with their line numbers).
+
+`PGM / RUN BY / DATE` holds three fields of 20 characters (RINEX 3.04,
+Table A2), read by column, so a program or agency name may contain
+blanks. The date is `yyyymmdd hhmmss zone`. The zone `LCL`, local time
 with the zone unknown, gives a date without a time zone; any other zone
 must be a known time zone name such as `UTC`.
 
@@ -379,8 +384,7 @@ A file with a header and no epochs gives a dataset with no epochs and
 every signal ID.
 
 !!! info "Exception hierarchy"
-    All reader-specific exceptions inherit from `RinexError`, allowing
-    broad `except RinexError` handling when needed alongside specific
-    sub-class recovery. The navigation file reader raises
-    `RinexNavError`, a `RinexError` and a `ValueError`, naming the file
-    and, for a record that can't be read, its line.
+    All reader-specific exceptions inherit from `RinexError`, so
+    `except RinexError` catches each of them. The navigation file reader
+    raises `RinexNavError`, a `RinexError` and a `ValueError`, naming the
+    file and, for a record that can't be read, its line.

@@ -227,5 +227,52 @@ def _(mo):
     return
 
 
+@app.cell
+def _(mo):
+    mo.md(r"""
+    ## Reader errors
+
+    The RINEX and NMEA readers no longer raise a plain `ValueError` for a
+    file they can't read. They raise their own errors (`RinexError`,
+    `NmeaError` and their subclasses) or pydantic's `ValidationError`, and
+    name the file. A RINEX 3 file whose epoch falls in month 13:
+    """)
+    return
+
+
+@app.cell
+def _():
+    import tempfile
+    from pathlib import Path
+
+    from canvod.readers.gnss_specs.exceptions import RinexError
+    from canvod.readers.rinex.v3_04 import Rnxv3Obs
+
+    def _line(body, label):
+        return f"{body:<60}{label}\n"
+
+    _folder = Path(tempfile.mkdtemp())
+    _path = _folder / "FANA01INK_R_20250010000_15M_05S_AA.rnx"
+    _path.write_text(
+        _line("     3.04           OBSERVATION DATA    G", "RINEX VERSION / TYPE")
+        + _line(
+            f"{'canvodpy':<20}{'JRRT':<20}20250101 000000 UTC", "PGM / RUN BY / DATE"
+        )
+        + _line("FANA", "MARKER NAME")
+        + _line("G    1 S1C", "SYS / # / OBS TYPES")
+        + _line(
+            "  2025     1     1     0     0    0.0000000     GPS", "TIME OF FIRST OBS"
+        )
+        + _line("", "END OF HEADER")
+        + "> 2025 13 01 00 00  0.0000000  0  1\n"
+        + "G01        45.000\n"
+    )
+    try:
+        Rnxv3Obs(fpath=_path, completeness_mode="off").to_ds()
+    except RinexError as _error:
+        print(f"{type(_error).__name__}: {_error}".replace(str(_folder) + "/", ""))
+    return
+
+
 if __name__ == "__main__":
     app.run()

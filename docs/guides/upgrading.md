@@ -382,6 +382,13 @@ The rest of the documentation leaves it out.
   satellite go under a different SID (for example `S01` before the
   upgrade and `S20` after). To join them, rebuild the store from the
   raw files.
+- **Reader errors**: the RINEX and NMEA readers no longer raise a plain
+  `ValueError` for a file they can't read. They raise their own errors
+  (`RinexError`, `NmeaError` and their subclasses) or pydantic's
+  `ValidationError`, and name the file. Code that catches `ValueError`
+  around a reader catches these instead
+  ([Error handling](../packages/readers/rinex-format.md#error-handling)).
+  `canvodpy run` already does.
 
 ---
 

@@ -58,6 +58,8 @@ The release notebook shows each change.
       names the replacement
     - Removed settings make the settings file fail to load, with the
       same kind of message
+    - The RINEX and NMEA readers raise their own errors for a file they
+      can't read, no longer a plain `ValueError`
 
     [:octicons-arrow-right-24: Removed in v2.0.0](guides/upgrading.md#removed-in-v200)
 

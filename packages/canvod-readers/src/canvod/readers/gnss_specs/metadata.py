@@ -251,7 +251,11 @@ EPOCH_TIME_SYSTEM: Final = "GPS"
 EPOCH_TIME_SYSTEM_NAME: Final = "GPS time"
 
 
-def require_gps_time(time_system: str, source: str | None = None) -> None:
+def require_gps_time(
+    time_system: str,
+    source: str | None = None,
+    error: type[Exception] = ValueError,
+) -> None:
     """Refuse epochs that are not in GPS time.
 
     Parameters
@@ -260,11 +264,13 @@ def require_gps_time(time_system: str, source: str | None = None) -> None:
         Time scale of the epochs (RINEX 3.04 Table A2 identifier).
     source : str, optional
         The file the epochs come from, named in the error.
+    error : type of Exception, default ValueError
+        The error raised; a reader passes its own error class.
 
     Raises
     ------
     ValueError
-        If ``time_system`` is not ``"GPS"``.
+        If ``time_system`` is not ``"GPS"`` (or ``error``, when given).
 
     """
     if time_system != EPOCH_TIME_SYSTEM:
@@ -275,7 +281,7 @@ def require_gps_time(time_system: str, source: str | None = None) -> None:
             "orbits and clocks, and does not convert from "
             f"{time_system!r}. Convert the epochs to GPS time first."
         )
-        raise ValueError(msg)
+        raise error(msg)
 
 
 def epoch_coord_attrs(time_system: str, source: str | None = None) -> dict[str, str]:

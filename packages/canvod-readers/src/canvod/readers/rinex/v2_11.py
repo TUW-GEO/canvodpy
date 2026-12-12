@@ -53,6 +53,7 @@ from canvod.readers.gnss_specs.exceptions import (
     CorruptedFileError,
     IncompleteEpochError,
     InvalidEpochError,
+    UnsupportedTimeSystemError,
 )
 from canvod.readers.gnss_specs.metadata import (
     COORDS_METADATA,
@@ -299,7 +300,12 @@ class Rnxv2Header(BaseModel):
                 if "END OF HEADER" in raw_line:
                     break
 
-        parsed = cls._parse_header_lines(header_lines, fpath)
+        try:
+            parsed = cls._parse_header_lines(header_lines, fpath)
+        except ValueError as e:
+            # a record that can't be read, such as TIME OF FIRST OBS
+            msg = f"{fpath}: the RINEX header can't be read ({e})"
+            raise CorruptedFileError(msg) from e
         return cls.model_validate(parsed)
 
     @staticmethod
@@ -467,8 +473,8 @@ class Rnxv2Header(BaseModel):
             msg = f"{fpath}: mandatory header record PGM / RUN BY / DATE is missing"
             raise CorruptedFileError(msg)
         if "t0" not in data:
-            msg = "mandatory header record TIME OF FIRST OBS is missing"
-            raise ValueError(msg)
+            msg = f"{fpath}: mandatory header record TIME OF FIRST OBS is missing"
+            raise CorruptedFileError(msg)
 
         data["obs_types"] = obs_types
         data["wavelength_fact_l1"] = wl_l1_default
@@ -1559,7 +1565,9 @@ class Rnxv2Obs(GNSSDataReader, BaseModel):
         add_future_datavars = bool(kwargs.pop("add_future_datavars", True))
         keep_sids = cast(list[str] | None, kwargs.pop("keep_sids", None))
 
-        require_gps_time(self.header.time_system, self.fpath.name)
+        require_gps_time(
+            self.header.time_system, self.fpath.name, UnsupportedTimeSystemError
+        )
         ds = self.create_rinex_netcdf_with_signal_id()
 
         if keep_data_vars is not None:
