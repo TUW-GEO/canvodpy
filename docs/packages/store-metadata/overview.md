@@ -370,7 +370,7 @@ root group also holds:
 |---|---|
 | `geospatial_bounds`, `geospatial_bounds_crs` | The site's latitude, longitude and `altitude_m`, as a WKT point, latitude first; EPSG:4979 with the height above the WGS84 ellipsoid, EPSG:4326 without it |
 | `project` | The award titles of `processing.references.funding` |
-| `acknowledgement` | The funders and grant numbers of `processing.references.funding` |
+| `acknowledgement` | Each funder of `processing.references.funding`, with its grant number |
 | `publisher_email` | `processing.metadata.publisher_email` |
 | `source` | The store's source format: the reader of a GNSS store, the calculator of a VOD store |
 | `standard_name_vocabulary` | The CF standard name table the data's standard names come from |
