@@ -9,7 +9,10 @@ Read so far: GPS (RINEX 3.05, Table A6), Galileo (Table A8), GLONASS
 (Table A10), QZSS (Table A12), BeiDou (Table A14) and SBAS (Table A16).
 Records of the other systems are skipped. Times of clock are converted to
 GPS time, like the observation epochs; times of ephemeris and weeks stay
-as written, in the system's time.
+as written, in the system's time. GLONASS times of clock are UTC: they take
+the leap seconds the file's header states (``LEAP SECONDS``, as the
+satellites broadcast them), else canVODpy's table
+(:mod:`canvod.readers.gnss_specs.leap_seconds`).
 
 The record layout is fixed-width: a record starts with the satellite
 (``A1,I2.2``) and its epoch on the first line, followed by lines of four
@@ -19,13 +22,19 @@ The record layout is fixed-width: a record starts with the satellite
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import xarray as xr
 
 from canvod.readers.gnss_specs.exceptions import RinexNavError
-from canvod.readers.gnss_specs.leap_seconds import gps_minus_utc
+from canvod.readers.gnss_specs.leap_seconds import (
+    GPS_EPOCH_UTC,
+    LEAP_SECONDS_KNOWN_UNTIL,
+    gps_minus_utc,
+)
 
 #: RINEX versions this reader knows.
 SUPPORTED_VERSIONS = ("3.04", "3.05")
@@ -208,8 +217,13 @@ _RECORD_KEYS: dict[str, tuple[str, ...]] = {
 #: Time of clock minus GPS time, by system (RINEX 3.05, Table 1 and 2:
 #: BDT = GPS - 14 s; GAL and QZS equal GPS; SBAS is GPS time, Section
 #: 5.4.4). GLONASS times of clock are UTC (Table A10), which differs from
-#: GPS time by the leap seconds of the date: :func:`_utc_minus_gps`.
-_TOC_MINUS_GPS = {"C": np.timedelta64(-14, "s")}
+#: GPS time by the leap seconds of the date: :func:`_glonass_gps_minus_utc`.
+_TOC_MINUS_GPS = {"C": -14}
+
+#: Start of BDT, from which BDS weeks count; BDT is GPS time - 14 s (RINEX
+#: 3.04, Section 8.1).
+_BDT_EPOCH_UTC = datetime(2006, 1, 1, tzinfo=UTC)
+_GPS_MINUS_BDT = 14
 
 #: Source of each system's records.
 _SOURCES = {
@@ -224,8 +238,98 @@ _SOURCES = {
 _FIELD_WIDTH = 19
 
 
-def _header(lines: list[str], path: Path) -> int:
-    """Check the header of a navigation file; index of its first record line."""
+@dataclass(frozen=True)
+class _HeaderLeapSeconds:
+    """The ``LEAP SECONDS`` line of a header (RINEX 3.04, Table A5), as GPS - UTC.
+
+    ``future`` applies from ``change`` (00:00 UTC of the day after the leap
+    second) on; both are ``None`` if the line doesn't give them.
+    """
+
+    current: int
+    future: int | None = None
+    change: datetime | None = None
+
+    def at(self, utc: datetime) -> int:
+        """GPS - UTC in seconds at the UTC time ``utc``."""
+        if self.future is not None and self.change is not None and utc >= self.change:
+            return self.future
+        return self.current
+
+
+def _header_leap_seconds(line: str, path: Path) -> _HeaderLeapSeconds:
+    """Read a header's ``LEAP SECONDS`` line (RINEX 3.04, Table A5).
+
+    Four ``I6`` fields: the current leap seconds, the future (or past) ones
+    ΔtLSF, their week WN_LSF (continuous) and day DN, the day before the
+    leap second (1-7 for GPS, 0-6 for BDS); then the time system, ``GPS``
+    (blank) or ``BDS``. BDS counts its leap seconds and weeks from 2006
+    (Table A5, Note 2).
+    """
+    system = line[24:27].strip() or "GPS"
+    try:
+        current, future, week, day = (
+            int(text) if (text := line[i : i + 6].strip()) else None
+            for i in range(0, 24, 6)
+        )
+        if current is None or system not in ("GPS", "BDS"):
+            raise ValueError(line[:27].rstrip())
+        offset = _GPS_MINUS_BDT if system == "BDS" else 0
+        if future is None or week is None or day is None:
+            return _HeaderLeapSeconds(current + offset)
+        # the change is at the end of day DN of week WN_LSF, GPS: day 1 is
+        # Sunday, the first day of the week; BDS: day 0 is
+        if system == "GPS":
+            start, days = GPS_EPOCH_UTC, day
+            valid = 1 <= day <= 7
+        else:
+            start, days = _BDT_EPOCH_UTC, day + 1
+            valid = 0 <= day <= 6
+        if not valid or week < 0:
+            raise ValueError(f"week {week}, day {day}")
+        change = start + timedelta(weeks=week, days=days)
+    except (ValueError, OverflowError) as error:
+        msg = f"{path}: the header's LEAP SECONDS line can't be read ({error})"
+        raise RinexNavError(msg) from error
+    return _HeaderLeapSeconds(current + offset, future + offset, change)
+
+
+def _glonass_gps_minus_utc(utc: datetime, header: _HeaderLeapSeconds | None) -> int:
+    """GPS - UTC in seconds at a GLONASS time of clock.
+
+    The header's leap seconds where it states them, checked against the
+    table where that holds the date; else the table's.
+
+    Raises ``ValueError`` if they disagree, or if neither holds the date.
+    """
+    table = None if utc >= LEAP_SECONDS_KNOWN_UNTIL else gps_minus_utc(utc)
+    if header is None:
+        if table is None:
+            msg = (
+                f"the GLONASS time of clock {utc.isoformat()} is UTC; it is after "
+                f"{LEAP_SECONDS_KNOWN_UNTIL.date()}, up to which canVODpy knows "
+                "the leap seconds (GPS - UTC), and the header has no LEAP SECONDS "
+                "line to give them. Update canVODpy; the table is "
+                "canvod.readers.gnss_specs.leap_seconds, from IERS Bulletin C."
+            )
+            raise ValueError(msg)
+        return table
+    stated = header.at(utc)
+    if table is not None and stated != table:
+        msg = (
+            f"the header's LEAP SECONDS line says {stated} s of GPS - UTC at "
+            f"{utc.isoformat()}, IERS Bulletin C {table} s"
+        )
+        raise ValueError(msg)
+    return stated
+
+
+def _header(lines: list[str], path: Path) -> tuple[int, _HeaderLeapSeconds | None]:
+    """Check the header of a navigation file.
+
+    Returns the index of its first record line and its leap seconds, if it
+    states them.
+    """
     first = lines[0] if lines else ""
     version = first[:9].strip()
     if "RINEX VERSION / TYPE" not in first or first[20:21] != "N":
@@ -235,9 +339,12 @@ def _header(lines: list[str], path: Path) -> int:
             f"{path} is RINEX {version}; navigation files are read in RINEX "
             f"{' and '.join(SUPPORTED_VERSIONS)}"
         )
+    leap_seconds = None
     for i, line in enumerate(lines):
+        if "LEAP SECONDS" in line[60:]:
+            leap_seconds = _header_leap_seconds(line, path)
         if "END OF HEADER" in line[60:]:
-            return i + 1
+            return i + 1, leap_seconds
     raise RinexNavError(f"{path} has no END OF HEADER line")
 
 
@@ -297,25 +404,24 @@ def _fields(record: list[str]) -> list[str]:
     return fields
 
 
-def _utc_minus_gps(toc: np.ndarray) -> np.ndarray:
-    """UTC minus GPS time at UTC times: minus the leap seconds of each."""
-    times = np.unique(toc)
-    leap = [gps_minus_utc(t.astype("datetime64[us]").item()) for t in times]
-    return -np.array(leap, dtype="timedelta64[s]")[np.searchsorted(times, toc)]
-
-
 def _system_records(
-    system: str, svs: list[str], epochs: list[str], texts: list[list[str]]
+    system: str,
+    svs: list[str],
+    epochs: list[str],
+    texts: list[list[str]],
+    toc_minus_gps: list[int],
 ) -> xr.Dataset:
-    """The records of one system as a dataset along ``record``."""
+    """The records of one system as a dataset along ``record``.
+
+    ``toc_minus_gps`` is each record's time of clock minus GPS time, in
+    seconds.
+    """
     fields = FIELDS[system]
     values = np.char.replace(np.array(texts, dtype=str), "D", "E")
     values = np.where(np.char.strip(values) == "", "nan", values).astype(np.float64)
-    toc = np.array(epochs, dtype="datetime64[ns]")
-    if system == "R":
-        toc = toc - _utc_minus_gps(toc)
-    else:
-        toc = toc - _TOC_MINUS_GPS.get(system, np.timedelta64(0, "s"))
+    toc = np.array(epochs, dtype="datetime64[ns]") - np.array(
+        toc_minus_gps, dtype="timedelta64[s]"
+    )
     sv = np.array(svs, dtype=str)
 
     keys = [sv, toc] + [
@@ -363,17 +469,21 @@ def read_rinex_nav(paths: Iterable[Path]) -> dict[str, xr.Dataset]:
     RinexNavError
         If a file is not a RINEX 3.04/3.05 navigation file, a record can't
         be read (the message names the file and line), or the files hold no
-        record of a system read. It is a ``ValueError`` too.
+        record of a system read. Also if a GLONASS time of clock is after
+        the leap seconds canVODpy knows and the file's header doesn't state
+        them, or if the header's leap seconds disagree with canVODpy's. It
+        is a ``ValueError`` too.
     """
     paths = [Path(path) for path in paths]
     if not paths:
         raise ValueError("no navigation files given")
-    found: dict[str, tuple[list[str], list[str], list[list[str]]]] = {}
+    found: dict[str, tuple[list[str], list[str], list[list[str]], list[int]]] = {}
     for path in paths:
         # RINEX is ASCII; a byte that isn't becomes U+FFFD, one character per
         # byte, so the fixed columns stay in place
         lines = path.read_text(encoding="ascii", errors="replace").splitlines()
-        for number, record in _records(lines, _header(lines, path)):
+        start, leap_seconds = _header(lines, path)
+        for number, record in _records(lines, start):
             system = record[0][0]
             fields = FIELDS.get(system)
             if fields is None:
@@ -382,13 +492,19 @@ def read_rinex_nav(paths: Iterable[Path]) -> dict[str, xr.Dataset]:
             try:
                 sv_number, epoch = _record_epoch(record[0])
                 _check_fields(values)
+                if system == "R":
+                    utc = datetime.fromisoformat(epoch).replace(tzinfo=UTC)
+                    offset = -_glonass_gps_minus_utc(utc, leap_seconds)
+                else:
+                    offset = _TOC_MINUS_GPS.get(system, 0)
             except ValueError as error:
                 msg = f"{path}, line {number}: the record can't be read ({error})"
                 raise RinexNavError(msg) from error
-            svs, epochs, texts = found.setdefault(system, ([], [], []))
+            svs, epochs, texts, offsets = found.setdefault(system, ([], [], [], []))
             svs.append(f"{system}{sv_number:02d}")
             epochs.append(epoch)
             texts.append(values)
+            offsets.append(offset)
     if not found:
         raise RinexNavError(
             f"{', '.join(str(path) for path in paths)} hold no record of "
