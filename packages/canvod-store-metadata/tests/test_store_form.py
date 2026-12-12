@@ -17,6 +17,7 @@ from canvod.store_metadata.figures import GROUP_SUMMARY_ATTR
 from canvod.store_metadata.migration import move_to_group_summaries
 from canvod.store_metadata.schema import FORM_VERSION
 from canvod.store_metadata.snapshot import (
+    ROOT_COPY_KEYS_SINCE_3,
     SNAPSHOT_SUMMARY_ATTR,
     root_copy,
     store_summary,
@@ -112,6 +113,20 @@ def test_the_move_gives_each_group_its_summary(tmp_path):
     assert "date_modified" not in root.attrs
     moved = store_summary(root, repository, "2026-12-08T00:00:00+00:00")
     assert _figures(moved) == _figures(old)
+
+
+def test_the_move_writes_the_acdd_attributes_the_old_form_lacked(tmp_path):
+    path = _old_form_store(tmp_path)
+    assert not set(ROOT_COPY_KEYS_SINCE_3) & set(_tip(path).attrs)
+
+    move_to_group_summaries(path, config=_settings(tmp_path))
+
+    attrs = _tip(path).attrs
+    assert attrs["source"] == (
+        "GNSS receiver observations read from rinex3 files by canVODpy"
+    )
+    assert attrs["standard_name_vocabulary"] == "CF Standard Name Table v95"
+    assert attrs["geospatial_bounds_crs"] == "EPSG:4979"
 
 
 def test_snapshots_from_before_the_move_read_unchanged(tmp_path):

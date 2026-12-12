@@ -19,6 +19,7 @@ import zarr
 
 from canvod.store.day_blocks import load_group
 from canvod.store_metadata import read_metadata, validate_all
+from canvod.store_metadata.validate import cf_standard_names
 from canvod.vod import TauOmegaZerothOrder
 
 pytest.importorskip("compliance_checker")
@@ -42,6 +43,15 @@ def _known(spec: str, check: str, msg: str) -> bool:
             msg,
         )
     )
+
+
+def _standard_names(ds: xr.Dataset) -> set[str]:
+    """The CF standard names the data carry (``standard_name_vocabulary``)."""
+    return {
+        var.attrs["standard_name"]
+        for var in ds.variables.values()
+        if "standard_name" in var.attrs
+    }
 
 
 def _netcdf_attrs(attrs: dict[str, Any]) -> dict[str, Any]:
@@ -137,6 +147,9 @@ def test_a_gnss_store_day_meets_cf_and_acdd(rosalia_one_day, tmp_path):
     ds = load_group(session.store, "canopy_01", drop_empty=True)
 
     assert _failures(ds.load(), attrs, tmp_path) == []
+    assert attrs["standard_name_vocabulary"] == "CF Standard Name Table v95"
+    assert "time" in _standard_names(ds)
+    assert _standard_names(ds) <= cf_standard_names()
 
 
 @pytest.mark.integration
@@ -152,3 +165,5 @@ def test_a_vod_day_meets_cf_and_acdd(rosalia_one_day, tmp_path):
     vod = TauOmegaZerothOrder(canopy_ds=canopy, sky_ds=sky).calculate_vod()
 
     assert _failures(vod, attrs, tmp_path) == []
+    assert "time" in _standard_names(vod)
+    assert _standard_names(vod) <= cf_standard_names()

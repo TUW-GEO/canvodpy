@@ -320,6 +320,7 @@ def collect_publisher(metadata_config: Any) -> Publisher:
     return Publisher(
         name=getattr(metadata_config, "publisher", None),
         url=getattr(metadata_config, "publisher_url", None),
+        email=getattr(metadata_config, "publisher_email", None),
         license=getattr(metadata_config, "license", None),
         license_uri=getattr(metadata_config, "license_uri", None),
     )

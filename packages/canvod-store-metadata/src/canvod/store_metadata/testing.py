@@ -40,7 +40,12 @@ from .schema import (
     VodAnalysisInfo,
     _set_field,
 )
-from .snapshot import SNAPSHOT_SUMMARY_ATTR, root_copy, snapshot_summary
+from .snapshot import (
+    ROOT_COPY_KEYS_SINCE_3,
+    SNAPSHOT_SUMMARY_ATTR,
+    root_copy,
+    snapshot_summary,
+)
 from .summary import _observation_groups
 
 #: The receivers of the made-up site, by name and type.
@@ -237,8 +242,11 @@ def write_form_2(store_path: StoreLocation | Path | str) -> StoreLocation:
     }
     root.attrs.put(
         {
-            **dict(root.attrs),
-            **root_copy(repository),
+            **{
+                key: value
+                for key, value in {**root.attrs, **root_copy(repository)}.items()
+                if key not in ROOT_COPY_KEYS_SINCE_3
+            },
             **coverage,
             SNAPSHOT_SUMMARY_ATTR: summary,
             "date_modified": when,
