@@ -371,6 +371,9 @@ except (RinexError, ValidationError) as e:
 | `InvalidEpochError` | An epoch has an impossible date or time (month 13, second 99). It rejects the whole file. |
 | `UnsupportedTimeSystemError` | The epochs are not GPS time (see [Epoch time](#epoch-time)). |
 
+A file that can't be opened at all (missing, no read permission) raises
+Python's own `OSError`, as any file access does.
+
 The validated parser drops other epochs that fail validation and logs them
 (`rinex_epochs_rejected`, with their line numbers).
 
