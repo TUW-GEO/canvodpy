@@ -93,3 +93,23 @@ recipe but without `canvod-filemap` installed stops the run with an error
 that says how to install it; it never falls back to guessing file names.
 See [Configuration $\rightarrow$ Optional: non-canonical
 filenames](configuration.md#optional-non-canonical-filenames).
+
+## Writing your own package
+
+A new `canvod-*` package can start from the
+[copier-canvod](https://github.com/TUW-GEO/copier-canvod) template. It
+creates a repository of its own, built like canvodpy-extensions and
+reduced to one package: the same uv workspace, `just` recipes, git hooks,
+GitHub Actions and Zensical docs site. You need
+[uv](https://docs.astral.sh/uv/), [just](https://github.com/casey/just)
+and git:
+
+```bash
+uvx copier copy --trust gh:TUW-GEO/copier-canvod canvod-<name>
+```
+
+The package can stay in its own repository or move later into
+canvodpy-extensions or canvodpy; `MOVING.md` in the generated repository
+says how. The canVODpy maintainers decide whether it moves, so open an
+issue in the target repository first. `uvx copier update --trust` takes
+later changes of the template into the package.
