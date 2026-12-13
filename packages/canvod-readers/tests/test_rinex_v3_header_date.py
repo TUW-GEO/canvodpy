@@ -43,3 +43,16 @@ def test_a_date_that_cant_be_read_names_the_file(date: str) -> None:
 def test_a_missing_record_names_the_file() -> None:
     with pytest.raises(CorruptedFileError, match=r"_AA\.rnx: .*PGM / RUN BY / DATE"):
         Rnxv3Header._get_pgm_runby_date({}, FPATH)
+
+
+@pytest.mark.parametrize(
+    ("pgm", "run_by"),
+    [("RTKLIB 2.4.3", "The Inklings"), ("teqc", "The Inklings"), ("teqc", "")],
+    ids=["blank-in-program", "blank-in-run-by", "blank-run-by"],
+)
+def test_program_and_run_by_are_read_by_column(pgm: str, run_by: str) -> None:
+    # the fields are A20, A20, A20, so a name may contain blanks (canvodpy #680)
+    record = {
+        "PGM / RUN BY / DATE": f"{pgm:<20}{run_by:<20}{'20250101 000012 UTC':<20}"
+    }
+    assert Rnxv3Header._get_pgm_runby_date(record, FPATH)[:2] == (pgm, run_by)

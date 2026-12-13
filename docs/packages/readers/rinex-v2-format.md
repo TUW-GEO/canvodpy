@@ -137,7 +137,10 @@ The date of `PGM / RUN BY / DATE` has no fixed form in RINEX 2.11
 `24-MAR-01 14:43`. A date without a zone gives a date without a time zone,
 as the zone `LCL` (local time, zone unknown, as in RINEX 3) does. A missing record or a date in no known form
 raises `CorruptedFileError` naming the file, and so does an entry of
-`# / TYPES OF OBSERV` that is not a two-character code.
+`# / TYPES OF OBSERV` that is not a two-character code, a missing or
+unreadable `TIME OF FIRST OBS`, or a mixed file whose `TIME OF FIRST OBS`
+gives no time system. Epochs that are not GPS time raise
+`UnsupportedTimeSystemError`, as in RINEX 3.
 
 An epoch header whose date and time don't exist (month 13, for example) is
 skipped like an epoch header that can't be read; the `Rnxv3Obs` reader

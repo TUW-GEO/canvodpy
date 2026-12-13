@@ -46,9 +46,8 @@ Background: `docs/packages/readers/building-a-reader.md`,
   1.0.3 crashes the process on a Length 0 or 4 header and on `DiffCorrIn`
   (#678). Read blocks only through `_decoded_blocks` in `sbf/reader.py`.
 - Bad input ends in the reader's documented errors (`RinexError`,
-  `NmeaError`, `SbfError`, pydantic's `ValidationError`; plain `ValueError`
-  still in some places, #680), never in `IndexError`, `KeyError` or the
-  like. The fuzzer checks this (`fuzz/`, `just fuzz <target>`); keep an
+  `NmeaError`, `SbfError`, pydantic's `ValidationError`), never in a plain
+  `ValueError`, `IndexError`, `KeyError` or the like (#680). The fuzzer checks this (`fuzz/`, `just fuzz <target>`); keep an
   input that found a bug in `fuzz/crashes/<target>/`.
 - Every reader sets the class attribute `file_type` (TYPE field of its
   files' canVOD names). `aggregate_glonass_fdma` is declared on

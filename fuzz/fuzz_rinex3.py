@@ -1,10 +1,8 @@
 """Fuzz the RINEX 3 observation reader (``Rnxv3Obs``).
 
-Allowed for bad input: ``RinexError``, pydantic's ``ValidationError`` and
-``ValueError``, which the reader still raises for bad input in several
-places (docs/packages/readers/rinex-format.md, "Error handling"), but never
-``UnicodeError``. Plain ``ValueError`` goes once those places raise reader
-errors (canvodpy #680).
+Allowed for bad input: ``RinexError`` and pydantic's ``ValidationError``
+(docs/packages/readers/rinex-format.md, "Error handling"), but never
+``UnicodeError``. A plain ``ValueError`` is a bug (canvodpy #680).
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ def fuzz_one_input(data: bytes) -> None:
         Rnxv3Obs(fpath=as_file(data, NAME), completeness_mode="off").to_ds()
     except UnicodeError:
         raise
-    except RinexError, ValidationError, ValueError:
+    except RinexError, ValidationError:
         # a documented error for bad input: not a bug
         pass
 
