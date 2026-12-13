@@ -6,11 +6,13 @@ once.
 """
 
 import gzip
+import io
 import os
 import stat
 import sys
 import threading
 from pathlib import Path
+from typing import ClassVar
 
 from canvod.auxiliary.core import downloader as downloader_module
 from canvod.auxiliary.core.downloader import FtpDownloader
@@ -38,15 +40,17 @@ def _slow_server(monkeypatch, payload: bytes) -> None:
     """Serve ``payload`` in small pieces, all threads writing at the same time."""
     start = threading.Barrier(THREADS)
 
-    def urlretrieve(url, filename, reporthook=None):
-        start.wait()
-        with open(filename, "wb") as f:
-            for i in range(0, len(payload), 4096):
-                f.write(payload[i : i + 4096])
-                f.flush()
-        return filename, None
+    class Response(io.BytesIO):
+        headers: ClassVar[dict[str, str]] = {}
 
-    monkeypatch.setattr(downloader_module.request, "urlretrieve", urlretrieve)
+        def read(self, size: int = -1) -> bytes:
+            return super().read(min(size, 4096))
+
+    def urlopen(url, timeout=None):
+        start.wait()
+        return Response(payload)
+
+    monkeypatch.setattr(downloader_module.request, "urlopen", urlopen)
 
 
 def _download_at_once(destination: Path, url: str) -> list[Exception]:
