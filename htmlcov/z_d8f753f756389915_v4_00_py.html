@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <title>Coverage for packages/canvod-readers/src/canvod/readers/nmea/v4_00.py: 88%</title>
+    <title>Coverage for packages/canvod-readers/src/canvod/readers/nmea/v4_00.py: 89%</title>
     <link rel="icon" sizes="32x32" href="favicon_32_cb_c827f16f.png">
     <link rel="stylesheet" href="style_cb_4667309f.css" type="text/css">
     <script src="coverage_html_cb_54cfdca1.js" defer></script>
@@ -12,7 +12,7 @@
     <div class="content">
         <h1>
             <span class="text">Coverage for </span><b>packages<span class="sep">/</span>canvod-readers<span class="sep">/</span>src<span class="sep">/</span>canvod<span class="sep">/</span>readers<span class="sep">/</span>nmea<span class="sep">/</span>v4_00.py</b>:
-            <span class="pc_cov">88%</span>
+            <span class="pc_cov">89%</span>
         </h1>
         <aside id="help_panel_wrapper">
             <input id="help_panel_state" type="checkbox">
@@ -54,9 +54,9 @@
             </div>
         </aside>
         <h2>
-            <span class="text">402 statements &nbsp;</span>
+            <span class="text">398 statements &nbsp;</span>
             <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">355<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">47<span class="text"> missing</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">43<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
         </h2>
         <p class="text">
@@ -65,7 +65,7 @@
             <a id="nextFileLink" class="nav" href="z_83592b306763a8b4_preprocessing_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 19:26 +0000
+            created at 2026-12-13 19:50 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -698,7 +698,7 @@
     <p class="pln"><span class="n"><a id="t616" href="#t616">616</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t617" href="#t617">617</a></span><span class="t">        <span class="nam">epochs</span> <span class="op">=</span> <span class="nam">self</span><span class="op">.</span><span class="nam">_parsed_epochs</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t618" href="#t618">618</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">epochs</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t619" href="#t619">619</a></span><span class="t">            <span class="nam">msg</span> <span class="op">=</span> <span class="str">&quot;No epochs parsed from file&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="mis show_mis"><span class="n"><a id="t619" href="#t619">619</a></span><span class="t">            <span class="nam">msg</span> <span class="op">=</span> <span class="fst">f&quot;</span><span class="op">{</span><span class="nam">self</span><span class="op">.</span><span class="nam">fpath</span><span class="op">}</span><span class="fst">: no epochs were parsed from the file</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="mis show_mis"><span class="n"><a id="t620" href="#t620">620</a></span><span class="t">            <span class="key">raise</span> <span class="nam">NmeaMissingSentenceError</span><span class="op">(</span><span class="nam">msg</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t621" href="#t621">621</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t622" href="#t622">622</a></span><span class="t">        <span class="nam">mapper</span> <span class="op">=</span> <span class="nam">SignalIDMapper</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
@@ -853,13 +853,13 @@
     <p class="run"><span class="n"><a id="t771" href="#t771">771</a></span><span class="t">                <span class="key">if</span> <span class="nam">line</span><span class="op">.</span><span class="nam">startswith</span><span class="op">(</span><span class="nam">prefix</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t772" href="#t772">772</a></span><span class="t">                    <span class="key">try</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t773" href="#t773">773</a></span><span class="t">                        <span class="nam">validate_nmea_checksum</span><span class="op">(</span><span class="nam">line</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t774" href="#t774">774</a></span><span class="t">                    <span class="key">except</span> <span class="nam">NmeaChecksumError</span><span class="op">,</span> <span class="nam">NmeaInvalidSentenceError</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t775" href="#t775">775</a></span><span class="t">                        <span class="key">break</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t774" href="#t774">774</a></span><span class="t">                    <span class="key">except</span> <span class="nam">NmeaChecksumError</span><span class="op">,</span> <span class="nam">NmeaInvalidSentenceError</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t775" href="#t775">775</a></span><span class="t">                        <span class="key">break</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t776" href="#t776">776</a></span><span class="t">                    <span class="nam">relevant_lines</span><span class="op">.</span><span class="nam">append</span><span class="op">(</span><span class="nam">line</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t777" href="#t777">777</a></span><span class="t">                    <span class="key">break</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t778" href="#t778">778</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t779" href="#t779">779</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">relevant_lines</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t780" href="#t780">780</a></span><span class="t">            <span class="nam">msg</span> <span class="op">=</span> <span class="str">&quot;No RMC/GGA/GSV sentences found in file&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t780" href="#t780">780</a></span><span class="t">            <span class="nam">msg</span> <span class="op">=</span> <span class="fst">f&quot;</span><span class="op">{</span><span class="nam">self</span><span class="op">.</span><span class="nam">fpath</span><span class="op">}</span><span class="fst">: the file has no valid RMC, GGA or GSV sentence</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t781" href="#t781">781</a></span><span class="t">            <span class="key">raise</span> <span class="nam">NmeaMissingSentenceError</span><span class="op">(</span><span class="nam">msg</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t782" href="#t782">782</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t783" href="#t783">783</a></span><span class="t">        <span class="com"># Parse into epoch blocks</span>&nbsp;</span><span class="r"></span></p>
@@ -930,18 +930,10 @@
     <p class="run"><span class="n"><a id="t848" href="#t848">848</a></span><span class="t">        <span class="nam">_flush_epoch</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t849" href="#t849">849</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t850" href="#t850">850</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">epochs</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t851" href="#t851">851</a></span><span class="t">            <span class="nam">msg</span> <span class="op">=</span> <span class="str">&quot;No valid epochs could be parsed from file&quot;</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t851" href="#t851">851</a></span><span class="t">            <span class="nam">msg</span> <span class="op">=</span> <span class="fst">f&quot;</span><span class="op">{</span><span class="nam">self</span><span class="op">.</span><span class="nam">fpath</span><span class="op">}</span><span class="fst">: no valid epoch could be parsed from the file</span><span class="fst">&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t852" href="#t852">852</a></span><span class="t">            <span class="key">raise</span> <span class="nam">NmeaMissingSentenceError</span><span class="op">(</span><span class="nam">msg</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t853" href="#t853">853</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t854" href="#t854">854</a></span><span class="t">        <span class="nam">has_gsv</span> <span class="op">=</span> <span class="nam">any</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t855" href="#t855">855</a></span><span class="t">            <span class="nam">line</span><span class="op">.</span><span class="nam">startswith</span><span class="op">(</span><span class="op">(</span><span class="str">&quot;$GPGSV&quot;</span><span class="op">,</span> <span class="str">&quot;$GLGSV&quot;</span><span class="op">,</span> <span class="str">&quot;$GAGSV&quot;</span><span class="op">,</span> <span class="str">&quot;$GBGSV&quot;</span><span class="op">,</span> <span class="str">&quot;$GNGSV&quot;</span><span class="op">)</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t856" href="#t856">856</a></span><span class="t">            <span class="key">for</span> <span class="nam">line</span> <span class="key">in</span> <span class="nam">relevant_lines</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run run2"><span class="n"><a id="t857" href="#t857">857</a></span><span class="t">        <span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t858" href="#t858">858</a></span><span class="t">        <span class="key">if</span> <span class="key">not</span> <span class="nam">has_gsv</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t859" href="#t859">859</a></span><span class="t">            <span class="nam">msg</span> <span class="op">=</span> <span class="str">&quot;No GSV sentences found in file: cannot extract SNR data&quot;</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t860" href="#t860">860</a></span><span class="t">            <span class="key">raise</span> <span class="nam">NmeaMissingSentenceError</span><span class="op">(</span><span class="nam">msg</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
-    <p class="pln"><span class="n"><a id="t861" href="#t861">861</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
-    <p class="run"><span class="n"><a id="t862" href="#t862">862</a></span><span class="t">        <span class="key">return</span> <span class="nam">epochs</span><span class="op">,</span> <span class="nam">fixes</span><span class="op">,</span> <span class="nam">without_height</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t854" href="#t854">854</a></span><span class="t">        <span class="key">return</span> <span class="nam">epochs</span><span class="op">,</span> <span class="nam">fixes</span><span class="op">,</span> <span class="nam">without_height</span>&nbsp;</span><span class="r"></span></p>
 </main>
 <footer>
     <div class="content">
@@ -951,7 +943,7 @@
             <a class="nav" href="z_83592b306763a8b4_preprocessing_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-13 19:26 +0000
+            created at 2026-12-13 19:50 +0000
         </p>
     </div>
 </footer>
