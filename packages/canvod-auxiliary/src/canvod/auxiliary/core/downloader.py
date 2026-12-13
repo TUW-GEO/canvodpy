@@ -28,18 +28,20 @@ log = structlog.get_logger(__name__)
 
 
 @functools.cache
-def _log_server_choice(nasa_first: bool) -> None:
-    """Log once per process which servers products come from."""
-    if nasa_first:
-        log.info("aux_servers", primary="NASA CDDIS", fallback="ESA")
+def _log_server_choice(with_account: bool) -> None:
+    """Log once per process whether NASA CDDIS is among the servers.
+
+    The servers of each product and their order are in products.toml.
+    """
+    if with_account:
+        log.info("aux_servers", nasa_cddis=True)
     else:
         log.info(
             "aux_servers",
-            primary="ESA",
-            fallback=None,
+            nasa_cddis=False,
             hint=(
-                "To download from NASA CDDIS first, with ESA as the fallback, "
-                "set CANVOD__PROCESSING__CREDENTIALS__NASA_EARTHDATA_ACC_MAIL "
+                "To also download from NASA CDDIS, set "
+                "CANVOD__PROCESSING__CREDENTIALS__NASA_EARTHDATA_ACC_MAIL "
                 "in config/.env or as an environment variable"
             ),
         )
@@ -163,7 +165,9 @@ class FtpDownloader(FileDownloader):
     Parameters
     ----------
     alt_servers : list[str], optional
-        List of alternative FTP server URLs.
+        Servers to try when the URL fails, with the URL's path. Default:
+        none; the product's servers are tried by
+        :meth:`AuxFile.download_with_fallback`, each with its own path.
     user_email : str, optional
         Email for authenticated FTP servers (NASA CDDIS).
     timeout_s : int
@@ -183,12 +187,8 @@ class FtpDownloader(FileDownloader):
         """Initialize downloader with optional alternate servers."""
         self.timeout_s = timeout_s
         if alt_servers is None:
-            if user_email is not None:
-                # Primary is NASA (set by caller); fallback to ESA
-                self.alt_servers = [self.ESA_FTP]
-            else:
-                self.alt_servers = []
-            _log_server_choice(nasa_first=user_email is not None)
+            self.alt_servers = []
+            _log_server_choice(with_account=user_email is not None)
         else:
             if user_email is None:
                 self.alt_servers = [s for s in alt_servers if "cddis" not in s.lower()]
@@ -275,9 +275,7 @@ class FtpDownloader(FileDownloader):
                     f"\nPossible causes:\n"
                     f"  - File not yet available (product may not be published yet)\n"
                     f"  - Incorrect FTP path for server\n"
-                    f"  - Temporary server issue\n"
-                    f"\nTip: add NASA_EARTHDATA_ACC_MAIL to config/.env "
-                    f"to enable NASA CDDIS fallback"
+                    f"  - Temporary server issue"
                 ) from e
 
             for alt_server in self.alt_servers:

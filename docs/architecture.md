@@ -147,9 +147,10 @@ Dashed arrows are optional inputs.
    (SP3) and, if `aux_data.fetch_clock` is `true`, the satellite
    clocks (CLK), and interpolates them onto the epochs of the day: orbits
    with a polynomial of degree 10 (or the cubic Hermite spline of v1.0.0,
-   `aux_data.sp3_interpolation`), clocks piecewise linearly. Without a NASA
-   Earthdata account in the settings, the files come from ESA; with one,
-   from NASA CDDIS first and from ESA if that fails. For SBF files, the
+   `aux_data.sp3_interpolation`), clocks piecewise linearly. The files
+   come from the product's servers in the order of the product registry,
+   ESA first; NASA CDDIS is tried last, and only with a NASA Earthdata
+   account in the settings. For SBF files, the
    setting `ephemeris_source: broadcast` uses the satellite angles that the
    receiver recorded in the files instead, and skips the download.
 4. **Read the files.** Each file becomes an `xarray.Dataset` with the

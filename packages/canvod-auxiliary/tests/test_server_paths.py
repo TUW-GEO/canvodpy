@@ -216,3 +216,37 @@ class TestCheck:
         assert result.ok
         assert result.servers == [_CODE]
         assert (_CODE, "/CODE_MGEX/CODE/2025/") in calls
+
+
+def test_each_server_tried_once_with_an_account(monkeypatch, tmp_path):
+    """With a NASA CDDIS account, ESA unreachable and the file on no server."""
+    tried = []
+
+    def try_url(self, url, destination):
+        tried.append(url)
+        if url.startswith(_ESA):
+            raise OSError(8, "nodename nor servname provided, or not known")
+        raise FileNotFoundError(f"550 {url} not found")
+
+    monkeypatch.setattr(FtpDownloader, "_try_download_url", try_url)
+
+    with pytest.raises(RuntimeError) as exc:
+        Sp3File(
+            date="2025003",
+            agency="COD",
+            product_type="final",
+            ftp_server=_ESA,
+            local_dir=tmp_path,
+            user_email="someone@example.org",
+        )
+
+    assert "No internet connection" not in str(exc.value)
+    assert _ORB_2025003 in str(exc.value)
+    assert [url.split("/")[2] for url in tried] == [
+        "gssc.esa.int",
+        "download.aiub.unibe.ch",
+        "gdc.cddis.eosdis.nasa.gov",
+    ] * (len(tried) // 3)
+    assert len(tried) == 3 * len(
+        get_product_spec("COD", "final").sp3_filenames("2025003")
+    )
