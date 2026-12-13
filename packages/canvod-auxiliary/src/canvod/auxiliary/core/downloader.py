@@ -415,7 +415,9 @@ class FtpDownloader(FileDownloader):
         bool
             True if the error is network-related.
         """
-        if isinstance(exception, ServerUnreachableError):
+        # Refused on every platform: Windows says so in other words
+        # (WinError 10061), which the messages and errno values below miss.
+        if isinstance(exception, (ServerUnreachableError, ConnectionRefusedError)):
             return True
 
         # Check for common network error patterns

@@ -145,6 +145,17 @@ def test_closed_port_is_an_unreachable_server(tmp_path):
     assert downloader._is_network_error(exc.value)
 
 
+def test_refused_in_windows_words_is_an_unreachable_server():
+    from urllib.error import URLError
+
+    refused = ConnectionRefusedError(
+        10061,
+        "No connection could be made because the target machine actively refused it",
+    )
+
+    assert FtpDownloader(alt_servers=[])._is_network_error(URLError(refused))
+
+
 class _RedirectingHandler(http.server.BaseHTTPRequestHandler):
     """Redirects ``/file.gz`` to ``/store/file.gz``, as CODE's server does."""
 
