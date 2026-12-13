@@ -705,6 +705,9 @@ class Pipeline:
             ``update_to_latest`` comes with ``start`` or ``end``.
         NothingStoredError
             With ``update_to_latest``, if nothing is stored for the site yet.
+        StoreReadOnlyError
+            If the GNSS store, or the VOD store when VOD is computed, is
+            read-only (names the reason and the command that clears it).
 
         Examples
         --------
@@ -712,6 +715,7 @@ class Pipeline:
         ...     for unit in pipeline.run("2025001", "2025007"):
         ...         print(sorted(unit.days), unit.vod.written)
         """
+        from canvod.store_metadata import refuse_read_only
         from canvod.utils.tools import YYYYDOY
 
         check_run_dates(start, end, update_to_latest=update_to_latest)
@@ -723,6 +727,10 @@ class Pipeline:
         analyses = list(
             self.site.vod_analyses if vod_analyses is None else vod_analyses
         )
+        if analyses:
+            # The GNSS phase refuses a read-only GNSS store before any file
+            # is read; a read-only VOD store is refused here, before then.
+            refuse_read_only(self.site.vod_store_path)
         vod_computer = VodComputer(self.site, calculator=calculator)
         self._vod_computers.append(vod_computer)
         try:

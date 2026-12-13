@@ -36,6 +36,9 @@ The release notebook shows each change.
       the site as `geospatial_bounds`, `project` and `acknowledgement`
       from the funding, `publisher_email`, `source`; the
       recommendations left are ones you can follow
+    - A store can be marked read-only, with a reason
+      (`canvodpy store read-only`); every write is then refused, and
+      `store info` shows the status. The reference stores are read-only
 
     [:octicons-arrow-right-24: Storage](packages/store/overview.md)
 

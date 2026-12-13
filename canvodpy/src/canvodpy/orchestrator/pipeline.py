@@ -51,9 +51,11 @@ from canvod.store_metadata import (
     missing_store_settings,
     missing_store_settings_message,
     read_repository_metadata,
+    refuse_read_only,
     store_exists,
 )
 from canvod.store_metadata.io import commit_with_rebase
+from canvod.store_metadata.status import writable_session
 from canvod.utils.logging import (
     get_run_id,
     new_run_id,
@@ -1388,7 +1390,7 @@ class PipelineOrchestrator:
             )
 
         def commit() -> str:
-            session = store.repo.writable_session("main")
+            session = writable_session(store.repo, "main", store.store_path)
             for group, group_rows in rows.items():
                 store.append_metadata_bulk(
                     group_name=group, rows=group_rows, session=session
@@ -2542,7 +2544,8 @@ class PipelineOrchestrator:
         """A writable session of the GNSS store for a unit's forks, if it exists."""
         if not store_exists(self.site.gnss_store_path):
             return None
-        return self.site.gnss_store.repo.writable_session("main")
+        store = self.site.gnss_store
+        return writable_session(store.repo, "main", store.store_path)
 
     def _write_forked_unit(
         self,
@@ -3054,7 +3057,9 @@ class PipelineOrchestrator:
 
         # A first run whose new store is missing settings is refused before
         # any file is read; the write would refuse every day at the end. So
-        # is a run whose settings don't fit the store's content settings.
+        # is a run on a read-only store (#701), and one whose settings
+        # don't fit the store's content settings.
+        refuse_read_only(self.site.gnss_store_path)
         self._check_new_store_settings()
         self._check_content_settings_before_run()
 
