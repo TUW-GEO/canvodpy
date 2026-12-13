@@ -640,12 +640,14 @@ class TestNmeaErrorHandling:
             NmeaObs(fpath=f).to_ds()
 
     def test_no_gsv_sentences(self, tmp_path):
-        """Test error when file has no GSV sentences."""
+        """A file without GSV sentences gives no epoch, since only GSV gives satellites."""
         f = tmp_path / "no_gsv.nmea"
         f.write_text(
             "$GPRMC,001442.00,A,4742.1601213,N,01618.1004213,E,0.0,,010125,5.1,E,D*16\n"
         )
-        with pytest.raises(NmeaMissingSentenceError, match=r"no_gsv\.nmea: "):
+        with pytest.raises(
+            NmeaMissingSentenceError, match=r"no_gsv\.nmea: no valid epoch"
+        ):
             obs = NmeaObs(fpath=f)
             obs.to_ds()
 

@@ -851,12 +851,4 @@ class NmeaObs(GNSSDataReader, BaseModel):
             msg = f"{self.fpath}: no valid epoch could be parsed from the file"
             raise NmeaMissingSentenceError(msg)
 
-        has_gsv = any(
-            line.startswith(("$GPGSV", "$GLGSV", "$GAGSV", "$GBGSV", "$GNGSV"))
-            for line in relevant_lines
-        )
-        if not has_gsv:
-            msg = f"{self.fpath}: the file has no GSV sentence, so it gives no SNR"
-            raise NmeaMissingSentenceError(msg)
-
         return epochs, fixes, without_height
