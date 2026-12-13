@@ -131,6 +131,12 @@ RINEX 2.11 Table A1 defines `S` as "raw signal strengths or SNR values as given 
 
 ## Header
 
+The reader reads RINEX 2 files only. A file whose `RINEX VERSION / TYPE`
+record gives another version (columns 1-9, RINEX 2.11 Table A1), such
+as a RINEX 3 file, raises Pydantic's `ValidationError` naming the file
+and the version, as the `Rnxv3Obs` reader does for a file that isn't
+RINEX 3.
+
 The date of `PGM / RUN BY / DATE` has no fixed form in RINEX 2.11
 (Table A1). The reader takes the forms producers write, for example
 `20250102 03:04:05UTC` (`teqc`), `20250101 000012 UTC` and

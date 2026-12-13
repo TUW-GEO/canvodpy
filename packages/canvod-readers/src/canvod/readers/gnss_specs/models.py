@@ -46,6 +46,8 @@ INDICATOR_MIN = 0
 INDICATOR_MAX = 9
 RINEX_VERSION_MIN = 3
 RINEX_VERSION_MAX = 4
+RINEX2_VERSION_MIN = 2
+RINEX2_VERSION_MAX = 3
 
 
 @dataclass(
@@ -407,6 +409,50 @@ class RnxVersion3Model(BaseModel):
             fpath = info.data.get("fpath")
             where = f"{fpath}: " if fpath is not None else ""
             msg = f"{where}RINEX version {v} is not 3.0x"
+            _raise_value_error(msg)
+        return v
+
+
+class RnxVersion2Model(BaseModel):
+    """Validates RINEX version 2.
+
+    Notes
+    -----
+    This is a Pydantic `BaseModel`. ``fpath``, when given, is named in the
+    error message.
+
+    """
+
+    fpath: Path | None = None
+    version: float
+
+    @field_validator("version")
+    @classmethod
+    def version_must_be_2(cls, v: float, info: ValidationInfo) -> float:
+        """Validate RINEX version is 2.xx.
+
+        Parameters
+        ----------
+        v : float
+            Version number to check.
+        info : ValidationInfo
+            Holds ``fpath``, validated before the version.
+
+        Returns
+        -------
+        float
+            Validated version.
+
+        Raises
+        ------
+        ValueError
+            If version is not 2.xx.
+
+        """
+        if not RINEX2_VERSION_MIN <= v < RINEX2_VERSION_MAX:
+            fpath = info.data.get("fpath")
+            where = f"{fpath}: " if fpath is not None else ""
+            msg = f"{where}RINEX version {v} is not 2.xx"
             _raise_value_error(msg)
         return v
 
