@@ -125,10 +125,6 @@ class ClkFile(AuxFile):
         gps_week = get_gps_week_from_filename(clock_file)
 
         spec = get_product_spec(self.agency, self.product_type)
-        ftp_path = spec.ftp_path_pattern.format(
-            gps_week=gps_week,
-            file=f"{clock_file}.gz",
-        )
         destination = self.local_dir / clock_file
         file_info = {
             "gps_week": gps_week,
@@ -137,7 +133,7 @@ class ClkFile(AuxFile):
             "agency": self.agency,
         }
 
-        self.download_with_fallback(ftp_path, destination, file_info, spec)
+        self.download_with_fallback(clock_file.name, destination, file_info, spec)
         log.info(
             "aux_file_downloaded", kind="clock", agency=self.agency, date=str(self.date)
         )

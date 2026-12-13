@@ -15,7 +15,7 @@ from pydantic.dataclasses import dataclass
 
 from canvod.auxiliary.core.downloader import FileDownloader, FtpDownloader
 from canvod.auxiliary.interpolation import Interpolator
-from canvod.auxiliary.products.registry_config import get_registry
+from canvod.auxiliary.products.registry_config import ProductSpec, get_registry
 from canvod.utils.tools import YYYYDOY, removed
 
 log = structlog.get_logger(__name__)
@@ -195,29 +195,31 @@ class AuxFile(ABC):
 
     def download_with_fallback(
         self,
-        ftp_path: str,
+        filename: str,
         destination: Path,
-        file_info: dict | None = None,
-        product_spec: Any | None = None,
+        file_info: dict | None,
+        product_spec: ProductSpec,
     ) -> Path:
         """Download a file, trying all servers from the product spec in priority order.
 
-        Iterates through the product's FTP server list (from products.toml),
+        Iterates through the product's server list (from products.toml),
         skipping servers that require authentication when no credentials are
-        configured. Warns when falling back to an alternate server. Raises a
-        clear error when all servers fail.
+        configured. Each server has its own path to the file
+        (:meth:`ProductSpec.server_url`). A server that can't be reached is
+        passed over like one that lacks the file; only when no server can be
+        reached is the error that of a missing internet connection.
 
         Parameters
         ----------
-        ftp_path : str
-            Server-relative path (e.g. ``/gnss/products/2345/FILE.gz``).
+        filename : str
+            Product file name without ``.gz``, e.g.
+            ``COD0MGXFIN_20250010000_01D_05M_ORB.SP3``.
         destination : Path
             Local file destination.
         file_info : dict, optional
             Extra context passed to the downloader.
-        product_spec : ProductSpec, optional
-            Product specification with ``ftp_servers`` list. If None, falls
-            back to single-server download using ``self.ftp_server``.
+        product_spec : ProductSpec
+            Product specification with its ``ftp_servers`` list.
 
         Returns
         -------
@@ -231,11 +233,6 @@ class AuxFile(ABC):
         """
         if self.downloader is None:
             raise RuntimeError("No downloader is configured")
-
-        # Fall back to legacy single-server path when no product spec
-        if product_spec is None or not product_spec.ftp_servers:
-            url = f"{self.ftp_server}{ftp_path}"
-            return self.downloader.download(url, destination, file_info)
 
         # Sort servers by priority (lowest number = highest priority)
         servers = sorted(product_spec.ftp_servers, key=lambda s: s.priority)
@@ -252,7 +249,7 @@ class AuxFile(ABC):
         if not available_servers:
             server_names = ", ".join(s.url for s in skipped_servers)
             raise RuntimeError(
-                f"No FTP servers available for {product_spec.prefix}.\n"
+                f"No servers available for {product_spec.prefix}.\n"
                 f"All servers require authentication: {server_names}\n"
                 f"Set CANVOD__PROCESSING__CREDENTIALS__NASA_EARTHDATA_ACC_MAIL "
                 f"in config/.env to enable NASA CDDIS access.\n"
@@ -260,8 +257,9 @@ class AuxFile(ABC):
             )
 
         errors: list[str] = []
+        unreachable: list[Exception] = []
         for i, server in enumerate(available_servers):
-            url = f"{server.url.rstrip('/')}{ftp_path}"
+            url = product_spec.server_url(server, filename)
             try:
                 result = self.downloader.download(url, destination, file_info)
                 if i > 0:
@@ -272,10 +270,7 @@ class AuxFile(ABC):
                 return result
             except Exception as e:
                 if self.downloader._is_network_error(e):
-                    raise RuntimeError(
-                        "No internet connection detected. "
-                        "Please check your network and try again."
-                    ) from e
+                    unreachable.append(e)
 
                 server_label = server.description or server.url
                 error_msg = f"{server_label}: {e!s}"
@@ -290,6 +285,13 @@ class AuxFile(ABC):
                     error=str(e),
                     next_server=next_label,
                 )
+
+        if len(unreachable) == len(available_servers):
+            raise RuntimeError(
+                "No internet connection detected: no server could be reached. "
+                "Please check your network and try again.\n"
+                + "\n".join(f"  - {e}" for e in errors)
+            ) from unreachable[-1]
 
         # All servers exhausted
         product_label = f"{product_spec.agency_code}/{product_spec.product_type}"

@@ -17,12 +17,13 @@ from canvod.auxiliary.products.check import check_registry
 
 _ESA = "ftp://gssc.esa.int"
 _NASA = "ftps://gdc.cddis.eosdis.nasa.gov"
+_CODE = "https://download.aiub.unibe.ch"
 
 
 def _lister(files: dict[str, set[str]]):
     calls = []
 
-    def list_dir(server: str, path: str) -> set[str]:
+    def list_dir(server: str, path: str, wanted) -> set[str]:
         calls.append((server, path))
         return files.get(server, set())
 
@@ -78,6 +79,7 @@ class TestCheckRegistry:
         assert sorted(lister.calls) == [
             (_ESA, "/gnss/products/2347/"),
             (_NASA, "/gnss/products/2347/"),
+            (_CODE, "/CODE_MGEX/CODE/2025/"),
         ]
 
 

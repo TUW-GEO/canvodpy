@@ -458,9 +458,10 @@ processing:
 ### Ephemeris data sources
 
 canVODpy downloads SP3 and CLK products from **ESA GSSC**, which needs
-no account. If you set `credentials.nasa_earthdata_acc_mail` to the email
-address of a (free) NASA Earthdata account, canVODpy downloads from
-**NASA CDDIS** first and falls back to ESA GSSC when that download fails.
+no account. When ESA lacks a file or can't be reached, COD final comes from
+**CODE's server** at the University of Bern, which needs no account either.
+If you set `credentials.nasa_earthdata_acc_mail` to the email address of a
+(free) NASA Earthdata account, canVODpy tries **NASA CDDIS** last.
 
 `aux_data.agency` and `aux_data.product_type` must name a product of the
 [product registry](../packages/auxiliary/products.md), which also lists the

@@ -1,10 +1,11 @@
 # IGS Product Registry Configuration
 #
-# Final and rapid SP3/CLK products and the FTP servers that host them.
+# Final and rapid SP3/CLK products and the servers that host them.
 # Users can extend this file to add custom products or servers.
 #
 # Checked 2026-10-05 against the directory listings of ESA GSSC and NASA
-# CDDIS for 2025-001 and 2026-244; recheck with `just check-products`.
+# CDDIS for 2025-001 and 2026-244, and 2026-12-13 against CODE's HTTPS server
+# for 2025-001 and 2025-003; recheck with `just check-products`.
 #
 # Per product:
 #   sp3_sampling / clk_sampling  every sampling the files have been published
@@ -13,8 +14,19 @@
 #                                products without clock files
 #   systems                      GNSS in the orbits (SP3 header, 2026-244):
 #                                G GPS, R GLONASS, E Galileo, C BeiDou, J QZSS
-#   ftp_servers                  ESA first (no account), NASA CDDIS second
-#                                (needs the NASA Earthdata e-mail)
+#   ftp_path                     path on the servers; {gps_week}, {year} and
+#                                {file} (the name with .gz) are filled in
+#   ftp_servers                  tried by priority: ESA first (no account);
+#                                for COD final, CODE's HTTPS server second
+#                                (no account); NASA CDDIS last (needs the
+#                                NASA Earthdata e-mail). A server laid out
+#                                differently has its own `path`.
+#
+# CODE's server (https://download.aiub.unibe.ch, answers with a redirect)
+# holds the final multi-GNSS products by year under CODE_MGEX/CODE/
+# (https://www.bernese.unibe.ch/docs/new_download_server.pdf). Its rapid
+# products stay there only a few days, without .gz, so COD rapid does not
+# list it.
 #
 # Not listed: ultra-rapid, real-time and near-real-time products (issued
 # several times a day, file names carry the issue hour), and products not
@@ -60,8 +72,14 @@ priority = 1
 description = "ESA GSSC"
 
 [[products.ftp_servers]]
-url = "ftps://gdc.cddis.eosdis.nasa.gov"
+url = "https://download.aiub.unibe.ch"
+path = "/CODE_MGEX/CODE/{year}/{file}"
 priority = 2
+description = "CODE (AIUB)"
+
+[[products.ftp_servers]]
+url = "ftps://gdc.cddis.eosdis.nasa.gov"
+priority = 3
 requires_auth = true
 description = "NASA CDDIS"
 

@@ -63,6 +63,19 @@ The release notebook shows each change.
 
     [:octicons-arrow-right-24: Supported signals](packages/readers/signals.md)
 
+-   :fontawesome-solid-cloud-arrow-down: &nbsp; **Orbits and clocks**
+
+    ---
+
+    - When ESA lacks a COD final file or can't be reached, canVODpy
+      downloads it from CODE's own server, which needs no account, before
+      it tries NASA CDDIS
+    - A server that can't be reached is passed over like one that lacks
+      the file
+    - A server in the product registry may be HTTPS, with its own path
+
+    [:octicons-arrow-right-24: Product registry](packages/auxiliary/products.md#registry-format)
+
 -   :fontawesome-solid-broom: &nbsp; **Removed code**
 
     ---

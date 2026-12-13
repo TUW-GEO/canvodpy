@@ -126,9 +126,9 @@ Different data types require different methods based on the underlying physics:
 
     ---
 
-    Without a NASA Earthdata account, from ESA GSSC only
+    From ESA GSSC; for COD final, from CODE's server if that fails
 
-    With one, from NASA CDDIS first and from ESA GSSC if that fails
+    With a NASA Earthdata account, from NASA CDDIS last
 
     Per-DOY caching prevents redundant downloads
 

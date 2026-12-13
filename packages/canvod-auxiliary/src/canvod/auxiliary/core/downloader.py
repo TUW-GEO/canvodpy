@@ -113,6 +113,17 @@ def _move_into_place(downloaded: Path, destination: Path, compressed: bool) -> N
         finished.unlink(missing_ok=True)
 
 
+class ServerUnreachableError(RuntimeError):
+    """A server could not be reached (no address, refused, no route)."""
+
+
+def _unreachable(url: str) -> ServerUnreachableError:
+    host = urlparse(url).hostname or url
+    return ServerUnreachableError(
+        f"{host} could not be reached. Check your network connection."
+    )
+
+
 class FileDownloader(ABC):
     """Protocol defining the interface for file downloading implementations."""
 
@@ -240,10 +251,7 @@ class FtpDownloader(FileDownloader):
                     error=str(e),
                     exception=type(e).__name__,
                 )
-                raise RuntimeError(
-                    "❌ No internet connection detected.\n"
-                    "   Please check your network and try again."
-                ) from e
+                raise _unreachable(url) from e
 
             log.warning(
                 "primary_download_failed",
@@ -299,10 +307,7 @@ class FtpDownloader(FileDownloader):
                 except Exception as alt_e:
                     # Check for network error on alternate server too
                     if self._is_network_error(alt_e):
-                        raise RuntimeError(
-                            "❌ No internet connection detected.\n"
-                            "   Please check your network and try again."
-                        ) from alt_e
+                        raise _unreachable(alt_url) from alt_e
 
                     error_msg = f"Alternate server {alt_server} error: {alt_e!s}"
                     log.warning(
@@ -417,6 +422,9 @@ class FtpDownloader(FileDownloader):
         bool
             True if the error is network-related.
         """
+        if isinstance(exception, ServerUnreachableError):
+            return True
+
         # Check for common network error patterns
         error_str = str(exception).lower()
         network_indicators = [
@@ -426,6 +434,7 @@ class FtpDownloader(FileDownloader):
             "temporary failure in name resolution",
             "connection refused",
             "no address associated with hostname",
+            "name or service not known",  # DNS failure on Linux (EAI_NONAME)
         ]
 
         # Check error message
