@@ -181,7 +181,7 @@
 | packages/canvod-readers/src/canvod/readers/matching/models.py                   |        7 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/\_\_init\_\_.py                 |        2 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/exceptions.py                   |       10 |        0 |    100% |           |
-| packages/canvod-readers/src/canvod/readers/nmea/v4\_00.py                       |      398 |       43 |     89% |75-76, 210, 218, 230, 284-285, 295, 343, 351-352, 441-442, 446-448, 452-453, 523-524, 551, 555, 559, 563-567, 571, 575-579, 585, 619-620, 673-675, 769, 833-834 |
+| packages/canvod-readers/src/canvod/readers/nmea/v4\_00.py                       |      398 |       42 |     89% |75-76, 220, 228, 294-295, 305, 353, 361-362, 451-452, 456-458, 462-463, 533-534, 561, 565, 569, 573-577, 581, 585-589, 595, 629-630, 683-685, 779, 843-844 |
 | packages/canvod-readers/src/canvod/readers/preprocessing.py                     |      199 |       13 |     93% |165, 169-177, 183, 295, 300-303, 307, 319, 378, 390 |
 | packages/canvod-readers/src/canvod/readers/rinex/\_\_init\_\_.py                |        4 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/rinex/nav.py                         |      153 |        7 |     95% |276, 286-287, 289, 338, 348, 360 |
@@ -260,7 +260,7 @@
 | packages/canvod-viz/src/canvod/viz/widgets/hemisphere\_widgets.py               |       27 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/\_\_init\_\_.py                              |        4 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/calculator.py                                |       65 |        2 |     97% |    58, 80 |
-| **TOTAL**                                                                       | **29665** | **6488** | **78%** |           |
+| **TOTAL**                                                                       | **29665** | **6487** | **78%** |           |
 
 
 ## Setup coverage badge
