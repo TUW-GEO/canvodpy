@@ -58,6 +58,12 @@ from .location import (
     store_exists,
     store_location,
 )
+from .paths import (
+    GNSS_PATH_COLUMNS,
+    gnss_store_reference,
+    is_absolute,
+    path_below_root,
+)
 from .schema import (
     _METADATA_KEY,
     COMPUTED_FIELDS,
@@ -1406,4 +1412,330 @@ def move_to_group_summaries(
         _logger.info(
             "store_form_moved", store=str(store_path), old=old, new=FORM_VERSION
         )
+        return commit_id
+
+
+# Log books without absolute paths (#692): the GNSS log book records a file
+# by its path below the site's data root, the VOD log book a GNSS store by
+# its id and UUID.
+
+#: The commit metadata key that names who rewrote the log books.
+MIGRATED_BY = "migrated_by"
+
+
+def _log_book_tables(root: zarr.Group) -> dict[str, zarr.Group]:
+    """Each data group's log book (``{group}/metadata/table``), by group."""
+    tables: dict[str, zarr.Group] = {}
+
+    def walk(group: zarr.Group, prefix: str) -> None:
+        for name, member in group.groups():
+            path = f"{prefix}{name}"
+            if name == "metadata" and prefix:
+                table = member.get("table")
+                if isinstance(table, zarr.Group):
+                    tables[prefix.rstrip("/")] = table
+            elif name != RESERVED_GROUP:
+                walk(member, f"{path}/")
+
+    walk(root, "")
+    return tables
+
+
+def _strings(table: zarr.Group, column: str) -> list[str] | None:
+    """A text column of a log book, ``None`` if the table has none."""
+    array = table.get(column)
+    if not isinstance(array, zarr.Array):
+        return None
+    return [str(value) for value in np.asarray(array[...]).ravel()]
+
+
+def _write_strings(table: zarr.Group, column: str, values: list[str]) -> None:
+    """Replace the text column ``column`` of a log book with ``values``."""
+    array = table[column]
+    if not isinstance(array, zarr.Array):
+        msg = f"{column} of the log book is a group, not a column"
+        raise TypeError(msg)
+    array[:] = values
+
+
+def _relative_attrs(text: str, data_root: Path | str | None) -> str:
+    """The ``attrs`` JSON of a row with ``physical_path`` below the data root.
+
+    ``data_root`` ``None`` only checks: the text is returned as it is.
+    """
+    if not text:
+        return text
+    try:
+        attrs = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    if not isinstance(attrs, dict) or not is_absolute(
+        str(attrs.get("physical_path") or "")
+    ):
+        return text
+    if data_root is None:
+        return ""  # differs from text: the row holds an absolute path
+    attrs["physical_path"] = path_below_root(attrs["physical_path"], data_root)
+    return json.dumps(attrs, default=str)
+
+
+def _relative_columns(
+    table: zarr.Group, data_root: Path | str | None
+) -> dict[str, list[str]]:
+    """The path columns of a GNSS log book that hold an absolute path, rewritten.
+
+    ``data_root`` ``None`` only finds them: the values are not rewritten.
+    """
+    changed: dict[str, list[str]] = {}
+    for column in GNSS_PATH_COLUMNS:
+        values = _strings(table, column)
+        if values is None or not any(map(is_absolute, values)):
+            continue
+        changed[column] = [
+            path_below_root(v, data_root) if data_root and is_absolute(v) else v
+            for v in values
+        ]
+    # rel_path held the last parts of the absolute path, which may reach
+    # above the data root: it becomes the file's path below it, as fname.
+    fnames = _strings(table, "fname")
+    rel_paths = _strings(table, "rel_path")
+    if data_root and fnames is not None and rel_paths is not None:
+        new = [
+            path_below_root(f, data_root) if is_absolute(f) else r
+            for f, r in zip(fnames, rel_paths, strict=True)
+        ]
+        if new != rel_paths:
+            changed["rel_path"] = new
+    attrs = _strings(table, "attrs")
+    if attrs is not None:
+        new = [_relative_attrs(text, data_root) for text in attrs]
+        if new != attrs:
+            changed["attrs"] = new
+    return changed
+
+
+def absolute_log_book_paths(
+    store_path: StoreLocation | Path | str, branch: str = "main"
+) -> list[str]:
+    """The groups of a GNSS store whose log book holds an absolute path."""
+    store_path = store_location(store_path)
+    if not store_exists(store_path):
+        return []
+    tables = _log_book_tables(_root_group(store_path, branch))
+    return [group for group, table in tables.items() if _relative_columns(table, None)]
+
+
+def relative_log_book_paths(
+    store_path: StoreLocation | Path | str,
+    *,
+    data_root: Path | str,
+    who: str,
+    config: Any = None,
+    branch: str = "main",
+) -> str | None:
+    """Write the paths in a GNSS store's log books below the site's data root.
+
+    Rows written before v2.0.0 hold each file's absolute path in
+    ``fname``, ``rel_path`` (its last parts), ``physical_path`` and
+    ``physical_path`` of ``attrs``. One commit rewrites them as paths below
+    ``data_root``; a path not under it (written on another computer)
+    keeps its file name only. The commit metadata names ``who``. Older
+    snapshots keep the absolute paths: expire them, or rebuild the store,
+    before publishing it.
+
+    Returns
+    -------
+    str or None
+        Snapshot ID of the commit, or ``None`` if no log book holds an
+        absolute path.
+
+    Raises
+    ------
+    ValueError
+        If ``who`` is blank, or the store has no repository metadata.
+    """
+    who = check_who(who)
+    store_path = store_location(store_path)
+    with commit_lock(store_path):
+        repo = open_repository(store_path)
+        repository = repo.get_metadata()
+        if not repository:
+            msg = (
+                f"The store at {store_path} has no repository metadata; "
+                "move it with migrate_metadata first."
+            )
+            raise ValueError(msg)
+        session = writable_session(repo, branch, store_path)
+        root = zarr.open_group(session.store, mode="r+")
+        groups = []
+        for group, table in _log_book_tables(root).items():
+            columns = _relative_columns(table, data_root)
+            for column, values in columns.items():
+                _write_strings(table, column, values)
+            if columns:
+                groups.append(group)
+        if not groups:
+            return None
+        # Passing the unchanged repository metadata makes it a migration
+        # commit: not checked against the run's content settings.
+        commit_id = commit_with_rebase(
+            session,
+            f"Log books: paths below the site's data root, no absolute "
+            f"paths (groups {', '.join(groups)}; by {who})",
+            {MIGRATED_BY: who},
+            store_path=store_path,
+            config=config,
+            repository=repository,
+        )
+        _logger.info("log_book_paths_relative", store=str(store_path), groups=groups)
+        return commit_id
+
+
+def _receivers(repository: Mapping[str, Any]) -> set[str]:
+    """The receivers of a VOD store's analyses.
+
+    Only their entries of ``source_gnss_stores`` name a GNSS store: a VOD
+    group imported from another tool (canvod-adapters) keys its source
+    file by the tool's name.
+    """
+    return {
+        receiver
+        for analysis in (repository.get("vod_analyses") or {}).values()
+        for receiver in (analysis["canopy_receiver"], analysis["reference_receiver"])
+    }
+
+
+def _named_by_path(text: str, receivers: set[str]) -> bool:
+    """Whether a ``source_gnss_stores`` value names a GNSS store by its path."""
+    try:
+        stores = json.loads(text) if text else {}
+    except json.JSONDecodeError:
+        return False
+    return isinstance(stores, dict) and any(
+        isinstance(value, str) and receiver in receivers
+        for receiver, value in stores.items()
+    )
+
+
+def vod_log_books_with_paths(
+    store_path: StoreLocation | Path | str, branch: str = "main"
+) -> list[str]:
+    """The groups of a VOD store whose log book names a GNSS store by its path."""
+    store_path = store_location(store_path)
+    if not store_exists(store_path):
+        return []
+    receivers = _receivers(open_repository(store_path).get_metadata() or {})
+    groups = []
+    for group, table in _log_book_tables(_root_group(store_path, branch)).items():
+        values = _strings(table, "source_gnss_stores")
+        if values is not None and any(_named_by_path(v, receivers) for v in values):
+            groups.append(group)
+    return groups
+
+
+def gnss_store_ids_in_log_books(
+    store_path: StoreLocation | Path | str,
+    gnss_store: StoreLocation | Path | str,
+    *,
+    who: str,
+    config: Any = None,
+    branch: str = "main",
+) -> str | None:
+    """Name the GNSS store by its id and UUID in a VOD store's log books.
+
+    Rows written before v2.0.0 name the GNSS store of each receiver by its
+    absolute path (``source_gnss_stores``). One commit replaces each path
+    of a receiver of the store's VOD analyses by the id and UUID of
+    ``gnss_store``, only if its content-settings
+    hash is the one the VOD store records: the VOD data were computed from
+    it. The commit metadata names ``who``. Older snapshots keep the paths.
+
+    Returns
+    -------
+    str or None
+        Snapshot ID of the commit, or ``None`` if no log book names a GNSS
+        store by its path.
+
+    Raises
+    ------
+    ValueError
+        If ``who`` is blank, either store has no repository metadata, or
+        the GNSS store's content-settings hash is not the one the VOD
+        store records; the log books are then left as they are.
+    """
+    who = check_who(who)
+    store_path = store_location(store_path)
+    gnss_location = store_location(gnss_store)
+    gnss = (
+        open_repository(gnss_location).get_metadata()
+        if store_exists(gnss_location)
+        else None
+    )
+    if not gnss:
+        msg = (
+            f"The VOD store at {store_path} names its GNSS store by a path; "
+            f"there is no GNSS store with metadata at {gnss_location} to name "
+            "it by its id and UUID. Its log books are left as they are."
+        )
+        raise ValueError(msg)
+    with commit_lock(store_path):
+        repo = open_repository(store_path)
+        repository = repo.get_metadata()
+        if not repository:
+            msg = (
+                f"The store at {store_path} has no repository metadata; "
+                "move it with migrate_metadata first."
+            )
+            raise ValueError(msg)
+        recorded = (repository.get(CONTENT_SETTINGS_FIELD) or {}).get(GNSS_CONTENT_HASH)
+        gnss_hash = (gnss.get(CONTENT_SETTINGS_FIELD) or {}).get("hash")
+        if not recorded or recorded != gnss_hash:
+            msg = (
+                f"The VOD store at {store_path} records the GNSS content-settings "
+                f"hash {recorded or 'none'}, the GNSS store at {gnss_location} "
+                f"has {gnss_hash or 'none'}: the VOD data were not computed from "
+                "this GNSS store, so its log books keep naming the GNSS store "
+                "by its path."
+            )
+            raise ValueError(msg)
+        reference = gnss_store_reference(gnss)
+        receivers = _receivers(repository)
+        session = writable_session(repo, branch, store_path)
+        root = zarr.open_group(session.store, mode="r+")
+        groups = []
+        for group, table in _log_book_tables(root).items():
+            values = _strings(table, "source_gnss_stores")
+            if values is None or not any(_named_by_path(v, receivers) for v in values):
+                continue
+            _write_strings(
+                table,
+                "source_gnss_stores",
+                [
+                    json.dumps(
+                        {
+                            receiver: reference
+                            if isinstance(value, str) and receiver in receivers
+                            else value
+                            for receiver, value in json.loads(text).items()
+                        },
+                        sort_keys=True,
+                    )
+                    if _named_by_path(text, receivers)
+                    else text
+                    for text in values
+                ],
+            )
+            groups.append(group)
+        if not groups:
+            return None
+        commit_id = commit_with_rebase(
+            session,
+            f"Log books: the GNSS store by id {reference['id']} and UUID, no "
+            f"path (groups {', '.join(groups)}; by {who})",
+            {MIGRATED_BY: who},
+            store_path=store_path,
+            config=config,
+            repository=repository,
+        )
+        _logger.info("log_book_gnss_store_ids", store=str(store_path), groups=groups)
         return commit_id

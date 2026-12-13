@@ -71,6 +71,36 @@ def test_a_store_with_a_local_path_in_a_zstd_frame_is_refused(tmp_path):
         script.pack(build, tmp_path / "zips")
 
 
+def test_a_local_path_in_a_zstd_frame_inside_a_zstd_frame_is_found(tmp_path):
+    needle = str(tmp_path / "stores").encode()
+    manifest = tmp_path / "manifest"
+    manifest.write_bytes(zstd.compress(b"header " + zstd.compress(needle) + b" end"))
+
+    assert script.holds_local_path(manifest, (needle,))
+
+
+def test_a_local_path_in_a_chunk_icechunk_inlined_is_found(tmp_path):
+    # Icechunk inlines small chunks into the manifest, still compressed by
+    # their codec (#692): a log-book column holding a path is one.
+    store = tmp_path / "store"
+    needle = str(tmp_path / "data" / "FANG001a00.25o").encode()
+    repo = icechunk.Repository.create(icechunk.local_filesystem_storage(str(store)))
+    session = repo.writable_session("main")
+    group = zarr.open_group(session.store, mode="a")
+    column = group.create_array(
+        "physical_path",
+        shape=(2,),
+        dtype=str,
+        compressors=zarr.codecs.ZstdCodec(),
+    )
+    column[:] = [needle.decode(), needle.decode()]
+    session.commit("write")
+
+    files = [f for f in store.rglob("*") if f.is_file()]
+    assert not (store / "chunks").exists() or not any((store / "chunks").iterdir())
+    assert any(script.holds_local_path(f, (needle,)) for f in files)
+
+
 def test_a_file_whose_zstd_frame_does_not_decompress_is_named(tmp_path):
     build = _build(tmp_path)
     broken = build / "default" / "stores" / testing.CANOPY_SITE / "gnss" / "broken"

@@ -82,6 +82,7 @@ from canvod.store.time_encoding import with_time_units
 from canvod.store_metadata.io import commit_lock, commit_with_rebase
 from canvod.store_metadata.layout import LayoutError, is_day_block_group
 from canvod.store_metadata.location import store_exists
+from canvod.store_metadata.paths import path_below_root
 from canvod.store_metadata.status import writable_session
 from canvod.utils.logging import (
     get_run_id,
@@ -503,17 +504,24 @@ def logbook_row_of(
     attrs: dict[str, Any],
     canonical_name: str,
     exists: bool,
-    rel_path: str,
+    data_root: Path | str,
     action: str,
     epochs: int,
     write_strategy: str,
 ) -> dict[str, Any]:
     """One log-book row from a file's numbers.
 
-    See :meth:`RinexDataProcessor._logbook_row` for the columns.
+    See :meth:`RinexDataProcessor._logbook_row` for the columns. ``fname``,
+    ``rel_path`` and ``physical_path`` are the file's path below the site's
+    data root ``data_root``, so a store holds no absolute local path
+    (#692); ``physical_path`` in ``attrs`` too.
     """
+    rel_path = path_below_root(fname, data_root)
+    attrs = dict(attrs)
+    if attrs.get("physical_path"):
+        attrs["physical_path"] = path_below_root(attrs["physical_path"], data_root)
     return {
-        "fname": fname,
+        "fname": rel_path,
         "rinex_hash": rinex_hash,
         "start": start,
         "end": end,
@@ -521,7 +529,7 @@ def logbook_row_of(
         "exists": exists,
         "rel_path": rel_path,
         "canonical_name": canonical_name,
-        "physical_path": attrs.get("physical_path") or str(fname),
+        "physical_path": attrs.get("physical_path") or rel_path,
         "action": action,
         "epochs": epochs,
         "write_strategy": write_strategy,
@@ -612,6 +620,8 @@ class RinexDataProcessor:
         # Physical path -> canonical canVOD filename, filled by
         # _get_rinex_files and read when building log-book rows.
         self._canonical_names: dict[Path, str] = {}
+        # The log books hold paths below the site's data root (#692).
+        self._data_root = Path(self.site.site_config["gnss_site_data_root"])
         # Aux store and group of each receiver's navigation files
         # (broadcast, RINEX)
         self._broadcast_aux_paths: dict[str, tuple[Path, str | None]] = {}
@@ -1041,7 +1051,6 @@ class RinexDataProcessor:
         ds: xr.Dataset,
         rinex_hash: str,
         exists: bool,
-        rel_path: str,
         action: str,
         epochs: int = -1,
     ) -> dict[str, Any]:
@@ -1068,7 +1077,6 @@ class RinexDataProcessor:
             ds.attrs.copy(),
             canonical_name,
             exists,
-            rel_path,
             action,
             epochs,
         )
@@ -1082,7 +1090,6 @@ class RinexDataProcessor:
         attrs: dict[str, Any],
         canonical_name: str,
         exists: bool,
-        rel_path: str,
         action: str,
         epochs: int,
     ) -> dict[str, Any]:
@@ -1095,7 +1102,7 @@ class RinexDataProcessor:
             attrs,
             canonical_name,
             exists,
-            rel_path,
+            self._data_root,
             action,
             epochs,
             self._gnss_store_strategy,
@@ -2475,7 +2482,7 @@ class RinexDataProcessor:
                         action = "unhandled"
 
                 result.metadata_records.append(
-                    self._logbook_row(fname, ds, rinex_hash, exists, rel_path, action)
+                    self._logbook_row(fname, ds, rinex_hash, exists, action)
                 )
                 if action in ("written", "appended"):
                     written_fnames.append(fname)
@@ -2719,7 +2726,6 @@ class RinexDataProcessor:
                         first_ds,
                         str(rinex_hash),
                         False,
-                        rel_path,
                         "initial",
                     )
                     prepass_rows[receiver_name] = row
@@ -3257,7 +3263,7 @@ class RinexDataProcessor:
                     result.actions[action] += 1
                     rows_by_group.setdefault(receiver_name, []).append(
                         self._logbook_row(
-                            fname, ds, rinex_hash, exists, rel_path, action, n_epochs
+                            fname, ds, rinex_hash, exists, action, n_epochs
                         )
                     )
                     dt_file = time.perf_counter() - t_file
@@ -3753,7 +3759,6 @@ class RinexDataProcessor:
                             n.attrs,
                             n.canonical_name,
                             n.exists,
-                            store.rel_path_for_commit(n.fname),
                             n.action,
                             n.epochs,
                         )
@@ -4237,9 +4242,7 @@ class RinexDataProcessor:
                         # Log-book row for ALL files, skipped ones included
                         # (written with the data, below)
                         metadata_records.append(
-                            self._logbook_row(
-                                fname, ds, rinex_hash, exists, rel_path, action
-                            )
+                            self._logbook_row(fname, ds, rinex_hash, exists, action)
                         )
                         if action in ("initial", "written", "appended", "overwritten"):
                             written_fnames.append(fname)

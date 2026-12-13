@@ -87,6 +87,8 @@ FIXED_TIME = (2025, 1, 1, 0, 0, 0)
 # canvodpy's commit lock of a store: an empty file, not part of the data.
 SKIPPED_FILES = frozenset({".canvodpy-commit.lock"})
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+#: How deep zstd frames inside zstd frames are searched.
+NESTED_DEPTH = 3
 #: Environment fields a commit fills only with processing.metadata.record_machine.
 MACHINE_FIELDS = ("hostname", "os", "arch", "cpu_count", "memory_gb", "disk_free_gb")
 
@@ -420,17 +422,40 @@ def holds_local_path(path: Path, needles: tuple[bytes, ...]) -> bool:
 
     Most store files (Icechunk's metadata, the chunks) are zstd frames;
     those are searched after decompressing. A file whose frame does not
-    decompress stops the pack: it could not be searched.
+    decompress stops the pack: it could not be searched. Icechunk inlines
+    small chunks into its manifests, each still compressed by its codec:
+    every zstd frame inside a decompressed frame is searched too (#692).
     """
     data = path.read_bytes()
     start = data.find(ZSTD_MAGIC)
     if start >= 0:
         try:
-            data += zstd.decompress(data[start:])
+            outer = zstd.decompress(data[start:])
         except zstd.ZstdError as exc:
             msg = f"{path} could not be decompressed to be searched: {exc}"
             raise SystemExit(msg) from exc
+        data += outer + _nested_frames(outer)
     return any(needle in data for needle in needles)
+
+
+def _nested_frames(data: bytes, depth: int = 0) -> bytes:
+    """The content of each zstd frame in ``data``, and of the frames in those.
+
+    The magic number may also occur by chance in other bytes: a frame
+    that does not decompress there is passed over.
+    """
+    found = b""
+    at = data.find(ZSTD_MAGIC)
+    while at >= 0 and depth < NESTED_DEPTH:
+        decompressor = zstd.ZstdDecompressor()
+        try:
+            inner = decompressor.decompress(data[at:])
+        except zstd.ZstdError:
+            inner = b""
+        if inner and decompressor.eof:
+            found += inner + _nested_frames(inner, depth=depth + 1)
+        at = data.find(ZSTD_MAGIC, at + 1)
+    return found
 
 
 def this_machine() -> tuple[str, ...]:

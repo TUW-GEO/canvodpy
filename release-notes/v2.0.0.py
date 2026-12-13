@@ -72,11 +72,16 @@ def _(mo):
     canvodpy store migrate SITE
     ```
 
-    For a 1.x store it takes one or two steps and leaves the data as they
-    are:
+    For a 1.x store it takes two or three steps and leaves the data as
+    they are:
 
     - Each data group gets the summary of its own data; the root group
       keeps only the copy of the repository metadata.
+    - The log books no longer hold absolute local paths, which name the
+      user and folders of the computer that wrote the store: each file
+      gets its path below the site's data root, and the VOD log book names
+      the GNSS store by its id and UUID. Older snapshots keep the paths:
+      expire them (`canvodpy store maintain`) before you publish a store.
     - A store with `sids.mode: all` records the signals it holds as
       `sids.mode: custom` (next section).
 

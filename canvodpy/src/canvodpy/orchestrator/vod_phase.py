@@ -59,6 +59,7 @@ from canvod.store.store import (
 )
 from canvod.store_metadata.io import CONFLICT_TRIES
 from canvod.store_metadata.layout import LayoutError
+from canvod.store_metadata.paths import gnss_store_reference
 from canvod.store_metadata.status import writable_session
 from canvod.utils.tools import canvodpy_version
 from canvodpy.orchestrator.resources import run_measured
@@ -540,7 +541,8 @@ class VodPhase:
 
         writes: list[VodDayWrite] = []
         forks: list[ForkSession] = []
-        gnss_path = str(self.gnss_store.store_path)
+        # The GNSS store by id and UUID, never by its local path (#692).
+        gnss_ref = gnss_store_reference(self.gnss_store.repo.get_metadata() or {})
         for plan, future in futures:
             result = future.result()
             analysis = plan.pair.analysis
@@ -577,8 +579,8 @@ class VodPhase:
                         dataset=dataset,
                         source_file_hashes=plan.source_file_hashes,
                         source_gnss_stores={
-                            plan.pair.canopy_receiver: gnss_path,
-                            plan.pair.reference_receiver: gnss_path,
+                            plan.pair.canopy_receiver: gnss_ref,
+                            plan.pair.reference_receiver: gnss_ref,
                         },
                         calculator_name=self.calculator,
                         calculator_params=dict(self.calculator_params),
