@@ -814,3 +814,30 @@ def test_a_file_of_another_rinex_version_is_refused(
         ValidationError, match=rf"_AA\.rnx: RINEX version {version[:3]}"
     ):
         Rnxv2Obs(fpath=path).to_ds()
+
+
+def test_names_with_blanks_are_read_by_column(rinex_v2_file, tmp_path):
+    """OBSERVER / AGENCY (A20, A40), REC # / TYPE / VERS (3A20), ANT # / TYPE
+    (2A20), RINEX 2.11 Table A1 (#786)."""
+    records = {
+        "OBSERVER / AGENCY": f"{'J R R Tolkien':<20}{'Fangorn Forest Watch':<40}",
+        "REC # / TYPE / VERS": f"{'3047561':<20}{'SEPT POLARX5':<20}{'5.5.0':<20}",
+        "ANT # / TYPE": f"{'1441112501':<20}{'TRM59800.00     NONE':<40}",
+    }
+    header = [
+        f"{records[line[60:].strip()]}{line[60:].strip()}"
+        if line[60:].strip() in records
+        else line
+        for line in _v2_header(rinex_v2_file)
+    ]
+    found = Rnxv2Header.from_file(_write(tmp_path, header, []))
+    assert (found.observer, found.agency) == ("J R R Tolkien", "Fangorn Forest Watch")
+    assert (found.receiver_number, found.receiver_type, found.receiver_version) == (
+        "3047561",
+        "SEPT POLARX5",
+        "5.5.0",
+    )
+    assert (found.antenna_number, found.antenna_type) == (
+        "1441112501",
+        "TRM59800.00     NONE",
+    )

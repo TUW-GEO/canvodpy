@@ -32,6 +32,7 @@ import structlog
 
 from canvod.config import load_config
 from canvod.utils.logging import get_run_id
+from canvod.utils.logging.run_context import process_run_id
 from canvod.utils.tools import removed, removed_argument
 from canvodpy.logging.run_history_handler import RunHistoryHandler
 
@@ -285,6 +286,36 @@ def _add_run_id(logger, name, event_dict):
     return event_dict
 
 
+def _add_icechunk_source(logger, name, event_dict):
+    """Name the Icechunk module of an Icechunk log event, and its run.
+
+    Icechunk's events come from a thread of its own (see
+    :func:`_icechunk_logs_to_python`), outside the run's context: they get
+    the run_id set last in the process.
+    """
+    record = event_dict.get("_record")
+    if record is None or not record.name.startswith("icechunk"):
+        return event_dict
+    event_dict["logger"] = record.name
+    if "run_id" not in event_dict:
+        run_id = process_run_id()
+        if run_id is not None:
+            event_dict["run_id"] = run_id
+    return event_dict
+
+
+def _icechunk_logs_to_python() -> None:
+    """Send Icechunk's log events to Python's ``logging``, so to these handlers.
+
+    Icechunk (2.3.1 and later) otherwise writes them to stderr, outside
+    the log files. Which events it sends is still set by its filter
+    (``canvod.store_metadata.icechunk_logs``, or ``ICECHUNK_LOG``).
+    """
+    import icechunk
+
+    icechunk.set_logs_destination("python")
+
+
 def _install_excepthook(logger: structlog.BoundLogger) -> None:
     """Install a process-wide safety net for uncaught exceptions.
 
@@ -341,6 +372,7 @@ def _shared_processors() -> list[Callable[..., Any]]:
         structlog.processors.TimeStamper(fmt="iso", utc=True),
         structlog.processors.add_log_level,
         _add_run_id,
+        _add_icechunk_source,
         structlog.processors.StackInfoRenderer(),
         structlog.processors.UnicodeDecoder(),
         structlog.processors.format_exc_info,
@@ -355,6 +387,7 @@ def _reset_root_logger() -> logging.Logger:
         handler.close()  # releases files and the run history
     root_logger.handlers.clear()
     root_logger.setLevel(logging.DEBUG)
+    _icechunk_logs_to_python()
     return root_logger
 
 

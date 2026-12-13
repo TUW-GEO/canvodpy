@@ -789,6 +789,9 @@ def run(
     run finished but a receiver-day failed (the log says why), and 1 when
     the run stopped.
     """
+    from canvod.store_metadata import set_workload
+
+    set_workload("run")
     if len(site) > 1:
         print(
             "Error: one site per run, got "

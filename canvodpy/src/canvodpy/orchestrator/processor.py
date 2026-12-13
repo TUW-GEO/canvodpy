@@ -79,6 +79,7 @@ from canvod.store.prepare import (
 )
 from canvod.store.store import StoredOverlapError, _with_run_id
 from canvod.store.time_encoding import with_time_units
+from canvod.store_metadata import get_workload
 from canvod.store_metadata.io import commit_lock, commit_with_rebase
 from canvod.store_metadata.layout import LayoutError, is_day_block_group
 from canvod.store_metadata.location import store_exists
@@ -1894,6 +1895,7 @@ class RinexDataProcessor:
                 _res["cpu_affinity"],
                 get_run_id(),
                 active_log_dir(),
+                get_workload(),
             ),
         ) as executor:
             futures = {
