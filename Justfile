@@ -297,6 +297,11 @@ reference-pack BUILD OUT:
 reference-check REF="" REPORT="reference-check.txt":
     uv run python scripts/reference_stores.py check {{ REF }} --report {{ REPORT }}
 
+# compare every array of new reference stores (NEW: a build or packed zips) with the old ones (OLD, default the published zips) bit for bit; lists each array that differs and writes REPORT
+[group('reference stores')]
+reference-diff NEW OLD="" REPORT="reference-diff.txt":
+    uv run python scripts/reference_stores.py diff {{ NEW }} {{ OLD }} --report {{ REPORT }}
+
 # create naming recipe NAME of SITE in <config dir>/recipes/SITE/ (non-canonical filenames)
 [group('run and settings')]
 naming-init SITE NAME:

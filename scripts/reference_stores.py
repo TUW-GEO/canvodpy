@@ -38,18 +38,27 @@ so ``rosalia_sbf: {}`` runs that site with the base's days and SIDs.
                   packed zips; without REF the check downloads the
                   published zips (``published.yaml`` in
                   ``canvodpy/src/canvodpy/reference-stores/``)
+    diff NEW [OLD]
+                  compare every array of the stores in NEW with the same
+                  array in OLD, bit for bit (NaN equals NaN), without
+                  running anything; lists each array that differs or is
+                  only on one side. NEW and OLD are build folders or
+                  folders of packed zips; without OLD, the published zips.
+                  The review of new reference stores: everything not
+                  listed is identical
 
 A build marks its stores read-only (``canvodpy store read-only``), so
 nothing writes to a reference store by mistake. The zips are
 deterministic: the same build gives the same sha256. They hold only the
 stores; ``pack`` refuses a store that holds a local path
-(the build folder, the repository, the home folder). A check takes the
+(the build folder, the repository, the home folder, or any absolute
+path: ``ABSOLUTE_PATH_STARTS``). A check takes the
 settings of its own runs, so the reference stores need no settings files.
 The download, sha256 check and cache are those of the demo data
 (``canvodpy.demo.fetch_archive``).
 
-Called by ``just reference-stores``, ``just reference-pack`` and
-``just reference-check``.
+Called by ``just reference-stores``, ``just reference-pack``,
+``just reference-check`` and ``just reference-diff``.
 """
 
 from __future__ import annotations
@@ -74,6 +83,9 @@ from typing import TYPE_CHECKING
 import yaml
 
 if TYPE_CHECKING:
+    import numpy as np
+    import zarr
+
     from canvod.store import MyIcechunkStore
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +101,25 @@ SKIPPED_FILES = frozenset({".canvodpy-commit.lock"})
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 #: How deep zstd frames inside zstd frames are searched.
 NESTED_DEPTH = 3
+#: The starts of absolute paths on macOS, Linux and Windows. A store holds
+#: paths relative to its data root only; any of these in a store is a local
+#: path, whoever built it and wherever (#803: a build in a scratch folder
+#: under /private/tmp passed the search for the build folder, the
+#: repository and the home folder). Five bytes or more, so compressed
+#: chunk bytes are unlikely to match them by chance; ``C:\`` alone does
+#: (5 of the 26 stores of fc4b078f).
+ABSOLUTE_PATH_STARTS = (
+    b"/Users/",
+    b"/home/",
+    b"/root/",
+    b"/private/",
+    b"/tmp/",
+    b"/var/folders/",
+    b"/Volumes/",
+    b"/mnt/",
+    b"C:\\Users\\",
+    b"C:/Users/",
+)
 #: Environment fields a commit fills only with processing.metadata.record_machine.
 MACHINE_FIELDS = ("hostname", "os", "arch", "cpu_count", "memory_gb", "disk_free_gb")
 
@@ -526,6 +557,7 @@ def pack(build: Path, out: Path) -> None:
         # names the file, so a false match is seen, never missed.
         machine = (socket.gethostname(), platform.platform())
         needles = tuple(str(p).encode() for p in (*local, *machine) if p)
+        needles += ABSOLUTE_PATH_STARTS
         stores = sorted(p for p in (folder / "stores").glob("*/*") if p.is_dir())
         for store in stores:
             files = sorted(
@@ -628,6 +660,106 @@ def check(reference: Path | None, report: Path | None) -> int:
     return 0
 
 
+def store_arrays(store: Path) -> dict[str, zarr.Array]:
+    """Every array of the ``main`` branch of ``store``, by its path."""
+    import icechunk
+    import zarr
+
+    repo = icechunk.Repository.open(icechunk.local_filesystem_storage(str(store)))
+    root = zarr.open_group(repo.readonly_session(branch="main").store, mode="r")
+    return _walk(root)
+
+
+def _walk(group: zarr.Group, prefix: str = "") -> dict[str, zarr.Array]:
+    import zarr
+
+    found = {}
+    for name, member in group.members():
+        if isinstance(member, zarr.Group):
+            found |= _walk(member, f"{prefix}{name}/")
+        else:
+            found[f"{prefix}{name}"] = member
+    return found
+
+
+def array_difference(old: np.ndarray, new: np.ndarray) -> str | None:
+    """How ``new`` differs from ``old``, bit for bit; ``None`` if identical."""
+    import numpy as np
+
+    if old.shape != new.shape:
+        return f"shape {old.shape} != {new.shape}"
+    if old.dtype != new.dtype:
+        return f"dtype {old.dtype} != {new.dtype}"
+    floats = old.dtype.kind in "fc"
+    if np.array_equal(old, new, equal_nan=floats):
+        return None
+    if not floats:
+        return f"{int((old != new).sum())} value(s) differ"
+    nan_old, nan_new = np.isnan(old), np.isnan(new)
+    both = ~(nan_old | nan_new)
+    delta = np.abs(old[both].astype("f8") - new[both].astype("f8"))
+    text = f"{int((delta != 0).sum())} value(s) differ"
+    if delta.size and delta.max() > 0:
+        text += f", largest |diff| {delta.max():.6g}"
+    nan_moved = int((nan_old != nan_new).sum())
+    if nan_moved:
+        text += f", {nan_moved} NaN(s) moved"
+    return text
+
+
+def diff_stores(old: Path, new: Path) -> list[str]:
+    """The arrays of store ``new`` that differ from store ``old``, one line each."""
+    import numpy as np
+
+    old_arrays, new_arrays = store_arrays(old), store_arrays(new)
+    lines = []
+    for name in sorted(old_arrays.keys() | new_arrays.keys()):
+        if name not in old_arrays or name not in new_arrays:
+            side = "new" if name in new_arrays else "old"
+            lines.append(f"{name}: only in the {side} store")
+            continue
+        text = array_difference(
+            np.asarray(old_arrays[name][...]), np.asarray(new_arrays[name][...])
+        )
+        if text:
+            lines.append(f"{name}: {text}")
+    return lines
+
+
+def diff(new: Path, old: Path | None, report: Path | None) -> int:
+    work = Path(tempfile.mkdtemp(prefix="canvodpy-reference-diff-"))
+    sections = []
+    try:
+        new_root = reference_folder(new, work / "new")
+        old_root = reference_folder(old, work / "old")
+        require_profiles(new_root)
+        require_profiles(old_root)
+        stores = {
+            p.relative_to(root).as_posix()
+            for root in (new_root, old_root)
+            for p in root.glob("*/stores/*/*")
+            if p.is_dir()
+        }
+        for name in sorted(stores):
+            if not (old_root / name).is_dir() or not (new_root / name).is_dir():
+                side = "new" if (new_root / name).is_dir() else "old"
+                sections.append(f"## {name}\nOnly in the {side} stores.")
+                continue
+            lines = diff_stores(old_root / name, new_root / name)
+            if lines:
+                sections.append(f"## {name}\n" + "\n".join(lines))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    text = "\n\n".join(sections)
+    if report is not None:
+        report.write_text(text + "\n" if text else "", encoding="utf-8")
+    if text:
+        print(f"Arrays that differ from the old stores:\n\n{text}")
+    else:
+        print("Every array is identical to the old stores, bit for bit.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -649,6 +781,21 @@ def main() -> int:
     check_parser.add_argument(
         "--report", type=Path, help="write the report here (empty if they match)"
     )
+    diff_parser = sub.add_parser(
+        "diff", help="compare every array of new stores with old ones, bit for bit"
+    )
+    diff_parser.add_argument(
+        "new", type=Path, help="folder of a build or of packed zips"
+    )
+    diff_parser.add_argument(
+        "old",
+        type=Path,
+        nargs="?",
+        help="folder of a build or of packed zips (default: the published zips)",
+    )
+    diff_parser.add_argument(
+        "--report", type=Path, help="write the report here (empty if identical)"
+    )
     args = parser.parse_args()
     if args.command == "build":
         build(args.out, args.profile)
@@ -656,6 +803,8 @@ def main() -> int:
     if args.command == "pack":
         pack(args.build, args.out)
         return 0
+    if args.command == "diff":
+        return diff(args.new, args.old, args.report)
     return check(args.reference, args.report)
 
 

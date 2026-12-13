@@ -71,6 +71,31 @@ def test_a_store_with_a_local_path_in_a_zstd_frame_is_refused(tmp_path):
         script.pack(build, tmp_path / "zips")
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/private/tmp/scratch/default/data/FANG001a00.25o",
+        "/home/jrrt/fangorn/FANG001a00.25o",
+        "C:\\Users\\jrrt\\fangorn\\FANG001a00.25o",
+    ],
+)
+def test_a_store_with_an_absolute_path_outside_the_build_is_refused(tmp_path, path):
+    # A build in a scratch folder copied its files there; the stores named
+    # that folder, which is neither the build folder nor the home folder.
+    _build(tmp_path, content=path.encode())
+
+    with pytest.raises(SystemExit, match="holds a local path"):
+        script.pack(tmp_path / "build", tmp_path / "zips")
+
+
+def test_a_relative_path_is_packed(tmp_path):
+    _build(tmp_path, content=b"02_canopy/25001/FANG001a00.25o")
+
+    script.pack(tmp_path / "build", tmp_path / "zips")
+
+    assert (tmp_path / "zips" / script.SUMS_FILE).is_file()
+
+
 def test_a_local_path_in_a_zstd_frame_inside_a_zstd_frame_is_found(tmp_path):
     needle = str(tmp_path / "stores").encode()
     manifest = tmp_path / "manifest"
@@ -221,3 +246,34 @@ def test_a_site_without_a_position_in_its_files_gets_the_test_position(tmp_path)
         "longitude": testing.LONGITUDE,
         "altitude_m": testing.ALTITUDE_M,
     }
+
+
+def _store_with(store: Path, snr: list[float], extra: bool = False) -> Path:
+    """A store with one ``SNR`` array in the group ``canopy_01``."""
+    repo = icechunk.Repository.create(icechunk.local_filesystem_storage(str(store)))
+    session = repo.writable_session("main")
+    group = zarr.open_group(session.store, mode="a").create_group("canopy_01")
+    group.create_array("SNR", shape=(len(snr),), dtype="f4")[:] = snr
+    if extra:
+        group.create_array("freq_min", shape=(1,), dtype="f8")[:] = [1602.0]
+    session.commit("write")
+    return store
+
+
+def test_identical_stores_differ_in_no_array(tmp_path):
+    old = _store_with(tmp_path / "old", [40.0, float("nan"), 35.5])
+    new = _store_with(tmp_path / "new", [40.0, float("nan"), 35.5])
+
+    assert script.diff_stores(old, new) == []
+
+
+def test_a_changed_value_and_an_array_on_one_side_are_listed(tmp_path):
+    old = _store_with(tmp_path / "old", [40.0, float("nan"), 35.5])
+    new = _store_with(tmp_path / "new", [40.0, 41.0, 35.25], extra=True)
+
+    lines = script.diff_stores(old, new)
+
+    assert lines == [
+        "canopy_01/SNR: 1 value(s) differ, largest |diff| 0.25, 1 NaN(s) moved",
+        "canopy_01/freq_min: only in the new store",
+    ]

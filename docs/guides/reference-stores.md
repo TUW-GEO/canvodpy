@@ -152,6 +152,10 @@ or release.
 
 ## Changing the reference stores
 
+New reference stores are what every later change is checked against:
+a mistake in them hides every later difference of the same kind. So
+their content is reviewed before they are published, array by array.
+
 1. The pull request says why the stores change and holds the report of
    `just reference-check`.
 2. Build every profile from one commit, then pack the build:
@@ -166,21 +170,46 @@ or release.
    `<profile>/<site>-<gnss|vod>.zip`, and their sha256 into `SHA256SUMS`.
    The zips hold only the stores: no settings files, no logs. It refuses
    a store that holds a local path (the build folder, the repository,
-   the home folder) or names the computer that packs: its host name,
-   user name or platform. It reads every commit of every branch and
-   refuses one that records the computer (operating system,
-   architecture, CPUs, memory, free disk). The zips are deterministic:
-   packing the same build again gives the same sha256.
+   the home folder, or any absolute path such as `/Users/…`, `/home/…`,
+   `/private/…`, `/tmp/…` or `C:\Users\…`) or names the computer that
+   packs: its host name, user name or platform. It reads every commit of
+   every branch and refuses one that records the computer (operating
+   system, architecture, CPUs, memory, free disk). The zips are
+   deterministic: packing the same build again gives the same sha256.
    `just reference-stores` marks every store it builds read-only, with
    the profile in the reason, so the published stores refuse writes
    ([read-only stores](../packages/store/overview.md#read-only-stores)).
-3. A maintainer uploads the folder of zips to the Hugging Face dataset:
+3. Compare the new stores with the published ones, every array bit for
+   bit:
 
    ```bash
-   hf upload nfb2021/canvodpy-reference-stores ~/reference-zips . --repo-type dataset
+   just reference-diff ~/reference-zips    # writes reference-diff.txt
    ```
 
-4. The pull request moves `revision` in
+   It runs nothing; it lists each array of each store that differs from
+   the published store (how many values, the largest difference) or that
+   only one of them holds. Everything it doesn't list is identical, bit
+   for bit. Account for every line in the pull request:
+
+   - an array the change alters on purpose: name the change;
+   - the build's records that change with every build: the rows of the
+     log books (`metadata/table`: `run_id`, `written_at`, `commit_msg`,
+     `attrs`) and the environment of the build (`environments/<hash>/`);
+   - anything else is a bug in the change or in the build: the stores
+     are not published.
+
+   Observations (`SNR`), the satellite geometry (`phi`, `theta`) and the
+   VOD change only with a change that is meant to change them. The
+   attributes are compared by `just reference-check` (step 1), within
+   the tolerances above.
+4. A maintainer uploads the folder of zips to the Hugging Face dataset:
+
+   ```bash
+   uvx --from huggingface_hub hf upload nfb2021/canvodpy-reference-stores ~/reference-zips . --repo-type dataset
+   ```
+
+5. The pull request moves `revision` in
    `canvodpy/src/canvodpy/reference-stores/published.yaml` to the new
    commit of the dataset and replaces `SHA256SUMS` next to it with the
-   new one.
+   new one. `just reference-check` with the new pin gives an empty
+   report: the dataset holds the zips that were reviewed.
