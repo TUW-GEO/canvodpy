@@ -24,6 +24,7 @@ import numpy as np
 import structlog
 
 from canvod.config import load_config
+from canvod.store_metadata import set_workload
 from canvod.utils.remote_file import new_run, recorded_name
 from canvod.utils.tools import YYYYDOY, removed
 from canvodpy.orchestrator.discovery import (
@@ -178,6 +179,7 @@ def check_day(site: str, yyyydoy: str) -> dict:
     orchestrator retries it until the files arrive, and each retry would
     add a failed run.
     """
+    set_workload("airflow")
     return _check_files(site, yyyydoy, None, "GNSS")
 
 
@@ -344,6 +346,7 @@ def validate_data_dirs(site: str) -> dict:
         Listing every problem found, if a run would stop or produce wrong
         results.
     """
+    set_workload("airflow")
     from canvodpy.orchestrator.data_check import check_site_data
 
     config = _task_settings()
@@ -489,6 +492,7 @@ def process_day(site: str, yyyydoy: str) -> dict:
         (#334), or a derived-store updater failed (ADR 0028), so an
         orchestrator retries the task; the log of the run gives the reason.
     """
+    set_workload("airflow")
     from canvodpy.api import Site
 
     date_obj = _resolve_date(yyyydoy)
@@ -541,6 +545,7 @@ def validate_ingest(site: str, yyyydoy: str) -> dict:
     RuntimeError
         If any check fails (blocks VOD computation).
     """
+    set_workload("airflow")
     from canvod.store import GnssResearchSite
 
     config = _task_settings()
@@ -681,6 +686,7 @@ def calculate_vod(site: str, yyyydoy: str) -> dict:
         0028), so an orchestrator retries the task; the VOD store holds
         the day.
     """
+    set_workload("airflow")
     from canvodpy.api import Site
 
     date_obj = _resolve_date(yyyydoy)

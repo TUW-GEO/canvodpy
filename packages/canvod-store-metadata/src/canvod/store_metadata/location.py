@@ -12,6 +12,7 @@ import re
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from importlib import metadata as importlib_metadata
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -54,6 +55,56 @@ PATH_STYLE_VARIABLE = "CANVOD_S3_PATH_STYLE"
 CREATION_FINISH_SECONDS = 30.0
 _ON = frozenset({"1", "true", "yes", "on"})
 _OFF = frozenset({"", "0", "false", "no", "off"})
+
+
+#: What opened a store, as Icechunk sends it to the storage with every
+#: request (#701): ``run`` (``canvodpy run``), ``airflow`` (canvodpy's
+#: Airflow tasks), ``cli`` (the other ``canvodpy`` commands) and ``python``
+#: (canvodpy used from Python, the default). The bucket owner can then tell
+#: canvodpy's requests apart in the access logs.
+WORKLOADS = ("run", "airflow", "cli", "python")
+_workload = "python"
+
+
+def set_workload(workload: str) -> None:
+    """Set what opens stores in this process, one of :data:`WORKLOADS`.
+
+    The entry points set it: ``canvodpy`` commands, ``canvodpy run`` and
+    the Airflow tasks. A worker process of a run gets its run's workload
+    when it starts.
+
+    Raises
+    ------
+    ValueError
+        If ``workload`` is not one of :data:`WORKLOADS`; the workload stays
+        as it was.
+    """
+    global _workload
+    if workload not in WORKLOADS:
+        msg = f"Unknown workload {workload!r}; it is one of {', '.join(WORKLOADS)}."
+        raise ValueError(msg)
+    _workload = workload
+
+
+def get_workload() -> str:
+    """What opens stores in this process (:func:`set_workload`)."""
+    return _workload
+
+
+def attribution() -> icechunk.Attribution:
+    """The labels Icechunk adds to the ``User-Agent`` of every request.
+
+    The client is ``canvodpy/<version>`` and the workload is
+    :func:`get_workload`. No principal: requests name no user, host or
+    path. Icechunk's ``Attribution``, since icechunk 2.3.0
+    (``Repository.open`` and ``Repository.create``, parameter
+    ``attribution``).
+    """
+    try:
+        client = f"canvodpy/{importlib_metadata.version('canvodpy')}"
+    except importlib_metadata.PackageNotFoundError:
+        client = "canvodpy"
+    return icechunk.Attribution(client=client, workload=_workload)
 
 
 class StorageUnreachableError(OSError):
@@ -447,7 +498,9 @@ def open_repository(
         refused = None
         if not exists:
             try:
-                return icechunk.Repository.create(storage=storage, config=config)
+                return icechunk.Repository.create(
+                    storage=storage, config=config, attribution=attribution()
+                )
             except icechunk.InvalidInputError as error:
                 # Icechunk creates only in an empty location. Another
                 # process may have created the store since the check above,
@@ -467,7 +520,9 @@ def open_repository(
             "when it first writes data to it."
         )
         raise FileNotFoundError(msg)
-    repo = icechunk.Repository.open(storage=storage, config=config)
+    repo = icechunk.Repository.open(
+        storage=storage, config=config, attribution=attribution()
+    )
     if expected_uuid is not None:
         found = _uuid(repo, where)
         if found != expected_uuid:

@@ -48,6 +48,7 @@ from canvod.store.prepare import NO_POSITION_ATTR
 from canvod.store.store import _with_run_id
 from canvod.store_metadata import (
     check_content_settings,
+    get_workload,
     missing_store_settings,
     missing_store_settings_message,
     read_repository_metadata,
@@ -2414,6 +2415,7 @@ class PipelineOrchestrator:
                 resources["cpu_affinity"],
                 get_run_id(),
                 active_log_dir(),
+                get_workload(),
             ),
         )
 

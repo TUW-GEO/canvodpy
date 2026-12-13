@@ -83,6 +83,11 @@ recipes run these from the command line (`just metadata-show <store>`,
   directly, so a read-only store is refused with its reason and the
   command that clears it. `ensure_store_metadata` refuses a read-only
   store before a run reads any file.
+- Every repository is opened or created by `location.open_repository`,
+  which passes Icechunk's `Attribution`: client `canvodpy/<version>`
+  and the workload of the process (`set_workload`, one of `WORKLOADS`;
+  set by the entry points and passed to worker processes). Never a
+  `principal`: requests name no user, host or path (#701).
 - `commit_with_rebase` refuses a store without repository metadata. Tests
   that write to a store directly give it made-up metadata first with
   `canvod.store_metadata.testing.give_test_metadata`.
