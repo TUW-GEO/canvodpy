@@ -95,7 +95,9 @@ difference. The reference stores it compares with:
   `SHA256SUMS` in the same folder before it is unpacked. The pin is part
   of the canvodpy package: `canvodpy.demo_data("stores")` downloads the
   GNSS and VOD store of the RINEX v3.04 day from it, into a folder of
-  its own, so a demo store written to never changes the reference;
+  its own. Like every reference store they are read-only; a demo store
+  to write to is a copy whose status was cleared, so the reference
+  never changes;
 - a build folder (`just reference-stores`);
 - a folder of zips (`just reference-pack`, below).
 

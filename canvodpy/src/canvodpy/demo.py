@@ -242,8 +242,10 @@ def demo_data(kind: DemoKind, *, cache_dir: Path | None = None) -> Path:
         ``"stores"`` it is a folder of the published revision of the
         reference stores, with the stores in
         ``<folder>/stores/rosalia_rinex_v3_04/gnss`` and ``.../vod``.
-        They are unpacked once and not checked again: copy them before
-        writing to them, so the next call returns them unchanged.
+        They are unpacked once and not checked again, and they are
+        read-only: to write to one, copy it, so the next call returns it
+        unchanged, and clear the status of the copy
+        (``canvod.store_metadata.clear_read_only``).
 
     Raises
     ------
