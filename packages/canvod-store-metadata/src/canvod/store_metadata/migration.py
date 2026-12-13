@@ -1445,7 +1445,16 @@ def _strings(table: zarr.Group, column: str) -> list[str] | None:
     array = table.get(column)
     if not isinstance(array, zarr.Array):
         return None
-    return [str(value) for value in array[...]]
+    return [str(value) for value in np.asarray(array[...]).ravel()]
+
+
+def _write_strings(table: zarr.Group, column: str, values: list[str]) -> None:
+    """Replace the text column ``column`` of a log book with ``values``."""
+    array = table[column]
+    if not isinstance(array, zarr.Array):
+        msg = f"{column} of the log book is a group, not a column"
+        raise TypeError(msg)
+    array[:] = values
 
 
 def _relative_attrs(text: str, data_root: Path | str | None) -> str:
@@ -1561,7 +1570,7 @@ def relative_log_book_paths(
         for group, table in _log_book_tables(root).items():
             columns = _relative_columns(table, data_root)
             for column, values in columns.items():
-                table[column][:] = values
+                _write_strings(table, column, values)
             if columns:
                 groups.append(group)
         if not groups:
@@ -1697,20 +1706,24 @@ def gnss_store_ids_in_log_books(
             values = _strings(table, "source_gnss_stores")
             if values is None or not any(_named_by_path(v, receivers) for v in values):
                 continue
-            table["source_gnss_stores"][:] = [
-                json.dumps(
-                    {
-                        receiver: reference
-                        if isinstance(value, str) and receiver in receivers
-                        else value
-                        for receiver, value in json.loads(text).items()
-                    },
-                    sort_keys=True,
-                )
-                if _named_by_path(text, receivers)
-                else text
-                for text in values
-            ]
+            _write_strings(
+                table,
+                "source_gnss_stores",
+                [
+                    json.dumps(
+                        {
+                            receiver: reference
+                            if isinstance(value, str) and receiver in receivers
+                            else value
+                            for receiver, value in json.loads(text).items()
+                        },
+                        sort_keys=True,
+                    )
+                    if _named_by_path(text, receivers)
+                    else text
+                    for text in values
+                ],
+            )
             groups.append(group)
         if not groups:
             return None
