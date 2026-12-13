@@ -62,6 +62,9 @@ def _current_umask() -> int:
     return umask
 
 
+# Bytes read from the server at a time.
+_BLOCK_SIZE = 1 << 16
+
 # Read once at import: os.umask sets the mask to read it, so calling it while
 # download threads create files could give one of them the wrong mode.
 _NEW_FILE_MODE = 0o666 & ~_current_umask()
@@ -152,6 +155,9 @@ class FtpDownloader(FileDownloader):
         List of alternative FTP server URLs.
     user_email : str, optional
         Email for authenticated FTP servers (NASA CDDIS).
+    timeout_s : int
+        Seconds to wait for a server, when connecting and for each read
+        (``processing.aux_data.ftp_timeout_s``).
     """
 
     NASA_FTP = "ftp://gdc.cddis.eosdis.nasa.gov"
@@ -321,12 +327,19 @@ class FtpDownloader(FileDownloader):
             with _download_progress() as progress:
                 task = progress.add_task(destination.name, total=None)
 
-                def update_progress(count, block_size, total_size):
-                    if total_size != -1:
-                        progress.update(task, total=total_size)
-                    progress.advance(task, block_size)
-
-                request.urlretrieve(url, temp_path, reporthook=update_progress)
+                # urlopen, not urlretrieve: urlretrieve takes no timeout, so a
+                # server that stops answering would block the run (#755). The
+                # timeout holds for connecting and for each read.
+                with (
+                    request.urlopen(url, timeout=self.timeout_s) as response,
+                    temp_path.open("wb") as out,
+                ):
+                    size = response.headers.get("Content-Length")
+                    if size:
+                        progress.update(task, total=int(size))
+                    while block := response.read(_BLOCK_SIZE):
+                        out.write(block)
+                        progress.advance(task, len(block))
         except BaseException:
             temp_path.unlink(missing_ok=True)
             raise
