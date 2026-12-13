@@ -36,6 +36,8 @@ The release notebook shows each change.
       the site as `geospatial_bounds`, `project` and `acknowledgement`
       from the funding, `publisher_email`, `source`; the
       recommendations left are ones you can follow
+    - Icechunk's warnings and errors are in the run's log files, with
+      the run's ID, no longer only in the terminal
 
     [:octicons-arrow-right-24: Storage](packages/store/overview.md)
 
