@@ -2,20 +2,46 @@
 
 import difflib
 import re
+import string
 import tomllib
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from canvod.utils.tools import removed
+from canvod.utils.tools import YYYYDOY, removed
 
 #: Every registry product file covers one day.
 FILE_DURATION = "01D"
 
 
+#: Fields a server path template may use: the GPS week of the day, its year,
+#: and the file name with ``.gz``.
+PATH_FIELDS = frozenset({"gps_week", "year", "file"})
+
+
+def _check_path_template(template: str) -> str:
+    """Refuse a path template with a field other than :data:`PATH_FIELDS`."""
+    fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
+    unknown = fields - PATH_FIELDS
+    if unknown:
+        msg = (
+            f"Unknown field(s) {sorted(unknown)} in the path {template!r}; "
+            f"a path may use {sorted(PATH_FIELDS)}"
+        )
+        raise ValueError(msg)
+    if "file" not in fields:
+        raise ValueError(f"The path {template!r} has no {{file}}")
+    return template
+
+
 class FtpServerConfig(BaseModel):
-    """FTP server configuration with validation.
+    """A server that hosts a product: FTP, FTPS or HTTPS.
+
+    ``path`` is the file's path on this server, for a server laid out
+    differently from the product's ``ftp_path`` (CODE's HTTPS server is
+    laid out by year, ESA and NASA by GPS week). It may use the fields of
+    :data:`PATH_FIELDS`.
 
     Notes
     -----
@@ -24,18 +50,19 @@ class FtpServerConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    url: str = Field(pattern=r"^ftps?://")
+    url: str = Field(pattern=r"^(ftps?|https)://")
     priority: int = Field(ge=1, le=100)
     description: str = ""
     requires_auth: bool = False
+    path: str | None = Field(
+        None, description="Path template on this server; default: the product's"
+    )
 
-    @field_validator("url")
+    @field_validator("path")
     @classmethod
-    def validate_url_scheme(cls, v: str) -> str:
-        """Validate URL scheme is ftp or ftps."""
-        if not (v.startswith("ftp://") or v.startswith("ftps://")):
-            raise ValueError("URL must start with ftp:// or ftps://")
-        return v
+    def validate_path(cls, v: str | None) -> str | None:
+        """Allow only the fields of :data:`PATH_FIELDS`."""
+        return None if v is None else _check_path_template(v)
 
 
 #: Product types the registry supports. Ultra-rapid products are issued
@@ -98,6 +125,12 @@ class ProductSpec(BaseModel):
     ftp_path_pattern: str
     description: str = ""
 
+    @field_validator("ftp_path_pattern")
+    @classmethod
+    def validate_ftp_path_pattern(cls, v: str) -> str:
+        """Allow only the fields of :data:`PATH_FIELDS`."""
+        return _check_path_template(v)
+
     @field_validator("sp3_samplings", "clk_samplings")
     @classmethod
     def validate_samplings(cls, v: list[str]) -> list[str]:
@@ -157,6 +190,29 @@ class ProductSpec(BaseModel):
     )
     def duration(self) -> Any:
         """Removed in v2.0.0. Every registry product file covers one day ('01D')."""
+
+    def server_url(self, server: FtpServerConfig, filename: str) -> str:
+        """URL of a product file on one of the product's servers.
+
+        Parameters
+        ----------
+        server : FtpServerConfig
+            One of :attr:`ftp_servers`.
+        filename : str
+            One of :meth:`sp3_filenames` or :meth:`clk_filenames`; the day is
+            read from it.
+
+        Returns
+        -------
+        str
+            The URL of the server's ``.gz`` copy, by ``server.path`` if the
+            server has one, else by the product's path.
+        """
+        day = YYYYDOY.from_str(filename.split("_")[1][:7])
+        path = (server.path or self.ftp_path_pattern).format(
+            gps_week=day.gps_week, year=day.year, file=f"{filename}.gz"
+        )
+        return f"{server.url.rstrip('/')}{path}"
 
     def sp3_filenames(self, yyyydoy: str) -> list[str]:
         """SP3 file names for one day, in the order they are tried.

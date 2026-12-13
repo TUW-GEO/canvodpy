@@ -116,10 +116,6 @@ class Sp3File(AuxFile):
         orbit_file = Path(filename)
         gps_week = get_gps_week_from_filename(orbit_file)
 
-        ftp_path = self.product_spec.ftp_path_pattern.format(
-            gps_week=gps_week,
-            file=f"{orbit_file}.gz",
-        )
         destination = self.local_dir / orbit_file
         file_info = {
             "gps_week": gps_week,
@@ -128,7 +124,9 @@ class Sp3File(AuxFile):
             "agency": self.agency,
         }
 
-        self.download_with_fallback(ftp_path, destination, file_info, self.product_spec)
+        self.download_with_fallback(
+            orbit_file.name, destination, file_info, self.product_spec
+        )
         log.info(
             "aux_file_downloaded", kind="orbit", agency=self.agency, date=str(self.date)
         )

@@ -28,18 +28,20 @@ log = structlog.get_logger(__name__)
 
 
 @functools.cache
-def _log_server_choice(nasa_first: bool) -> None:
-    """Log once per process which servers products come from."""
-    if nasa_first:
-        log.info("aux_servers", primary="NASA CDDIS", fallback="ESA")
+def _log_server_choice(with_account: bool) -> None:
+    """Log once per process whether NASA CDDIS is among the servers.
+
+    The servers of each product and their order are in products.toml.
+    """
+    if with_account:
+        log.info("aux_servers", nasa_cddis=True)
     else:
         log.info(
             "aux_servers",
-            primary="ESA",
-            fallback=None,
+            nasa_cddis=False,
             hint=(
-                "To download from NASA CDDIS first, with ESA as the fallback, "
-                "set CANVOD__PROCESSING__CREDENTIALS__NASA_EARTHDATA_ACC_MAIL "
+                "To also download from NASA CDDIS, set "
+                "CANVOD__PROCESSING__CREDENTIALS__NASA_EARTHDATA_ACC_MAIL "
                 "in config/.env or as an environment variable"
             ),
         )
@@ -113,6 +115,17 @@ def _move_into_place(downloaded: Path, destination: Path, compressed: bool) -> N
         finished.unlink(missing_ok=True)
 
 
+class ServerUnreachableError(RuntimeError):
+    """A server could not be reached (no address, refused, no route)."""
+
+
+def _unreachable(url: str) -> ServerUnreachableError:
+    host = urlparse(url).hostname or url
+    return ServerUnreachableError(
+        f"{host} could not be reached. Check your network connection."
+    )
+
+
 class FileDownloader(ABC):
     """Protocol defining the interface for file downloading implementations."""
 
@@ -152,7 +165,9 @@ class FtpDownloader(FileDownloader):
     Parameters
     ----------
     alt_servers : list[str], optional
-        List of alternative FTP server URLs.
+        Servers to try when the URL fails, with the URL's path. Default:
+        none; the product's servers are tried by
+        :meth:`AuxFile.download_with_fallback`, each with its own path.
     user_email : str, optional
         Email for authenticated FTP servers (NASA CDDIS).
     timeout_s : int
@@ -172,12 +187,8 @@ class FtpDownloader(FileDownloader):
         """Initialize downloader with optional alternate servers."""
         self.timeout_s = timeout_s
         if alt_servers is None:
-            if user_email is not None:
-                # Primary is NASA (set by caller); fallback to ESA
-                self.alt_servers = [self.ESA_FTP]
-            else:
-                self.alt_servers = []
-            _log_server_choice(nasa_first=user_email is not None)
+            self.alt_servers = []
+            _log_server_choice(with_account=user_email is not None)
         else:
             if user_email is None:
                 self.alt_servers = [s for s in alt_servers if "cddis" not in s.lower()]
@@ -240,9 +251,18 @@ class FtpDownloader(FileDownloader):
                     error=str(e),
                     exception=type(e).__name__,
                 )
+                raise _unreachable(url) from e
+
+            if not self.alt_servers:
+                # The caller tries the next server and logs the failure.
                 raise RuntimeError(
-                    "❌ No internet connection detected.\n"
-                    "   Please check your network and try again."
+                    f"Failed to download file from primary server.\n"
+                    f"\nPrimary URL: {url}\n"
+                    f"Error: {e!s}\n"
+                    f"\nPossible causes:\n"
+                    f"  - File not yet available (product may not be published yet)\n"
+                    f"  - Incorrect FTP path for server\n"
+                    f"  - Temporary server issue"
                 ) from e
 
             log.warning(
@@ -251,26 +271,7 @@ class FtpDownloader(FileDownloader):
                 error=str(e),
                 exception=type(e).__name__,
             )
-
             all_errors = [f"Primary server error: {e!s}"]
-
-            if not self.alt_servers:
-                log.error(
-                    "no_fallback_servers",
-                    url=url,
-                    alt_servers_configured=False,
-                )
-                raise RuntimeError(
-                    f"Failed to download file from primary server.\n"
-                    f"\nPrimary URL: {url}\n"
-                    f"Error: {e!s}\n"
-                    f"\nPossible causes:\n"
-                    f"  - File not yet available (product may not be published yet)\n"
-                    f"  - Incorrect FTP path for server\n"
-                    f"  - Temporary server issue\n"
-                    f"\nTip: add NASA_EARTHDATA_ACC_MAIL to config/.env "
-                    f"to enable NASA CDDIS fallback"
-                ) from e
 
             for alt_server in self.alt_servers:
                 try:
@@ -299,10 +300,7 @@ class FtpDownloader(FileDownloader):
                 except Exception as alt_e:
                     # Check for network error on alternate server too
                     if self._is_network_error(alt_e):
-                        raise RuntimeError(
-                            "❌ No internet connection detected.\n"
-                            "   Please check your network and try again."
-                        ) from alt_e
+                        raise _unreachable(alt_url) from alt_e
 
                     error_msg = f"Alternate server {alt_server} error: {alt_e!s}"
                     log.warning(
@@ -417,6 +415,11 @@ class FtpDownloader(FileDownloader):
         bool
             True if the error is network-related.
         """
+        # Refused on every platform: Windows says so in other words
+        # (WinError 10061), which the messages and errno values below miss.
+        if isinstance(exception, (ServerUnreachableError, ConnectionRefusedError)):
+            return True
+
         # Check for common network error patterns
         error_str = str(exception).lower()
         network_indicators = [
@@ -426,6 +429,7 @@ class FtpDownloader(FileDownloader):
             "temporary failure in name resolution",
             "connection refused",
             "no address associated with hostname",
+            "name or service not known",  # DNS failure on Linux (EAI_NONAME)
         ]
 
         # Check error message
@@ -448,6 +452,10 @@ class FtpDownloader(FileDownloader):
         if isinstance(exception, urlerror.URLError):
             if isinstance(exception.reason, OSError):
                 return self._is_network_error(exception.reason)
+            # urllib's FTP handler keeps the socket error only as the cause
+            # and its text as the reason (urllib/request.py, ftp_open).
+            if isinstance(exception.__cause__, Exception):
+                return self._is_network_error(exception.__cause__)
 
         return False
 

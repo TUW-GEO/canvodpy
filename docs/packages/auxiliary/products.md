@@ -1,6 +1,6 @@
 # Product registry
 
-The product registry provides declarative configuration for 23 final and rapid SP3/CLK products from 14 analysis centers (agency codes). Products are defined in TOML; no hardcoded URLs in the processing code. Every product was checked against the file listings of ESA GSSC and NASA CDDIS (2025-001 and 2026-244, checked 2026-10-05); `just check-products` repeats the check (see [Checking the registry](#checking-the-registry)).
+The product registry provides declarative configuration for 23 final and rapid SP3/CLK products from 14 analysis centers (agency codes). Products are defined in TOML; no hardcoded URLs in the processing code. Every product was checked against the file listings of ESA GSSC and NASA CDDIS (2025-001 and 2026-244, checked 2026-10-05), and COD final against CODE's server (2025-001 and 2025-003, checked 2026-12-13); `just check-products` repeats the check (see [Checking the registry](#checking-the-registry)).
 
 ---
 
@@ -81,10 +81,18 @@ download if the configured product does not exist or has no clocks while
     of the orbit dataset.
 
 !!! tip "Servers and fallback"
-    Products are downloaded from ESA GSSC (no account needed). NASA CDDIS is a
-    fallback, tried when ESA fails, once `credentials.nasa_earthdata_acc_mail`
-    holds the email of a free NASA Earthdata account. Products that only NASA
-    CDDIS hosts need that account.
+    A product's servers are tried in this order, the next one when a server
+    lacks the file or can't be reached:
+
+    1. ESA GSSC (no account needed).
+    2. For COD final only: [CODE's download server](https://www.bernese.unibe.ch/download52){:target="_blank"}
+       at the University of Bern (HTTPS, no account needed).
+    3. NASA CDDIS, once `credentials.nasa_earthdata_acc_mail` holds the email
+       of a free NASA Earthdata account. Products that only NASA CDDIS hosts
+       need that account.
+
+    CODE's server keeps its rapid products for a few days only, so COD rapid
+    is not taken from it.
 
 ---
 
@@ -101,7 +109,7 @@ download if the configured product does not exist or has no clocks while
     spec.clk_samplings  # ["30S"]; [] if the product has no clocks
     spec.systems  # "GRECJ"
     spec.sp3_filenames("2025001")  # ["COD0MGXFIN_20250010000_01D_05M_ORB.SP3"]
-    [s.url for s in spec.ftp_servers]  # ESA first, then NASA CDDIS
+    [s.url for s in spec.ftp_servers]  # ESA, CODE, NASA CDDIS
     ```
 
 === "In a run"
@@ -144,13 +152,24 @@ priority = 1
 description = "ESA GSSC"
 
 [[products.ftp_servers]]
-url = "ftps://gdc.cddis.eosdis.nasa.gov"
+url = "https://download.aiub.unibe.ch"
+path = "/CODE_MGEX/CODE/{year}/{file}"
 priority = 2
+description = "CODE (AIUB)"
+
+[[products.ftp_servers]]
+url = "ftps://gdc.cddis.eosdis.nasa.gov"
+priority = 3
 requires_auth = true
 description = "NASA CDDIS"
 ```
 
-`type` is `final` or `rapid`. Every file covers one day (`01D`).
+`type` is `final` or `rapid`. Every file covers one day (`01D`). A server
+URL starts with `ftp://`, `ftps://` or `https://`; an HTTPS server may answer
+with a redirect. `ftp_path` is where the files are on the servers;
+`{gps_week}`, `{year}` and `{file}` (the filename with `.gz`) are filled
+in. A server laid out differently gives its own `path`, as CODE's server,
+which keeps the files by year, not by GPS week.
 
 ---
 
@@ -161,9 +180,10 @@ just check-products                    # 2025-001 and the day three weeks ago
 just check-products 2025001 2026244    # chosen days (YYYYDOY)
 ```
 
-The recipe lists each server's GPS-week directory once per day and looks up
+The recipe looks into each server directory once per day and looks up
 every product's SP3 file, and CLK file if it has clocks, under each of its
-samplings. It prints the file found per product and day, or, for a missing
+samplings. An FTP directory is listed; CODE's HTTPS server lists no
+directories, so it is asked for each file. It prints the file found per product and day, or, for a missing
 product, the files of that product the servers do have, and exits with 1 if
 any product is missing. NASA CDDIS is checked when the settings hold
 `credentials.nasa_earthdata_acc_mail`; otherwise products hosted only there
