@@ -798,11 +798,18 @@ def test_a_file_without_epochs_gives_an_empty_dataset(rinex_v2_file, tmp_path):
 
 
 @pytest.mark.parametrize("version", ["3.04", "4.00", "1.00"])
-def test_a_file_of_another_rinex_version_is_refused(rinex_v2_file, tmp_path, version):
-    """Read as RINEX 2, a RINEX 3 file gave no epochs and no error (#785)."""
+@pytest.mark.parametrize("ahead", [[], [f"{'a line ahead':<60}COMMENT"]])
+def test_a_file_of_another_rinex_version_is_refused(
+    rinex_v2_file, tmp_path, version, ahead
+):
+    """Read as RINEX 2, a RINEX 3 file gave no epochs and no error (#785).
+
+    The version is looked up by its label, so a line ahead of
+    ``RINEX VERSION / TYPE`` doesn't hide it.
+    """
     header = _v2_header(rinex_v2_file)
     header[0] = f"{version:>9}" + header[0][9:]
-    path = _write(tmp_path, header, [])
+    path = _write(tmp_path, [*ahead, *header], [])
     with pytest.raises(
         ValidationError, match=rf"_AA\.rnx: RINEX version {version[:3]}"
     ):

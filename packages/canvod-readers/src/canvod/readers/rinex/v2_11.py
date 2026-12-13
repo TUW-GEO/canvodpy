@@ -296,22 +296,17 @@ class Rnxv2Header(BaseModel):
 
         header_lines: list[str] = []
         with fpath.open(encoding="ascii", errors="replace") as f:
-            # RINEX VERSION / TYPE is the first line, its version F9.2
-            # (RINEX 2.11, Table A1). A file of another version gets a
-            # ValidationError here: read as RINEX 2, a RINEX 3 file gives
-            # no epochs and no error (#785).
-            first_line = f.readline()
-            try:
-                version = float(first_line[:9])
-            except ValueError:
-                version = None  # the header parser reports the damage
-            if version is not None:
-                RnxVersion2Model(fpath=fpath, version=version)
-            f.seek(0)
             for raw_line in f:
                 header_lines.append(raw_line.rstrip("\n"))
                 if "END OF HEADER" in raw_line:
                     break
+
+        # Read as RINEX 2, a RINEX 3 file gives no epochs and no error
+        # (#785): a file of another version gets a ValidationError, before
+        # the parser below turns any ValueError into CorruptedFileError.
+        version = _header_version(header_lines)
+        if version is not None:
+            RnxVersion2Model(fpath=fpath, version=version)
 
         try:
             parsed = cls._parse_header_lines(header_lines, fpath)
@@ -553,6 +548,23 @@ class Rnxv2Header(BaseModel):
             f"  Obs types: {', '.join(self.obs_types)}\n"
             f"  Date: {self.date.strftime('%Y-%m-%d %H:%M:%S %Z')}\n"
         )
+
+
+def _header_version(lines: list[str]) -> float | None:
+    """The version of the ``RINEX VERSION / TYPE`` record, F9.2 in columns 1-9.
+
+    RINEX 2.11 (Table A1) puts the record first; it is looked up by its
+    label so that a line ahead of it doesn't hide the version. ``None``
+    if there is no such record or its version can't be read: the header
+    parser reports that.
+    """
+    for line in lines:
+        if line.ljust(80)[60:80].strip() == "RINEX VERSION / TYPE":
+            try:
+                return float(line[:9])
+            except ValueError:
+                return None
+    return None
 
 
 def _parse_v2_header_date(date_str: str, fpath: Path) -> datetime:
