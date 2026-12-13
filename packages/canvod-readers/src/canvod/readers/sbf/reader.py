@@ -1472,7 +1472,7 @@ class SbfReader(GNSSDataReader):
         If False, in ``G1_FDMA`` and ``G2_FDMA``, as in the RINEX readers.
         Either way, each signal's frequency is its satellite's channel,
         from the frequency number in the MeasEpoch block
-        (RefGuide-4.14.0, p.262).
+        (RefGuide-4.14.0, MeasEpochChannelType1.ObsInfo, p.262).
 
     Examples
     --------
