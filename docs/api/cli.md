@@ -296,6 +296,7 @@ $ canvodpy store [OPTIONS] COMMAND [ARGS]...
 
 * `list`: List every configured site's GNSS and VOD...
 * `info`: Show time coverage, totals, branches, and...
+* `read-only`: Mark a store read-only, or allow writes...
 * `log`: Show the commit history as a graph, or the...
 * `interact`: Open a store without settings in a marimo...
 * `maintain`: Expire old snapshots of one site's store...
@@ -340,6 +341,34 @@ $ canvodpy store info [OPTIONS] [site]
 * `--path STORE`: Open the store at this local path or s3://bucket/prefix instead of a site's store, for example a copy. Needs no settings file.
 * `--branch <str>`: Branch to inspect  [default: main]
 * `--group <str>`: Show the full content of one group: its dataset and its metadata table.
+* `-c, --config-dir <path|url>`: Configuration directory, holding canvod-settings.yaml and recipes/, or the URL of a settings file in a GitHub repository, fetched by each run (https://raw.githubusercontent.com/<account>/<repo>/<commit, tag or branch>/.../canvod-settings.yaml). Default: $CANVOD_CONFIG_DIR, else config/ of the canvodpy checkout, else ~/.config/canvodpy.
+* `--help`: Show this message and exit.
+
+### `canvodpy store read-only`
+
+Mark a store read-only, or allow writes again with --clear.
+
+A read-only store refuses every write (runs, commits, tags, branches,
+amendments, migration, maintenance) with the reason, on every branch;
+reading is not affected. For published stores, such as reference stores
+or a store whose snapshot was released.
+
+**Usage**:
+
+```console
+$ canvodpy store read-only [OPTIONS] [site]
+```
+
+**Arguments**:
+
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
+
+**Options**:
+
+* `--reason <str>`: Why the status is set or cleared (required); store info shows it, and every refused write names it.
+* `--clear`: Allow writes again instead of refusing them.
+* `--store gnss|vod`: Store of the site. Default: gnss. Not with --path.
+* `--path STORE`: The store at this local path or s3://bucket/prefix instead of a site's store. Needs no settings file.
 * `-c, --config-dir <path|url>`: Configuration directory, holding canvod-settings.yaml and recipes/, or the URL of a settings file in a GitHub repository, fetched by each run (https://raw.githubusercontent.com/<account>/<repo>/<commit, tag or branch>/.../canvod-settings.yaml). Default: $CANVOD_CONFIG_DIR, else config/ of the canvodpy checkout, else ~/.config/canvodpy.
 * `--help`: Show this message and exit.
 

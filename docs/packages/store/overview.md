@@ -472,6 +472,32 @@ store.list_tags()
 store.compare_snapshots(snapshot_id_1, snapshot_id_2)
 ```
 
+## Read-only stores
+
+A store that others use as it is, such as a reference store or a store
+whose snapshot was released, can be marked read-only. Every write is then
+refused, on every branch: runs, commits, tags, branches, amendments,
+migration, expiry, and garbage collection. Reading is not affected. The
+status needs a reason, to set it and to clear it:
+
+```bash
+canvodpy store read-only ExampleSite --reason "released as v1.0"
+canvodpy store read-only --path /data/published/gnss --reason "reference store"
+canvodpy store read-only ExampleSite --clear --reason "a correction is due"
+```
+
+`canvodpy store info` shows the status, its reason and when it was set.
+A run on a read-only store stops before it reads any file; a run that
+computes VOD stops just as early when the VOD store is read-only. The
+message names the reason and the command that clears the status. `store
+maintain-due` skips a read-only store.
+
+The status is Icechunk's repository status: it is kept with the store,
+not with a snapshot, so it is not part of the history, and a copy of the
+store's folder is read-only too. In Python, `set_read_only`,
+`clear_read_only` and `store_status` of `canvod.store_metadata` do the
+same; a refused write raises `StoreReadOnlyError`.
+
 ## Command line
 
 `canvodpy store` shows the stores of a configured site; with `--path`, `store info`, `store log` and `store interact` also open a store outside the settings, without a settings file:
@@ -488,6 +514,7 @@ canvodpy store interact --path /data/copy/gnss      # the store, without setting
 canvodpy store log ExampleSite --svg history.svg    # commit graph as an SVG file
 canvodpy store log ExampleSite --plain              # commit graph without colors, for files and CI logs
 canvodpy store maintain ExampleSite                 # what expiry and garbage collection would delete
+canvodpy store read-only ExampleSite --reason "..."  # refuse every write to the store (--clear allows them again)
 canvodpy store migrate ExampleSite                  # move the site's stores from an older canVODpy to the current form
 ```
 

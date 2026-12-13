@@ -2058,3 +2058,58 @@ class TestStoreInteract:
         assert result.exit_code == 1
         assert "No store at" in result.output
         assert self._FakePopen.calls == []
+
+
+class TestStoreReadOnly:
+    """canvodpy store read-only: mark a published store read-only (#701)."""
+
+    def test_sets_the_status_that_store_info_shows(self, tmp_path):
+        store_path = tmp_path / "store"
+        _write_synthetic_store(store_path, n_slots=1)
+
+        result = runner.invoke(
+            main_app,
+            ["store", "read-only", "--path", str(store_path), "--reason", "published"],
+        )
+        info = runner.invoke(main_app, ["store", "info", "--path", str(store_path)])
+
+        assert result.exit_code == 0, result.output
+        assert "read-only since" in info.output
+        assert "published" in info.output
+
+    def test_clear_allows_writes_again(self, tmp_path):
+        from canvod.store_metadata import set_read_only, store_status
+
+        store_path = tmp_path / "store"
+        _write_synthetic_store(store_path, n_slots=1)
+        set_read_only(store_path, "published")
+
+        result = runner.invoke(
+            main_app,
+            [
+                "store",
+                "read-only",
+                "--path",
+                str(store_path),
+                "--clear",
+                "--reason",
+                "a correction is due",
+            ],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert not store_status(store_path).read_only
+
+    def test_refuses_without_a_reason(self, tmp_path):
+        from canvod.store_metadata import store_status
+
+        store_path = tmp_path / "store"
+        _write_synthetic_store(store_path, n_slots=1)
+
+        result = runner.invoke(
+            main_app, ["store", "read-only", "--path", str(store_path)]
+        )
+
+        assert result.exit_code == 1
+        assert "reason is required" in " ".join(result.output.split())
+        assert not store_status(store_path).read_only

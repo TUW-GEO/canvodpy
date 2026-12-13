@@ -58,6 +58,7 @@ from .snapshot import (
     lockfile_stored,
     prepare_commit,
 )
+from .status import refuse_read_only, writable_session
 from .summary import _store_size_mb, receiver_groups
 from .summary_state import summary_state
 
@@ -511,7 +512,7 @@ def store_lockfile(
 
     if stored():
         return None
-    session = repo.writable_session(branch)
+    session = writable_session(repo, branch, store_path)
     root = zarr.open_group(session.store, mode="a")
     metadata = prepare_commit(
         root, repository, store_path=store_path, config=config, groups=()
@@ -697,7 +698,7 @@ def write_metadata(
             "was committed."
         )
         for retry in range(CONFLICT_TRIES):
-            session = repo.writable_session(branch)
+            session = writable_session(repo, branch, store_path)
             root = zarr.open_group(session.store, mode="a")
             if REPOSITORY_METADATA_ATTR in root.attrs:
                 # Committed, but its repository metadata is not written yet.
@@ -1055,6 +1056,9 @@ def ensure_store_metadata(
     ContentSettingsError
         If the settings differ from the store's content settings, or the
         store has none (names the migrate command).
+    StoreReadOnlyError
+        If the store is read-only (names the reason and the command that
+        clears the status).
     """
     names = list(names)
 
@@ -1082,6 +1086,7 @@ def ensure_store_metadata(
             gnss_repository=gnss_repository,
         )
 
+    refuse_read_only(store_path)
     if store_type == "gnss_store":
         refuse_old_gnss_folder(store_path, site_name)
         # Before a new store is created: it must record each recipe's sha256.

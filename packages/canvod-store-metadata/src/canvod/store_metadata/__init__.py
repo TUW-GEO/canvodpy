@@ -66,6 +66,15 @@ from .schema import MetadataRuleWarning, StoreMetadata
 from .settings_file import PLACEHOLDER, settings_from_store
 from .show import extract_env, format_metadata, show_metadata
 from .snapshot import RESERVED_GROUP
+from .status import (
+    READ_ONLY_COMMAND,
+    StoreReadOnlyError,
+    StoreStatus,
+    clear_read_only,
+    refuse_read_only,
+    set_read_only,
+    store_status,
+)
 from .summary import summarize_store
 from .validate import validate_all, validate_datacite, validate_fair
 
@@ -73,6 +82,7 @@ __all__ = [
     "COMMIT_LOCK_NAME",
     "MIGRATE_COMMAND",
     "PLACEHOLDER",
+    "READ_ONLY_COMMAND",
     "RESERVED_GROUP",
     "SITE_MIGRATE_COMMAND",
     "ContentSettingsError",
@@ -83,6 +93,8 @@ __all__ = [
     "StorageUnreachableError",
     "StoreLocation",
     "StoreMetadata",
+    "StoreReadOnlyError",
+    "StoreStatus",
     "amend_metadata",
     "amendments_since",
     "apply_updates",
@@ -92,6 +104,7 @@ __all__ = [
     "check_receivers",
     "check_recipes",
     "check_vod_analyses",
+    "clear_read_only",
     "collect_config_snapshot",
     "collect_metadata",
     "commit_lock",
@@ -109,16 +122,19 @@ __all__ = [
     "read_metadata",
     "read_repository_metadata",
     "read_store_uuid",
+    "refuse_read_only",
     "repository_config",
     "rewrite_manifests",
     "scan_stores",
     "scan_stores_as_stac",
+    "set_read_only",
     "settings_from_store",
     "show_metadata",
     "store_command",
     "store_exists",
     "store_item",
     "store_location",
+    "store_status",
     "summarize_store",
     "to_stac_collection",
     "to_stac_collection_json",

@@ -63,6 +63,7 @@ import typer
 from canvod.config.models import reference_store_group
 from canvod.store_metadata import (
     StorageUnreachableError,
+    StoreReadOnlyError,
     missing_store_settings,
     missing_store_settings_message,
     store_exists,
@@ -864,6 +865,11 @@ def run(
     except MemoryBudgetError as e:
         # Not even one worker fits: the message says how much memory the
         # run needs.
+        print(f"Error: {e}", file=sys.stderr)
+        code = 1
+    except StoreReadOnlyError as e:
+        # A published store: the message names the reason and the command
+        # that clears the status (#701).
         print(f"Error: {e}", file=sys.stderr)
         code = 1
     except StorageUnreachableError as e:
