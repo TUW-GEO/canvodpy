@@ -4,7 +4,7 @@ Each reference is paired with both canopies (``paired_canopies: all``), so
 the run has four pairs: four VOD analyses and four reference groups in the
 GNSS store. The second canopy reads the files of the test data's reference
 receiver and the second reference those of its canopy receiver, so the two
-canopies stand at different positions (about 500 m apart).
+canopies stand at different positions.
 """
 
 from __future__ import annotations
@@ -113,9 +113,9 @@ def test_every_pair_gets_its_reference_group_and_its_vod(
     assert sorted(stored) == sorted(set(CANOPIES) | reference_groups)
 
     # Each canopy is written once: one row per file in its log book.
-    n_files = len(day_files(DAY, SOURCES["canopy_01"][0], tmp_path / "unused"))
     with gnss.readonly_session("main") as session:
         for canopy in CANOPIES:
+            n_files = len(day_files(DAY, SOURCES[canopy][0], tmp_path / "unused"))
             rows = gnss.read_metadata_table(session, canopy)
             assert rows.height == n_files, canopy
             assert rows["rinex_hash"].n_unique() == n_files, canopy
