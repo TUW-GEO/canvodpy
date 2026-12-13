@@ -101,11 +101,12 @@ SKIPPED_FILES = frozenset({".canvodpy-commit.lock"})
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 #: How deep zstd frames inside zstd frames are searched.
 NESTED_DEPTH = 3
-#: The starts of absolute paths on macOS, Linux and Windows. A store holds
-#: paths relative to its data root only; any of these in a store is a local
-#: path, whoever built it and wherever (#803: a build in a scratch folder
-#: under /private/tmp passed the search for the build folder, the
-#: repository and the home folder). Five bytes or more, so compressed
+#: The starts of common absolute paths on macOS, Linux and Windows; the
+#: list is not complete (``/opt/``, ``/srv/`` or ``D:\`` are missing). A
+#: store holds paths relative to its data root only; any of these in a
+#: store is a local path, whoever built it and wherever (#803: a build in a
+#: scratch folder under /private/tmp passed the search for the build
+#: folder, the repository and the home folder). Five bytes or more, so compressed
 #: chunk bytes are unlikely to match them by chance; ``C:\`` alone does
 #: (5 of the 26 stores of fc4b078f).
 ABSOLUTE_PATH_STARTS = (
@@ -690,9 +691,13 @@ def array_difference(old: np.ndarray, new: np.ndarray) -> str | None:
         return f"shape {old.shape} != {new.shape}"
     if old.dtype != new.dtype:
         return f"dtype {old.dtype} != {new.dtype}"
-    floats = old.dtype.kind in "fc"
-    if np.array_equal(old, new, equal_nan=floats):
+    kind = old.dtype.kind
+    floats = kind in "fc"
+    if np.array_equal(old, new, equal_nan=kind in "fcmM"):
         return None
+    if kind in "mM":
+        differ = (old != new) & ~(np.isnat(old) & np.isnat(new))
+        return f"{int(differ.sum())} value(s) differ"
     if not floats:
         return f"{int((old != new).sum())} value(s) differ"
     nan_old, nan_new = np.isnan(old), np.isnan(new)

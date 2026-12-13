@@ -179,8 +179,8 @@ store code skips the S3 tests
   [Reference stores](https://canvodpy.eu/guides/reference-stores/#changing-the-reference-stores)
   describes: their content is reviewed array by array with
   `just reference-diff` before they are uploaded. The job fails until
-  the new stores are published and pinned. Otherwise the difference is a bug: run `just reference-check`
-  locally to fix it.
+  the new stores are published and pinned. Otherwise the difference is
+  a bug: run `just reference-check` locally to fix it.
 
 ### Fuzzing
 

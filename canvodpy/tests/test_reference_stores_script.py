@@ -277,3 +277,14 @@ def test_a_changed_value_and_an_array_on_one_side_are_listed(tmp_path):
         "canopy_01/SNR: 1 value(s) differ, largest |diff| 0.25, 1 NaN(s) moved",
         "canopy_01/freq_min: only in the new store",
     ]
+
+
+def test_times_with_nat_in_the_same_places_are_identical():
+    import numpy as np
+
+    old = np.array(["2025-01-01T00:00", "NaT", "2025-01-01T00:01"], dtype="M8[ns]")
+    new = old.copy()
+    new[2] = np.datetime64("2025-01-01T00:02")
+
+    assert script.array_difference(old, old.copy()) is None
+    assert script.array_difference(old, new) == "1 value(s) differ"
