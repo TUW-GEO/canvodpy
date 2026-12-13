@@ -253,21 +253,8 @@ class FtpDownloader(FileDownloader):
                 )
                 raise _unreachable(url) from e
 
-            log.warning(
-                "primary_download_failed",
-                url=url,
-                error=str(e),
-                exception=type(e).__name__,
-            )
-
-            all_errors = [f"Primary server error: {e!s}"]
-
             if not self.alt_servers:
-                log.error(
-                    "no_fallback_servers",
-                    url=url,
-                    alt_servers_configured=False,
-                )
+                # The caller tries the next server and logs the failure.
                 raise RuntimeError(
                     f"Failed to download file from primary server.\n"
                     f"\nPrimary URL: {url}\n"
@@ -277,6 +264,14 @@ class FtpDownloader(FileDownloader):
                     f"  - Incorrect FTP path for server\n"
                     f"  - Temporary server issue"
                 ) from e
+
+            log.warning(
+                "primary_download_failed",
+                url=url,
+                error=str(e),
+                exception=type(e).__name__,
+            )
+            all_errors = [f"Primary server error: {e!s}"]
 
             for alt_server in self.alt_servers:
                 try:

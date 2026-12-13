@@ -57,3 +57,27 @@ def test_failed_downloads_print_nothing_and_warn(
     assert capsys.readouterr().out == ""
     warned = {e["event"] for e in logs if e["log_level"] == "warning"}
     assert {"primary_download_failed", "fallback_download_failed"} <= warned
+
+
+def test_file_found_on_the_next_server_logs_no_error(monkeypatch, tmp_path: Path, logs):
+    """A download that succeeds on the next registry server is no error."""
+    from canvod.auxiliary.ephemeris import Sp3File
+
+    def only_on_code(self, url, destination):
+        if "aiub" not in url:
+            raise FileNotFoundError(f"550 {url} not found")
+        destination.write_text("data")
+        return destination
+
+    monkeypatch.setattr(FtpDownloader, "_try_download_url", only_on_code)
+    monkeypatch.setattr(Sp3File, "read_file", lambda self: None)
+
+    Sp3File(
+        date="2025003",
+        agency="COD",
+        product_type="final",
+        ftp_server="ftp://gssc.esa.int",
+        local_dir=tmp_path,
+    )
+
+    assert [e["event"] for e in logs if e["log_level"] == "error"] == []
