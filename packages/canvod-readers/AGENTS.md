@@ -52,7 +52,7 @@ Background: `docs/packages/readers/building-a-reader.md`,
 - Every reader sets the class attribute `file_type` (TYPE field of its
   files' canVOD names). `aggregate_glonass_fdma` is declared on
   `GNSSDataReader`; `False` is refused unless the reader sets
-  `per_channel_glonass = True` (the RINEX readers).
+  `per_channel_glonass = True` (the RINEX and SBF readers).
 - Readers in other packages reach `canvodpy run` as plugins (entry point
   group `canvodpy.readers`, `docs/guides/plugins.md`); keep that page in
   step with the `GNSSDataReader` contract.

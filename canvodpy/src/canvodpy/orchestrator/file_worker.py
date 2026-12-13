@@ -311,6 +311,7 @@ def _preprocess_file(
                     canopy_file=broadcast_canopy_file,
                     canopy_reader_format=broadcast_canopy_fmt or "sbf",
                     keep_sids=keep_sids,
+                    aggregate_glonass_fdma=aggregate_glonass_fdma,
                 )
                 ((name, receiver_position),) = receiver_positions.items()
                 observations = ds

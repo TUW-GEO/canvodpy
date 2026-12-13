@@ -50,13 +50,65 @@ def test_without_aggregation_glonass_ids_name_fdma_bands() -> None:
     assert any("|G1_FDMA|" in s for s in sids)
 
 
-@pytest.mark.parametrize(("reader", "fpath"), [(SbfReader, SBF), (NmeaObs, NMEA)])
-def test_aggregation_only_readers_refuse_it_off(reader, fpath) -> None:
-    """Readers that do not declare per_channel_glonass refuse False."""
-    assert not reader.per_channel_glonass
-    assert reader(fpath=fpath).aggregate_glonass_fdma is True
-    assert reader(fpath=fpath, aggregate_glonass_fdma=True)
-    with pytest.raises(
-        ValidationError, match=f"The reader {reader.__name__} gives GLONASS"
-    ):
-        reader(fpath=fpath, aggregate_glonass_fdma=False)
+def test_nmea_refuses_it_off() -> None:
+    """NMEA does not declare per_channel_glonass, so it refuses False."""
+    assert not NmeaObs.per_channel_glonass
+    assert NmeaObs(fpath=NMEA).aggregate_glonass_fdma is True
+    assert NmeaObs(fpath=NMEA, aggregate_glonass_fdma=True)
+    with pytest.raises(ValidationError, match="The reader NmeaObs gives GLONASS"):
+        NmeaObs(fpath=NMEA, aggregate_glonass_fdma=False)
+
+
+def _sbf(aggregate: bool) -> tuple:
+    reader = SbfReader(fpath=SBF, aggregate_glonass_fdma=aggregate)
+    return reader.to_ds_and_auxiliary(keep_data_vars=["SNR"])
+
+
+def _fdma_name(sid: str) -> str:
+    sv, band, code = sid.split("|")
+    if sv.startswith("R") and band in ("G1", "G2"):
+        band += "_FDMA"
+    return f"{sv}|{band}|{code}"
+
+
+def test_sbf_without_aggregation_glonass_ids_name_fdma_bands() -> None:
+    """The SBF signals of G1 and G2 are named as in RINEX, with the same data."""
+    aggregated, _ = _sbf(aggregate=True)
+    per_channel, _ = _sbf(aggregate=False)
+
+    with_data = aggregated.sid[aggregated.SNR.notnull().any("epoch")].values
+    glonass_fdma = [
+        s for s in with_data if s[0] == "R" and s.split("|")[1] in ("G1", "G2")
+    ]
+    assert glonass_fdma
+    renamed = [_fdma_name(s) for s in with_data]
+    assert set(renamed) <= set(per_channel.sid.values)
+
+    np.testing.assert_array_equal(
+        per_channel.SNR.sel(sid=renamed).values,
+        aggregated.SNR.sel(sid=list(with_data)).values,
+    )
+
+
+def test_sbf_and_rinex_give_the_same_fdma_signals() -> None:
+    """Same names and frequencies as the RINEX reader of the same receiver."""
+    sbf, _ = _sbf(aggregate=False)
+    rinex, _ = Rnxv3Obs(fpath=RINEX3, aggregate_glonass_fdma=False).to_ds_and_auxiliary(
+        keep_data_vars=["SNR"]
+    )
+    fdma = sorted(s for s in rinex.sid.values if "_FDMA|" in s)
+    assert fdma
+    assert set(fdma) <= set(sbf.sid.values)
+    for coord in ("freq_center", "freq_min", "freq_max"):
+        np.testing.assert_array_equal(
+            sbf[coord].sel(sid=fdma).values, rinex[coord].sel(sid=fdma).values
+        )
+
+
+def test_sbf_metadata_follows_the_fdma_names() -> None:
+    """The SatVisibility angles are on the same signal IDs as the observations."""
+    obs, aux = _sbf(aggregate=False)
+    meta = aux["sbf_obs"]
+    assert list(meta.sid.values) == list(obs.sid.values)
+    g1 = [s for s in obs.sid.values if s.startswith("R") and "|G1_FDMA|" in s]
+    assert meta.broadcast_theta.sel(sid=g1).notnull().any()

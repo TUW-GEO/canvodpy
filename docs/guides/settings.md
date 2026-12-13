@@ -239,7 +239,7 @@ How RINEX v3 observation files are parsed. `validated`: every epoch is checked (
 
 #### `processing.params.aggregate_glonass_fdma` {#processing-params-aggregate_glonass_fdma}
 
-Aggregate GLONASS FDMA sub-bands into effective G1/G2 bands. When false, the GLONASS signal IDs name the FDMA bands (`G1_FDMA`, `G2_FDMA`), for the observations and the orbit data alike. RINEX only: the SBF and NMEA readers refuse false. It changes the GLONASS signal IDs, so an existing store refuses data written with the other value.
+Aggregate GLONASS FDMA sub-bands into effective G1/G2 bands. When false, the GLONASS signal IDs name the FDMA bands (`G1_FDMA`, `G2_FDMA`), for the observations and the orbit data alike. RINEX and SBF only: the NMEA reader refuses false, since NMEA files don't record the frequency channels. It changes the GLONASS signal IDs, so an existing store refuses data written with the other value.
 
 - Type: true or false
 - Default: `true`

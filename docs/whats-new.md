@@ -59,6 +59,8 @@ The release notebook shows each change.
     - SBAS satellites from NMEA files get their RINEX names (NMEA 33 is
       `S20`)
     - GLONASS G1 and G2 cover the P code
+    - SBF files can give the GLONASS FDMA signals per band `G1_FDMA` and
+      `G2_FDMA` (`aggregate_glonass_fdma: false`), as RINEX files
     - A page written from the code lists every band and code
 
     [:octicons-arrow-right-24: Supported signals](packages/readers/signals.md)

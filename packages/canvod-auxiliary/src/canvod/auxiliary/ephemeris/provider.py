@@ -457,6 +457,9 @@ class SbfBroadcastProvider(EphemerisProvider):
     keep_sids : list of str, optional
         SIDs to keep when reading ``canopy_file``. Only saves work: the
         geometry is aligned to the observation SIDs either way.
+    aggregate_glonass_fdma : bool, default True
+        The run's ``processing.params.aggregate_glonass_fdma``, for reading
+        ``canopy_file``: its GLONASS signal IDs must match the observations'.
     """
 
     def __init__(
@@ -464,6 +467,7 @@ class SbfBroadcastProvider(EphemerisProvider):
         canopy_file: Path | None = None,
         canopy_reader_format: str = "sbf",
         keep_sids: list[str] | None = None,
+        aggregate_glonass_fdma: bool = True,
     ) -> None:
         if canopy_reader_format != "sbf":
             raise ValueError(
@@ -473,6 +477,7 @@ class SbfBroadcastProvider(EphemerisProvider):
         self.canopy_file = canopy_file
         self.canopy_reader_format = canopy_reader_format
         self.keep_sids = keep_sids
+        self.aggregate_glonass_fdma = aggregate_glonass_fdma
 
     def preprocess_day(
         self,
@@ -520,7 +525,10 @@ class SbfBroadcastProvider(EphemerisProvider):
         if self.canopy_file is not None:
             from canvod.readers.sbf.reader import SbfReader
 
-            _, canopy_aux = SbfReader(fpath=self.canopy_file).to_ds_and_auxiliary(
+            _, canopy_aux = SbfReader(
+                fpath=self.canopy_file,
+                aggregate_glonass_fdma=self.aggregate_glonass_fdma,
+            ).to_ds_and_auxiliary(
                 keep_data_vars=None,
                 keep_sids=self.keep_sids,
             )
