@@ -57,6 +57,12 @@ and the receiver. The log folder holds these files:
 Older files get a number or a date at the end of the name, for example
 `agent.json.1` or `main.log.2026-10-09`.
 
+Icechunk's own messages are in these files too, for example that a
+rebase failed: as events with the Icechunk module that sent them in the
+field `logger` (for example `icechunk.session`) and the run's
+`run_id`. Which of them Icechunk sends, and how to see more, is in
+[Storage](../packages/store/overview.md#how-a-run-writes).
+
 `machine/agent.json` always records every event, debug messages
 included. A failure on a remote server can't be run again with more
 logging, so the detail has to be there already. A timing event is
