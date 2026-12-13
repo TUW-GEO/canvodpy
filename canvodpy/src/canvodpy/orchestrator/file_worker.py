@@ -29,6 +29,7 @@ from canvod.auxiliary.position import (
 from canvod.auxiliary.preprocessing import aux_for_sids
 from canvod.readers.gnss_specs.exceptions import NmeaError, RinexError
 from canvod.store.prepare import NO_POSITION_ATTR, ORBIT_INTERPOLATION_ATTR
+from canvod.store_metadata import set_workload
 from canvod.utils.logging import record_stage_timing, set_run_id, stage_timer
 from canvod.utils.tools import _worker_init
 from canvodpy.logging.logging_config import configure_logging
@@ -39,6 +40,7 @@ def _worker_init_with_run_id(
     affinity: list[int] | None,
     run_id: str | None,
     log_dir: Path | None,
+    workload: str = "python",
 ) -> None:
     """Initialize a worker process, then bind the current run_id.
 
@@ -55,12 +57,16 @@ def _worker_init_with_run_id(
         Log folder of the parent process (``active_log_dir()``); the worker
         writes its own per-PID files there. ``None``: the parent logs to the
         console only, and so does the worker.
+    workload : str
+        What opened the parent's stores (``get_workload()``), so the
+        worker's requests to a store's storage name the same (#701).
     """
     _worker_init(nice, affinity)
     if log_dir is not None:
         configure_logging(log_dir=log_dir)
     if run_id is not None:
         set_run_id(run_id)
+    set_workload(workload)
 
 
 def _warn_if_name_disagrees_with_data(

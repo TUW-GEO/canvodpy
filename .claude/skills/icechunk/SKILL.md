@@ -64,6 +64,12 @@ icechunk.Repository.exists(storage)  # is there a repository?
 repo.spec_version  # on-disk format: SpecVersion.v1 or .v2
 ```
 
+In canvodpy, open or create a store only through
+`canvod.store_metadata.open_repository`: it passes
+`attribution=icechunk.Attribution(client=..., workload=...)` (since
+icechunk 2.3.0), the labels Icechunk adds to the `User-Agent` of every
+request. Never set `principal`.
+
 `Repository.create(storage, config=..., spec_version=...)` creates spec
 v2 by default. `RepositoryConfig` (caching, compression, manifest
 splitting and preloading, `max_concurrent_requests`,

@@ -151,6 +151,7 @@ def _vod_pool(params: ProcessingParams) -> Executor:
     """The worker pool of the VOD phase run alone, with the run's settings."""
     from loky import get_reusable_executor
 
+    from canvod.store_metadata import get_workload
     from canvod.utils.logging import get_run_id
     from canvodpy.logging.logging_config import active_log_dir
     from canvodpy.orchestrator.file_worker import _worker_init_with_run_id
@@ -165,6 +166,7 @@ def _vod_pool(params: ProcessingParams) -> Executor:
             resources["cpu_affinity"],
             get_run_id(),
             active_log_dir(),
+            get_workload(),
         ),
     )
 
