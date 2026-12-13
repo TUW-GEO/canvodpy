@@ -21,6 +21,7 @@ from canvod.readers.gnss_specs.models import (
     RINEX304ComplianceValidator,
     Rnxv3ObsEpochRecord,
     Rnxv3ObsEpochRecordLineModel,
+    RnxVersion2Model,
     RnxVersion3Model,
     Satellite,
 )
@@ -192,6 +193,26 @@ class TestEpochExtended:
 
         glo_sats = ep.get_satellites_by_system("R")
         assert len(glo_sats) == 0
+
+
+# ---------------------------------------------------------------------------
+# RnxVersion2Model
+# ---------------------------------------------------------------------------
+
+
+class TestRnxVersion2Model:
+    """Tests for RnxVersion2Model."""
+
+    @pytest.mark.parametrize("version", [2.0, 2.11])
+    def test_valid_version_2(self, version):
+        assert RnxVersion2Model(version=version).version == version
+
+    @pytest.mark.parametrize("version", [1.0, 3.04, 4.0])
+    def test_another_version_names_the_file(self, version):
+        with pytest.raises(
+            ValueError, match=rf"x\.rnx: RINEX version {version} is not 2\.xx"
+        ):
+            RnxVersion2Model(fpath=Path("x.rnx"), version=version)
 
 
 # ---------------------------------------------------------------------------

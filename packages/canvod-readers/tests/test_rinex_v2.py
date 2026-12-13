@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import xarray as xr
+from pydantic import ValidationError
 from structlog.testing import capture_logs
 
 from canvod.readers.gnss_specs.constellations import V2_UNRESOLVED_CODES
@@ -794,3 +795,15 @@ def test_a_file_without_epochs_gives_an_empty_dataset(rinex_v2_file, tmp_path):
     assert ds.sizes["epoch"] == 0
     assert ds.sizes["sid"] > 0
     assert ds.epoch.dtype == np.dtype("datetime64[ns]")
+
+
+@pytest.mark.parametrize("version", ["3.04", "4.00", "1.00"])
+def test_a_file_of_another_rinex_version_is_refused(rinex_v2_file, tmp_path, version):
+    """Read as RINEX 2, a RINEX 3 file gave no epochs and no error (#785)."""
+    header = _v2_header(rinex_v2_file)
+    header[0] = f"{version:>9}" + header[0][9:]
+    path = _write(tmp_path, header, [])
+    with pytest.raises(
+        ValidationError, match=rf"_AA\.rnx: RINEX version {version[:3]}"
+    ):
+        Rnxv2Obs(fpath=path).to_ds()

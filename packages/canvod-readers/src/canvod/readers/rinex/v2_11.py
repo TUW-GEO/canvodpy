@@ -66,6 +66,7 @@ from canvod.readers.gnss_specs.metadata import (
 )
 from canvod.readers.gnss_specs.models import (
     Observation,
+    RnxVersion2Model,
     Satellite,
 )
 from canvod.readers.gnss_specs.obs_codes import (
@@ -295,6 +296,18 @@ class Rnxv2Header(BaseModel):
 
         header_lines: list[str] = []
         with fpath.open(encoding="ascii", errors="replace") as f:
+            # RINEX VERSION / TYPE is the first line, its version F9.2
+            # (RINEX 2.11, Table A1). A file of another version gets a
+            # ValidationError here: read as RINEX 2, a RINEX 3 file gives
+            # no epochs and no error (#785).
+            first_line = f.readline()
+            try:
+                version = float(first_line[:9])
+            except ValueError:
+                version = None  # the header parser reports the damage
+            if version is not None:
+                RnxVersion2Model(fpath=fpath, version=version)
+            f.seek(0)
             for raw_line in f:
                 header_lines.append(raw_line.rstrip("\n"))
                 if "END OF HEADER" in raw_line:
