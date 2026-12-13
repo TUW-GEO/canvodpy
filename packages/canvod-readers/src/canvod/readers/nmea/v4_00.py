@@ -167,11 +167,19 @@ _GPS_PRN_MAX = 32
 # section 1.5.3, Table 3: NMEA 33-64 are SBAS PRN 120-151 (NMEA number
 # + 87; the GSV field description: "33 = SBAS PRN 120"), and in the
 # "extended" numbering NMEA 152-158 are SBAS PRN 152-158 themselves.
+# Some receivers write the SBAS PRN itself, 120-158: the ALLYSTAR GNSS
+# Receiver Protocol Specification V2.3, section 2.11 "SBAS Description",
+# p. 20: "In NMEA V3.01 and 4.10 the SBAS PRN offset value set with -87,
+# and in the V4.00 the SBAS PRN offset value set with 0" (its table:
+# EGNOS PRN 120 is 33 in V3.01/4.10, 120 in V4.00). The same document's
+# V4.00 GSV examples give "SVID_SBAS = 40~54", the -87 numbering; the
+# reader takes both, since 120-151 is no other system's number under
+# GP or GN.
 # RINEX names SBAS satellites Snn with nn = PRN - 100 (RINEX 3.04,
 # section 8.4), so NMEA 33 is S20 and NMEA 158 is S58.
 _SBAS_NMEA_RANGE: Final = range(33, 65)
 _SBAS_NMEA_OFFSET: Final = 87
-_SBAS_NMEA_EXTENDED_RANGE: Final = range(152, 159)
+_SBAS_PRN_RANGE: Final = range(120, 159)
 _SBAS_RINEX_PRN_OFFSET: Final = 100
 
 
@@ -179,7 +187,7 @@ def _sbas_sv(nmea_number: int) -> str | None:
     """Return the RINEX SV of an NMEA SBAS number, or None outside SBAS."""
     if nmea_number in _SBAS_NMEA_RANGE:
         prn = nmea_number + _SBAS_NMEA_OFFSET
-    elif nmea_number in _SBAS_NMEA_EXTENDED_RANGE:
+    elif nmea_number in _SBAS_PRN_RANGE:
         prn = nmea_number
     else:
         return None
@@ -189,8 +197,10 @@ def _sbas_sv(nmea_number: int) -> str | None:
 def prn_to_sv(talker: str, prn: int) -> str | None:
     """Map an NMEA talker + PRN to a RINEX-style SV identifier.
 
-    SBAS satellites (NMEA 33-64, and 152-158 in u-blox's "extended"
-    numbering) get their RINEX names: NMEA 33 is SBAS PRN 120, ``"S20"``.
+    SBAS satellites get their RINEX names: NMEA 33-64 are SBAS PRN
+    120-151 (NMEA 33 is ``"S20"``), and NMEA 120-158 are the SBAS PRN
+    itself (u-blox's "extended" numbering for 152-158, ALLYSTAR receivers
+    set to NMEA 4.00 for all of them).
 
     Returns
     -------
