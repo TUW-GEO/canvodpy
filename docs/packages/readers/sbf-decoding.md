@@ -234,6 +234,10 @@ $f_1, f_2$ in the Type2 Doppler formula.
 GLONASS L3 CDMA (signal 12) has a fixed frequency of 1202.025 MHz and does not
 use this formula.
 
+With `aggregate_glonass_fdma=False`, the GLONASS FDMA signals get the
+bands `G1_FDMA` and `G2_FDMA`, the names of the RINEX readers (for example
+`R05|G1_FDMA|C`); with `True` (the default), `G1` and `G2`.
+
 ---
 
 ## Satellite geometry (SatVisibility → θ, φ)

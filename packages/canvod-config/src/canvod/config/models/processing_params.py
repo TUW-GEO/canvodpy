@@ -105,7 +105,8 @@ class ProcessingParams(_StrictModel):
             "Aggregate GLONASS FDMA sub-bands into effective G1/G2 bands. When "
             "false, the GLONASS signal IDs name the FDMA bands (G1_FDMA, "
             "G2_FDMA), for the observations and the orbit data alike. RINEX "
-            "only: the SBF and NMEA readers refuse false. It changes the "
+            "and SBF only: the NMEA reader refuses false, since NMEA files "
+            "don't record the frequency channels. It changes the "
             "GLONASS signal IDs, so an existing store refuses data written with "
             "the other value."
         ),

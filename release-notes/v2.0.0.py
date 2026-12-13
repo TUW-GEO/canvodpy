@@ -101,6 +101,7 @@ def _(mo):
     | System | SIDs | Note |
     |---|---|---|
     | GLONASS | `R25` to `R30` on every band and code | v1.1 dropped these satellites without a message |
+    | GLONASS | `Rxx\|G1_FDMA\|…`, `Rxx\|G2_FDMA\|…` from SBF files | with `aggregate_glonass_fdma: false`, as RINEX; v1.x refused it for SBF |
     | QZSS | `Jxx\|L1\|E` (L1C/B) | SBF signal 38; v1.1 dropped it |
     | GPS | `Gxx\|L1\|R`, `Gxx\|L2\|R` (M code) | RINEX 4.02 |
     | BeiDou | `Cxx\|B1C\|S`, `L`, `Z` (B1A); `Cxx\|B3I\|D`, `P`, `Z` (B3A) | RINEX 4.02 |

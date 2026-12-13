@@ -1119,7 +1119,9 @@ def _extract_tracking_info(
     return out
 
 
-def _sid_props(svid: int, sig_num: int, freq_nr: int) -> dict[str, Any] | None:
+def _sid_props(
+    svid: int, sig_num: int, freq_nr: int, *, aggregate_glonass_fdma: bool = True
+) -> dict[str, Any] | None:
     """Compute the sid string and its properties for one signal of a satellite.
 
     Parameters
@@ -1130,6 +1132,10 @@ def _sid_props(svid: int, sig_num: int, freq_nr: int) -> dict[str, Any] | None:
         SBF signal number.
     freq_nr : int
         GLONASS frequency number with offset 8, or -1 if unknown.
+    aggregate_glonass_fdma : bool, default True
+        If False, the GLONASS FDMA signals get the bands ``G1_FDMA`` and
+        ``G2_FDMA``, the names of the RINEX readers. The frequencies are the
+        same either way: the satellite's channel where the file gives it.
 
     Returns
     -------
@@ -1156,6 +1162,8 @@ def _sid_props(svid: int, sig_num: int, freq_nr: int) -> dict[str, Any] | None:
         freq_center_mhz = float("nan")
 
     bw_mhz = _get_bandwidth_mhz(system, band)
+    if sig_num in FDMA_SIGNAL_NUMS and not aggregate_glonass_fdma:
+        band = f"{band}_FDMA"
     if np.isnan(freq_center_mhz) or np.isnan(bw_mhz):
         freq_min_mhz = freq_max_mhz = float("nan")
     else:
@@ -1460,8 +1468,11 @@ class SbfReader(GNSSDataReader):
     fpath : Path
         Path to the ``*.sbf`` (or ``*.SBF``, or receiver-named) binary file.
     aggregate_glonass_fdma : bool, default True
-        Must be ``True``: GLONASS FDMA signals are always given as
-        aggregated G1/G2 bands; ``False`` is refused.
+        If True, the GLONASS FDMA signals are in the bands ``G1`` and ``G2``.
+        If False, in ``G1_FDMA`` and ``G2_FDMA``, as in the RINEX readers.
+        Either way, each signal's frequency is its satellite's channel,
+        from the frequency number in the MeasEpoch block
+        (RefGuide-4.14.0, p.262).
 
     Examples
     --------
@@ -1490,6 +1501,7 @@ class SbfReader(GNSSDataReader):
     model_config = ConfigDict(extra="ignore")
 
     file_type: ClassVar[str] = "sbf"
+    per_channel_glonass: ClassVar[bool] = True
 
     # whether the warning about damaged bytes was logged: once per reader,
     # although every scan of the file finds them
@@ -1852,7 +1864,15 @@ class SbfReader(GNSSDataReader):
         else:
             uniq_keys = np.empty((0, 3), dtype=np.int64)
             key_idx = np.empty(0, dtype=np.int64)
-        key_props = [_sid_props(int(s), int(g), int(f)) for s, g, f in uniq_keys]
+        key_props = [
+            _sid_props(
+                int(s),
+                int(g),
+                int(f),
+                aggregate_glonass_fdma=self.aggregate_glonass_fdma,
+            )
+            for s, g, f in uniq_keys
+        ]
         sid_props: dict[str, dict[str, Any]] = {
             p["sid"]: p for p in key_props if p is not None
         }
@@ -1983,7 +2003,11 @@ class SbfReader(GNSSDataReader):
         if pad_global_sid:
             from canvod.readers.preprocessing import pad_to_global_sid
 
-            obs_ds = pad_to_global_sid(obs_ds, keep_sids=keep_sids)
+            obs_ds = pad_to_global_sid(
+                obs_ds,
+                keep_sids=keep_sids,
+                aggregate_glonass_fdma=self.aggregate_glonass_fdma,
+            )
 
         if strip_fillval:
             from canvod.readers.preprocessing import strip_fillvalue

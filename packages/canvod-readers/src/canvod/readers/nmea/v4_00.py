@@ -506,7 +506,9 @@ class NmeaObs(GNSSDataReader, BaseModel):
         Path to the NMEA file.
     aggregate_glonass_fdma : bool, default True
         Must be ``True``: GLONASS FDMA signals are always given as
-        aggregated G1/G2 bands; ``False`` is refused.
+        aggregated G1/G2 bands; ``False`` is refused. GSV sentences give the
+        GLONASS slot but not the frequency channel, and which channel a slot
+        uses changes over time, so the file alone cannot name the channel.
     """
 
     model_config = ConfigDict(arbitrary_types_allowed=True, frozen=False)

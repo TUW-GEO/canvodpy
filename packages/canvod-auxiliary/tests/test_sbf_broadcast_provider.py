@@ -104,3 +104,19 @@ def test_canopy_file_geometry() -> None:
         obs.copy(), None, aux_datasets=None
     )
     xr.testing.assert_identical(own["theta"], via_canopy["theta"])
+
+
+@pytest.mark.skipif(not SBF_FILE.exists(), reason="SBF test data not available")
+def test_canopy_geometry_reaches_glonass_fdma_signals() -> None:
+    """Without FDMA aggregation, the canopy file's angles reach G1_FDMA/G2_FDMA."""
+    from canvod.readers.sbf.reader import SbfReader
+
+    obs, _ = SbfReader(
+        fpath=SBF_FILE, aggregate_glonass_fdma=False
+    ).to_ds_and_auxiliary(keep_data_vars=["SNR"])
+    ds = SbfBroadcastProvider(
+        canopy_file=SBF_FILE, aggregate_glonass_fdma=False
+    ).augment_dataset(obs, None)
+    fdma = [s for s in ds.sid.values if "_FDMA|" in s]
+    assert fdma
+    assert ds["theta"].sel(sid=fdma).notnull().any()

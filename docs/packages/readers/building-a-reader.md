@@ -327,7 +327,10 @@ the padding of the signals (`pad_to_global_sid`) and to the orbit data
 (`prep_aux_ds`), so the GLONASS signals of observations and orbits match.
 A reader that only has merged bands sets the class attribute
 `per_channel_glonass = False` (the default): the base class then refuses
-`aggregate_glonass_fdma=False`.
+`aggregate_glonass_fdma=False`. The RINEX and SBF readers give both. The
+NMEA reader gives merged bands only, because GSV sentences name the
+GLONASS slot but not its frequency channel, and which channel a slot uses
+changes over time, so the file alone cannot tell.
 
 ---
 
