@@ -811,6 +811,16 @@ class MyIcechunkStore:
         self._require_settings()
         return writable_session(self.repo, branch, self.store_path)
 
+    def _changing_refs(self) -> contextlib.AbstractContextManager[None]:
+        """Around branch and tag changes: refused for a read-only store.
+
+        ``StoreReadOnlyError``, naming the reason and the command that
+        clears the status, as for writes (``_writable``).
+        """
+        from canvod.store_metadata.status import refusing_read_only
+
+        return refusing_read_only(self.repo, self.store_path)
+
     def _to_icechunk(self, dataset: xr.Dataset, session, **kwargs) -> None:
         """Write via ``to_icechunk``, after preparing the dataset for the group."""
         dataset = prepare_write(
@@ -1467,7 +1477,8 @@ class MyIcechunkStore:
                 "delete it with delete_branch()."
             )
         self._require_settings()  # before the branch, so none is left behind
-        self.repo.create_branch(temp_branch, tip)
+        with self._changing_refs():
+            self.repo.create_branch(temp_branch, tip)
 
         commit_message = _with_run_id(
             f"Added {', '.join(new_names)} to {group_name} ({step['op']})"
@@ -4416,7 +4427,8 @@ class MyIcechunkStore:
                 "then delete it with delete_branch() or pass another "
                 "temp_branch."
             )
-        self.repo.create_branch(temp_branch, current_snapshot)
+        with self._changing_refs():
+            self.repo.create_branch(temp_branch, current_snapshot)
         self._logger.info(
             f"Created temporary branch '{temp_branch}' from current {source_branch}"
         )
@@ -4607,7 +4619,8 @@ class MyIcechunkStore:
             prefix, or the prefix fits several.
         """
         snapshot_id = self._resolve_snapshot_id(snapshot_id)
-        self.repo.create_branch(branch_name, snapshot_id)
+        with self._changing_refs():
+            self.repo.create_branch(branch_name, snapshot_id)
         self._logger.info(
             f"Created branch '{branch_name}' at snapshot {snapshot_id[:8]}"
         )
@@ -4655,7 +4668,8 @@ class MyIcechunkStore:
             # Tag current main branch tip
             snapshot_id = self.repo.lookup_branch("main")
 
-        self.repo.create_tag(tag_name, snapshot_id)
+        with self._changing_refs():
+            self.repo.create_tag(tag_name, snapshot_id)
         self._logger.info(f"Created tag '{tag_name}' at snapshot {snapshot_id[:8]}")
 
     def list_tags(self) -> list[str]:
@@ -4664,7 +4678,8 @@ class MyIcechunkStore:
 
     def delete_tag(self, tag_name: str) -> None:
         """Delete a tag (use with caution - tags are meant to be permanent)."""
-        self.repo.delete_tag(tag_name)
+        with self._changing_refs():
+            self.repo.delete_tag(tag_name)
         self._logger.warning(f"Deleted tag '{tag_name}'")
 
     def create_keeper_tag(self, receiver: str, yyyydoy: str, snapshot_id: str) -> bool:
@@ -4777,7 +4792,8 @@ class MyIcechunkStore:
         if branch_name == "main":
             raise ValueError("Cannot delete 'main' branch")
 
-        self.repo.delete_branch(branch_name)
+        with self._changing_refs():
+            self.repo.delete_branch(branch_name)
         self._logger.info(f"Deleted branch '{branch_name}'")
 
     def get_snapshot_info(self, snapshot_id: str) -> dict:
