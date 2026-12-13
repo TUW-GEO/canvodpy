@@ -95,8 +95,9 @@ def attribution() -> icechunk.Attribution:
     """The labels Icechunk adds to the ``User-Agent`` of every request.
 
     The client is ``canvodpy/<version>`` and the workload is
-    :func:`get_workload`. No principal: requests name no user, host or
-    path. Icechunk's ``Attribution``, since icechunk 2.3.0
+    :func:`get_workload`. No principal: canVODpy adds no user or machine
+    name (Icechunk itself adds the array path and the chunk coordinates
+    to each request). Icechunk's ``Attribution``, since icechunk 2.3.0
     (``Repository.open`` and ``Repository.create``, parameter
     ``attribution``).
     """

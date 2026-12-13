@@ -87,7 +87,8 @@ recipes run these from the command line (`just metadata-show <store>`,
   which passes Icechunk's `Attribution`: client `canvodpy/<version>`
   and the workload of the process (`set_workload`, one of `WORKLOADS`;
   set by the entry points and passed to worker processes). Never a
-  `principal`: requests name no user, host or path (#701).
+  `principal`: canVODpy adds no user or machine name (Icechunk itself
+  adds the array path and the chunk to each request; #701).
 - `commit_with_rebase` refuses a store without repository metadata. Tests
   that write to a store directly give it made-up metadata first with
   `canvod.store_metadata.testing.give_test_metadata`.
