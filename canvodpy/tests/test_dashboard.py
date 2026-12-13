@@ -42,6 +42,8 @@ from canvodpy.run_history import RunHistory, StageTiming, StoreSize
 import canvodpy
 from canvod.utils import testing
 
+pytestmark = pytest.mark.slow
+
 
 def _seed(log_dir: Path) -> dict[str, list[float]]:
     """Build a small run history through the public API only (no SQL here).

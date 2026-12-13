@@ -62,6 +62,7 @@ from canvod.store_metadata.location import (
     open_repository,
     store_location,
 )
+from canvod.store_metadata.status import writable_session
 from canvod.store_metadata.summary import logged_keys
 
 #: What the migration does to a group.
@@ -196,7 +197,7 @@ def migrate_layout(
     with commit_lock(location):
         repo = open_repository(location)
         _require_repository_metadata(repo, location)
-        session = repo.writable_session(branch)
+        session = writable_session(repo, branch, location)
         old = repo.readonly_session(snapshot_id=session.snapshot_id).store
         done = []
         for group in data_groups(old):

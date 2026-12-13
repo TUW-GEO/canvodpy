@@ -60,6 +60,7 @@ from canvod.store.store import (
 from canvod.store_metadata.io import CONFLICT_TRIES
 from canvod.store_metadata.layout import LayoutError
 from canvod.store_metadata.paths import gnss_store_reference
+from canvod.store_metadata.status import writable_session
 from canvod.utils.tools import canvodpy_version
 from canvodpy.orchestrator.resources import run_measured
 from canvodpy.vod_calculation import compute_vod
@@ -495,7 +496,7 @@ class VodPhase:
             if grown is not None:
                 own.add(grown)
 
-        session = vod_store.repo.writable_session("main")
+        session = writable_session(vod_store.repo, "main", vod_store.store_path)
         if tries < CONFLICT_TRIES and _changed_by_others(
             vod_store.repo, session.snapshot_id, planned_on, own, groups
         ):

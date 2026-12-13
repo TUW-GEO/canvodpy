@@ -800,9 +800,16 @@ class MyIcechunkStore:
         self.settings  # noqa: B018 (raises when the store has no settings)
 
     def _writable(self, branch: str) -> icechunk.Session:
-        """A writable session on ``branch``; refused without settings."""
+        """A writable session on ``branch``.
+
+        Refused without settings, and for a read-only store
+        (``StoreReadOnlyError``, naming the reason and the command that
+        clears the status).
+        """
+        from canvod.store_metadata.status import writable_session
+
         self._require_settings()
-        return self.repo.writable_session(branch)
+        return writable_session(self.repo, branch, self.store_path)
 
     def _to_icechunk(self, dataset: xr.Dataset, session, **kwargs) -> None:
         """Write via ``to_icechunk``, after preparing the dataset for the group."""

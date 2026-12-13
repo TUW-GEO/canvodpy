@@ -38,6 +38,7 @@ dev = [
     "psutil>=7.2.2",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
     "traitlets>=5.16.1",
     "ty>=0.0.115",
@@ -190,6 +191,7 @@ addopts = "--cov --cov-report term-missing --cov-report lcov -rsx --verbose --co
 markers = [
     "integration: marks tests as integration tests (may require config files or external resources)",
     "network: marks tests that reach the internet (skipped without CANVOD_NETWORK_TESTS=1; just test-network)",
+    "slow: long tests, started first by each worker of a parallel run (just test-fast) so they don't finish last",
 ]
 
 [tool.coverage.run]

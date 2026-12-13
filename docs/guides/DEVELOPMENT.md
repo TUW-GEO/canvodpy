@@ -77,6 +77,7 @@ All three sections live in a single `config/canvod-settings.yaml`. Template: `co
 
 ```bash
 just test                            # all tests
+just test-fast                       # all but the integration tests, in parallel
 just test-package canvod-readers     # specific package
 just test-coverage                   # with HTML coverage report
 just test-network                    # tests that reach the download servers
@@ -84,6 +85,15 @@ just test-network                    # tests that reach the download servers
 
 Tests live in `packages/<pkg>/tests/`. Integration tests are marked
 `@pytest.mark.integration` and excluded from the default run.
+
+`just test-fast` runs the tests on every core (pytest-xdist,
+`--dist worksteal`); `just test` and `just test-package` run them one
+after another. Long tests are marked `@pytest.mark.slow`: in a parallel
+run each worker starts them first, so they don't hold up the end of the
+run. Mark a new test module that takes more than a few seconds per test
+the same way (`pytestmark = pytest.mark.slow`). A test that passes alone
+but fails in parallel usually depends on its temporary path or on state
+another test leaves behind; fix the test, not the recipe.
 
 Network tests are marked `@pytest.mark.network` and skipped unless
 `just test-network` runs them; GitHub CI never does. They check every

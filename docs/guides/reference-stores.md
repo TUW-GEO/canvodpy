@@ -171,6 +171,9 @@ or release.
    refuses one that records the computer (operating system,
    architecture, CPUs, memory, free disk). The zips are deterministic:
    packing the same build again gives the same sha256.
+   `just reference-stores` marks every store it builds read-only, with
+   the profile in the reason, so the published stores refuse writes
+   ([read-only stores](../packages/store/overview.md#read-only-stores)).
 3. A maintainer uploads the folder of zips to the Hugging Face dataset:
 
    ```bash

@@ -781,6 +781,7 @@ just test-coverage
     | Command                           | What it does                                   |
     | --------------------------------- | ---------------------------------------------- |
     | `just test`                       | Run all tests                                  |
+    | `just test-fast`                  | Run all but the integration tests, in parallel |
     | `just check`                      | Lint, format, and type-check all code          |
     | `just sync`                       | Install dependencies and git hooks             |
     | `just hooks`                      | Install the git hooks only                     |

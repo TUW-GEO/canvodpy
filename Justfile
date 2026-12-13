@@ -195,7 +195,7 @@ fuzz TARGET="sbf" SECONDS="60":
 # credentials/network/test data (e.g. NASA Earthdata for ephemeris downloads)
 [group('tests')]
 test-fast:
-    uv run pytest -m "not integration"
+    uv run pytest -m "not integration" -n auto --dist worksteal
 
 # run the network tests: every registry product on the FTP servers, real
 # SP3/CLK downloads, a run that downloads its products (never in CI; NASA

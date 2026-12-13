@@ -14,7 +14,12 @@ import zarr
 from test_drop_clock import _gnss, _vod
 from test_writers import _settings
 
-from canvod.store_metadata import commit_with_rebase, open_repository
+from canvod.store_metadata import (
+    StoreReadOnlyError,
+    commit_with_rebase,
+    open_repository,
+    set_read_only,
+)
 from canvod.store_metadata.migration import (
     MIGRATED_BY,
     absolute_log_book_paths,
@@ -28,14 +33,15 @@ from canvod.store_metadata.paths import (
     path_below_root,
 )
 
-ROOT = Path("/home/jrrt/fangorn")
+# Absolute on every system: on Windows, abspath gives the path a drive.
+ROOT = Path(os.path.abspath("/home/jrrt/fangorn"))
 
 
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
         (ROOT / "canopy" / "25001" / "FANG001a00.25o", "canopy/25001/FANG001a00.25o"),
-        (Path("/elsewhere/canopy/FANG001a00.25o"), "FANG001a00.25o"),
+        (Path(os.path.abspath("/elsewhere/canopy/FANG001a00.25o")), "FANG001a00.25o"),
         ("canopy/25001/FANG001a00.25o", "canopy/25001/FANG001a00.25o"),
         (r"C:\Users\jrrt\canopy\FANG001a00.25o", "FANG001a00.25o"),
     ],
@@ -141,6 +147,15 @@ def test_a_gnss_log_book_without_absolute_paths_is_left_alone(gnss, settings):
         relative_log_book_paths(gnss, data_root=ROOT, who="JRRT", config=settings)
         is None
     )
+
+
+def test_a_read_only_store_keeps_its_paths(gnss, settings):
+    set_read_only(gnss, "published as the reference store of 2025-001")
+
+    with pytest.raises(StoreReadOnlyError, match="reference store of 2025-001"):
+        relative_log_book_paths(gnss, data_root=ROOT, who="JRRT", config=settings)
+
+    assert absolute_log_book_paths(gnss) == ["canopy_01"]
 
 
 def test_the_older_snapshots_keep_the_absolute_paths(gnss, settings):

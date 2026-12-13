@@ -9,6 +9,7 @@ RinexError
     ├── IncompleteEpochError
     ├── InvalidEpochError
     ├── FileNotExistError
+    ├── UnsupportedTimeSystemError
     ├── RinexNavError (also a ValueError)
     └── StrippedRinexError (also a ValueError; canvod.readers.rinex)
 
@@ -170,6 +171,19 @@ class FileNotExistError(RinexError):
     def __init__(self, message: str) -> None:
         """Initialize with a descriptive message."""
         super().__init__(message)
+
+
+class UnsupportedTimeSystemError(RinexError):
+    """Raised for a RINEX observation file whose epochs are not GPS time.
+
+    The file can be valid RINEX: canVODpy stores every epoch in GPS time
+    and converts from no other time system. The message names the file.
+
+    Examples
+    --------
+    >>> raise UnsupportedTimeSystemError("x.rnx: epochs are in time system 'GAL'")
+
+    """
 
 
 class RinexNavError(RinexError, ValueError):

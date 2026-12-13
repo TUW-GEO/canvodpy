@@ -81,7 +81,9 @@ Every reader has `to_ds()` and `iter_epochs()`. Every epoch is GPS time,
 the time scale of the orbits and clocks (SP3, CLK), recorded in the
 `time_system` attribute of the `epoch` coordinate (`GPS`). NMEA times are
 UTC: the reader adds the leap seconds of the date ($\text{GPS} - \text{UTC}$, 18 s since
-2017; `canvod.readers.gnss_specs.leap_seconds`). Stores written before
+2017; `canvod.readers.gnss_specs.leap_seconds`). An NMEA time after the
+leap seconds canVODpy knows raises `NmeaInvalidSentenceError` naming the
+file. Stores written before
 canVODpy stored every epoch in GPS time have SBF and NMEA epochs in UTC;
 the store refuses to append to them (`EpochTimeSystemError`).
 

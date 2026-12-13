@@ -15,6 +15,26 @@ DEMO_ROOT = Path(__file__).parent / "demo"
 
 
 # ============================================================================
+# Parallel runs: slow tests first
+# ============================================================================
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """In a pytest-xdist worker, put the tests marked ``slow`` first.
+
+    ``just test-fast`` runs with ``--dist worksteal``: workers take tests in
+    collection order and take over the rest of a busy worker's share. Slow
+    tests collected late would start when the others are done and keep the
+    run going on a few workers. Serial runs keep the collection order.
+    """
+    if not hasattr(config, "workerinput"):
+        return
+    items.sort(key=lambda item: item.get_closest_marker("slow") is None)
+
+
+# ============================================================================
 # Settings: made-up, never the user's own
 # ============================================================================
 

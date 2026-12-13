@@ -13,7 +13,14 @@ from typing import Any, NoReturn, Self
 import pint
 import structlog
 import xarray as xr
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic.dataclasses import dataclass
 from pydantic_core import core_schema
 
@@ -365,21 +372,25 @@ class RnxVersion3Model(BaseModel):
 
     Notes
     -----
-    This is a Pydantic `BaseModel`.
+    This is a Pydantic `BaseModel`. ``fpath``, when given, is named in the
+    error message.
 
     """
 
+    fpath: Path | None = None
     version: float
 
     @field_validator("version")
     @classmethod
-    def version_must_be_3(cls, v: float) -> float:
+    def version_must_be_3(cls, v: float, info: ValidationInfo) -> float:
         """Validate RINEX version is 3.0x.
 
         Parameters
         ----------
         v : float
             Version number to check.
+        info : ValidationInfo
+            Holds ``fpath``, validated before the version.
 
         Returns
         -------
@@ -393,7 +404,9 @@ class RnxVersion3Model(BaseModel):
 
         """
         if not RINEX_VERSION_MIN <= v < RINEX_VERSION_MAX:
-            msg = "Rinex version must be 3.0x"
+            fpath = info.data.get("fpath")
+            where = f"{fpath}: " if fpath is not None else ""
+            msg = f"{where}RINEX version {v} is not 3.0x"
             _raise_value_error(msg)
         return v
 

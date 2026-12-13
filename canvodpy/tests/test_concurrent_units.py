@@ -41,7 +41,10 @@ from canvod.store_metadata import log_book
 from canvod.store_metadata.figures import GROUP_SUMMARY_ATTR, summarize_group
 
 # The test store's id names another folder; a second store object says so.
-pytestmark = pytest.mark.filterwarnings("ignore:The store at .* records the id")
+pytestmark = [
+    pytest.mark.filterwarnings("ignore:The store at .* records the id"),
+    pytest.mark.slow,
+]
 
 _CANOPY = "canopy_01"
 _REFERENCE = "reference_01"

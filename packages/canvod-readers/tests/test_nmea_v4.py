@@ -1024,3 +1024,27 @@ class TestNmeaGlobalSid:
         ds = first.to_ds(pad_global_sid=False)
 
         assert list(ds.sid.values) == ["G05|L1|C", "G07|L1|C"]
+
+
+def _sentence(body: str) -> str:
+    return f"${body}*{compute_nmea_checksum(f'${body}*00')}"
+
+
+@pytest.mark.parametrize("yy", ["48", "79"], ids=["2048", "2079"])
+def test_a_date_after_the_known_leap_seconds_names_the_file(
+    tmp_path: Path, yy: str
+) -> None:
+    # NMEA times are UTC; GPS time needs the leap seconds of the date (#680)
+    path = tmp_path / "FANA01INK_R_20250010000_01H_01S_AA.nmea"
+    path.write_text(
+        "\n".join(
+            _sentence(body)
+            for body in (
+                f"GNRMC,000002.00,A,2907.20000,S,02612.60000,E,0.005,,0101{yy},,,A,V",
+                "GPGSV,1,1,01,01,77,108,42,1",
+            )
+        )
+        + "\n"
+    )
+    with pytest.raises(NmeaInvalidSentenceError, match=r"_AA\.nmea: .*leap seconds"):
+        NmeaObs(fpath=path).to_ds()

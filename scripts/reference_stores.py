@@ -39,8 +39,10 @@ so ``rosalia_sbf: {}`` runs that site with the base's days and SIDs.
                   published zips (``published.yaml`` in
                   ``canvodpy/src/canvodpy/reference-stores/``)
 
-The zips are deterministic: the same build gives the same sha256. They
-hold only the stores; ``pack`` refuses a store that holds a local path
+A build marks its stores read-only (``canvodpy store read-only``), so
+nothing writes to a reference store by mistake. The zips are
+deterministic: the same build gives the same sha256. They hold only the
+stores; ``pack`` refuses a store that holds a local path
 (the build folder, the repository, the home folder). A check takes the
 settings of its own runs, so the reference stores need no settings files.
 The download, sha256 check and cache are those of the demo data
@@ -382,7 +384,25 @@ def build(out: Path, names: list[str]) -> None:
         chosen = [p for p in chosen if p.name in names]
     for profile in chosen:
         seconds = build_profile(profile, out / profile.name)
+        mark_read_only(profile, out / profile.name)
         print(f"{profile.name}: built in {seconds:.0f} s into {out / profile.name}")
+
+
+def mark_read_only(profile: Path, folder: Path) -> None:
+    """Mark the stores of a profile's build read-only (#701).
+
+    Here, not in ``pack``: the status records when it was set, so a pack
+    that set it would give another sha256 each time. A check compares
+    with these stores and never writes them.
+    """
+    from canvod.store_metadata import set_read_only
+
+    for store in sorted(p for p in (folder / "stores").glob("*/*") if p.is_dir()):
+        set_read_only(
+            store,
+            f"reference store of the profile {profile.name}; runs are compared "
+            "with it (just reference-check)",
+        )
 
 
 def require_profiles(folder: Path) -> None:

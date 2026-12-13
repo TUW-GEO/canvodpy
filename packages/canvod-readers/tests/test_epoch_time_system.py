@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from canvod.readers.gnss_specs.exceptions import UnsupportedTimeSystemError
 from canvod.readers.gnss_specs.leap_seconds import (
     LEAP_SECONDS_KNOWN_UNTIL,
     gps_minus_utc,
@@ -78,7 +79,9 @@ def test_rinex_v3_in_another_time_system_is_refused(scale, tmp_path):
 
     fpath = _declaring(_require(RINEX_V3), scale, tmp_path)
     obs = Rnxv3Obs(fpath=fpath, completeness_mode="off")
-    with pytest.raises(ValueError, match=f"{fpath.name}: epochs are in time system"):
+    with pytest.raises(
+        UnsupportedTimeSystemError, match=f"{fpath.name}: epochs are in time system"
+    ):
         obs.to_ds(keep_data_vars=["SNR"])
 
 
@@ -86,7 +89,7 @@ def test_rinex_v2_in_another_time_system_is_refused(tmp_path):
     from canvod.readers.rinex.v2_11 import Rnxv2Obs
 
     fpath = _declaring(_require(RINEX_V2), "GLO", tmp_path)
-    with pytest.raises(ValueError, match="'GLO'"):
+    with pytest.raises(UnsupportedTimeSystemError, match="'GLO'"):
         Rnxv2Obs(fpath=fpath).to_ds(keep_data_vars=["SNR"])
 
 
