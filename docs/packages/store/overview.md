@@ -263,8 +263,10 @@ Two Icechunk warnings don't apply to these stores, so canVODpy hides them:
 that the file system is not safe for concurrent commits (the commit lock
 covers this), and that a lost reply to a write may show up as a conflict
 (Icechunk's file system storage makes one try per write and keeps no
-write metadata). Every other Icechunk warning is shown. To set your own
-filter, set the environment variable `ICECHUNK_LOG`, for example
+write metadata). Every other Icechunk warning is shown, in the terminal
+and in the run's log files
+([Diagnostics](../../guides/diagnostics.md#the-log-files)). To set your
+own filter, set the environment variable `ICECHUNK_LOG`, for example
 `ICECHUNK_LOG=icechunk=debug`.
 
 For each receiver and day, a run does the following:

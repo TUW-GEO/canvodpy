@@ -383,6 +383,12 @@ blanks. The date is `yyyymmdd hhmmss zone`. The zone `LCL`, local time
 with the zone unknown, gives a date without a time zone; any other zone
 must be a known time zone name such as `UTC`.
 
+`OBSERVER / AGENCY` (A20, A40), `REC # / TYPE / VERS` (3A20) and
+`ANT # / TYPE` (2A20) are read by column too, so a name may contain
+blanks: the antenna type `TRM59800.00     NONE` keeps its radome, and a
+receiver type that fills its 20 characters keeps its version apart.
+The RINEX 2 reader reads these records the same way (RINEX 2.11, Table A1).
+
 A file with a header and no epochs gives a dataset with no epochs and
 every signal ID.
 

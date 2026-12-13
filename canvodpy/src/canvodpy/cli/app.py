@@ -222,6 +222,9 @@ def _main_callback(
     ] = False,
 ) -> None:
     """Process GNSS observations into VOD and inspect the stores."""
+    from canvod.store_metadata import set_workload
+
+    set_workload("cli")
     if ctx.invoked_subcommand is None:
         # No command: the logo, website and version (interactive
         # terminals only), then the help.

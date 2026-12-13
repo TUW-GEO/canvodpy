@@ -81,7 +81,6 @@ GLONASS_COD_PHS_MIN_COMPONENTS = 6
 # date, time and zone of PGM / RUN BY / DATE
 PGM_RUNBY_DATE_COMPONENTS = 3
 TIME_OF_FIRST_OBS_MIN_COMPONENTS = 6
-RECEIVER_COMPONENTS_SECOND = 2
 POSITION_PARTS_MIN = 2
 DELTA_PARTS_MIN = 2
 OBS_SLICE_MIN_LEN = 6
@@ -645,12 +644,9 @@ class Rnxv3Header(BaseModel):
             (observer, agency).
 
         """
+        # A20, A40 (RINEX 3.04, Table A2): a name may contain blanks
         header_value = header_dict.get("OBSERVER / AGENCY", "")
-        try:
-            observer, agency = header_value.split(maxsplit=1)
-            return observer, agency
-        except ValueError:
-            return "", ""
+        return header_value[:20].strip(), header_value[20:60].strip()
 
     @staticmethod
     def _get_receiver_num_type_version(
@@ -669,16 +665,13 @@ class Rnxv3Header(BaseModel):
             (receiver_number, receiver_type, receiver_version).
 
         """
+        # 3A20 (RINEX 3.04, Table A2): a type may contain blanks
         header_value = header_dict.get("REC # / TYPE / VERS", "")
-        components = header_value.split()
-
-        if not components:
-            return "", "", ""
-        if len(components) == 1:
-            return components[0], "", ""
-        if len(components) == RECEIVER_COMPONENTS_SECOND:
-            return components[0], components[1], ""
-        return components[0], " ".join(components[1:-1]), components[-1]
+        return (
+            header_value[:20].strip(),
+            header_value[20:40].strip(),
+            header_value[40:60].strip(),
+        )
 
     @staticmethod
     def _get_antenna_num_type(header_dict: dict[str, Any]) -> tuple[str, str]:
@@ -695,14 +688,10 @@ class Rnxv3Header(BaseModel):
             (antenna_number, antenna_type).
 
         """
+        # 2A20 (RINEX 3.04, Table A2): the type holds the radome after
+        # blanks, as in the IGS antenna names (``TRM59800.00     NONE``)
         header_value = header_dict.get("ANT # / TYPE", "")
-        components = header_value.split()
-
-        if not components:
-            return "", ""
-        if len(components) == 1:
-            return components[0], ""
-        return components[0], " ".join(components[1:])
+        return header_value[:20].strip(), header_value[20:40].strip()
 
     @staticmethod
     def _get_time_of_first_obs(

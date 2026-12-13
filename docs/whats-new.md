@@ -39,9 +39,13 @@ The release notebook shows each change.
       the site as `geospatial_bounds`, `project` and `acknowledgement`
       from the funding, `publisher_email`, `source`; the
       recommendations left are ones you can follow
+    - Icechunk's warnings and errors are in the run's log files, with
+      the run's ID, no longer only in the terminal
     - A store can be marked read-only, with a reason
       (`canvodpy store read-only`); every write is then refused, and
       `store info` shows the status. The reference stores are read-only
+    - Requests to a bucket name canVODpy and what opened the store, for
+      the bucket's access logs ([Stores on S3](guides/s3.md))
 
     [:octicons-arrow-right-24: Storage](packages/store/overview.md)
 

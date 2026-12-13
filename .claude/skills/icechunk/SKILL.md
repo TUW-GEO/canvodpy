@@ -45,6 +45,13 @@ calling icechunk directly.
   `rewrite_manifests` (canvodpy: `MyIcechunkStore.compact_manifests`).
 - **Nothing is deleted by default.** Every snapshot stays until expiry and
   garbage collection run.
+- **Icechunk's log events go to Python's `logging`.** canvodpy's logging
+  setup calls `icechunk.set_logs_destination("python")`
+  (`canvodpy/src/canvodpy/logging/logging_config.py`); the events arrive
+  from a thread of Icechunk's own, so they get the run_id set last in the
+  process. Which events are sent is Icechunk's filter
+  (`packages/canvod-store-metadata/src/canvod/store_metadata/icechunk_logs.py`,
+  or `ICECHUNK_LOG`), not the level of a Python logger.
 
 ## Repository
 
@@ -56,6 +63,12 @@ repo = icechunk.Repository.open(storage)  # or .create / .open_or_create
 icechunk.Repository.exists(storage)  # is there a repository?
 repo.spec_version  # on-disk format: SpecVersion.v1 or .v2
 ```
+
+In canvodpy, open or create a store only through
+`canvod.store_metadata.open_repository`: it passes
+`attribution=icechunk.Attribution(client=..., workload=...)` (since
+icechunk 2.3.0), the labels Icechunk adds to the `User-Agent` of every
+request. Never set `principal`.
 
 `Repository.create(storage, config=..., spec_version=...)` creates spec
 v2 by default. `RepositoryConfig` (caching, compression, manifest
