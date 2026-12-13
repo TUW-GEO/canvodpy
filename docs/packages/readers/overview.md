@@ -57,8 +57,9 @@ The `canvod-readers` package provides validated parsers for [GNSS](https://gssc.
     NMEA 33 is `S20`, and the PRN itself for 152 to 158. ALLYSTAR
     receivers set to NMEA 4.00 write the PRN itself for all of them, so
     120 is also `S20` (ALLYSTAR GNSS Receiver Protocol Specification
-    V2.3, section 2.11; the same document's examples use 33 to 64). NMEA carries SNR only: no pseudorange and no phase. The
-    receiver position is the median of the file's GGA fixes (fix indicator
+    V2.3, section 2.11; the same document's examples use 33 to 64).
+    NMEA carries SNR only: no pseudorange and no phase. The receiver
+    position is the median of the file's GGA fixes (fix indicator
     1, 2, 4 or 5; ellipsoidal height = altitude + geoid separation);
     a run takes it from the first file of a receiver-day that has one. A
     day none of whose files has such a fix can't be processed.
