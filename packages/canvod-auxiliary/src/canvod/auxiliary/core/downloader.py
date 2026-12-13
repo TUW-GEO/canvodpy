@@ -452,6 +452,10 @@ class FtpDownloader(FileDownloader):
         if isinstance(exception, urlerror.URLError):
             if isinstance(exception.reason, OSError):
                 return self._is_network_error(exception.reason)
+            # urllib's FTP handler keeps the socket error only as the cause
+            # and its text as the reason (urllib/request.py, ftp_open).
+            if isinstance(exception.__cause__, Exception):
+                return self._is_network_error(exception.__cause__)
 
         return False
 

@@ -156,6 +156,20 @@ def test_refused_in_windows_words_is_an_unreachable_server():
     assert FtpDownloader(alt_servers=[])._is_network_error(URLError(refused))
 
 
+def test_refused_ftp_connection_as_urllib_reports_it():
+    """urllib's FTP handler gives the refusal as text, with the error as cause."""
+    from urllib.error import URLError
+
+    refused = ConnectionRefusedError(
+        10061,
+        "No connection could be made because the target machine actively refused it",
+    )
+    error = URLError(f"ftp error: {refused}")
+    error.__cause__ = refused
+
+    assert FtpDownloader(alt_servers=[])._is_network_error(error)
+
+
 class _RedirectingHandler(http.server.BaseHTTPRequestHandler):
     """Redirects ``/file.gz`` to ``/store/file.gz``, as CODE's server does."""
 
