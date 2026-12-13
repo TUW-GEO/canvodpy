@@ -108,9 +108,9 @@ canvodpy store migrate SITE
 It shows what it will do, asks once (`--yes` skips the question), and
 then takes the steps the stores need, skipping each one that is done
 already. `--dry-run` shows the steps and changes nothing. A store written
-by canVODpy 1.x takes only the move to group summaries (step 2) and, with
-`sids.mode: all`, the SID list (step 4). A store written by canVODpy 0.x
-takes all of them:
+by canVODpy 1.x takes only the move to group summaries (step 2), the
+paths in its log books (step 5) and, with `sids.mode: all`, the SID list
+(step 4). A store written by canVODpy 0.x takes all of them:
 
 1. **The folders.** A store's folder is named by its kind, `gnss` or
    `vod`, optionally with a suffix (`vod-recompute`,
@@ -134,6 +134,17 @@ takes all of them:
    its groups hold as `sids.mode: custom` (see the warning at the top of
    this page). The data stay as they are; the VOD store records the GNSS
    store's new content-settings hash.
+5. **The paths in the log books.** Stores written before v2.0.0 hold the
+   absolute path of each file in the GNSS log book (`fname`, `rel_path`,
+   `physical_path`), and the path of the GNSS store in the VOD log book
+   (`source_gnss_stores`): a store you share carries the user name and
+   folders of the computer that wrote it. The GNSS rows get each file's
+   path below the site's data root (`gnss_site_data_root`); a path not
+   under it, written on another computer, keeps the file name only. The
+   VOD rows name the GNSS store by its id and UUID, if its
+   content-settings hash is the one the VOD store records; otherwise the
+   command says why and leaves them as they are. Nothing in canVODpy reads
+   these columns to decide anything, so runs go on as before.
 
 If a step stops, fix the cause and run the command again. The steps of
 each store:
@@ -154,7 +165,17 @@ each store:
   v1.0.0 runs write ([Moving a store to day blocks](../packages/store/overview.md#moving-a-store-to-day-blocks)).
   An epoch stored twice keeps the entry written last.
 
-Each step is a single commit. The commands `canvodpy store
+Each step is a single commit. The commits of step 5 name who ran it, from
+`processing.metadata.initials` in the settings.
+
+**Older snapshots keep the absolute paths.** The migration doesn't expire
+them. Before you publish a migrated store, remove them: seven or more
+days after the migration, `canvodpy store maintain SITE --store gnss
+--expire-days 7 --execute` expires the snapshots older than seven days
+and collects garbage (the same with `--store vod`). Or rebuild the store
+from the raw files.
+
+The commands `canvodpy store
 migrate-metadata` and `migrate-layout`, which ran single steps of one
 store, are deprecated since v2.0.0: use `canvodpy store migrate SITE`.
 The details are in

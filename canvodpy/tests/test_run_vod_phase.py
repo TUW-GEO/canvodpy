@@ -88,6 +88,43 @@ def test_a_run_stores_its_days_then_their_vod(two_days) -> None:
     )
 
 
+def test_the_log_books_of_a_run_hold_no_absolute_path(two_days) -> None:
+    # A store that is shared carries no local path (#692): files by their
+    # path below the data root, the GNSS store by its id and UUID.
+    import zarr
+
+    from canvod.store_metadata.migration import (
+        absolute_log_book_paths,
+        vod_log_books_with_paths,
+    )
+
+    site = _site()
+    with site.pipeline(n_workers=2) as pipeline:
+        list(pipeline.run(*DAYS))
+
+    gnss, vod = site.gnss_store.store_path, site.vod_store.store_path
+    assert absolute_log_book_paths(gnss) == []
+    assert vod_log_books_with_paths(vod) == []
+    with site.gnss_store.readonly_session("main") as session:
+        table = zarr.open_group(
+            session.store, mode="r", path=f"{GROUPS[0]}/metadata/table"
+        )
+        rel = [str(v) for v in table["rel_path"][...]]
+        assert [str(v) for v in table["fname"][...]] == rel
+        assert [str(v) for v in table["physical_path"][...]] == rel
+    data_root = Path(two_days.sites.sites[testing.SITE_KEY].gnss_site_data_root)
+    assert all((data_root / r).is_file() for r in rel)
+    identity = site.gnss_store.repo.get_metadata()["identity"]
+    with site.vod_store.readonly_session("main") as session:
+        table = zarr.open_group(
+            session.store, mode="r", path=f"tau_omega/{ANALYSIS}/metadata/table"
+        )
+        stores = [json.loads(str(v)) for v in table["source_gnss_stores"][...]]
+    reference = {"id": identity["id"], "uuid": identity["uuid"]}
+    assert stores
+    assert all(value == reference for row in stores for value in row.values())
+
+
 def _log_events(log_dir: Path, event: str) -> list[dict]:
     events = []
     for path in log_dir.rglob("*"):

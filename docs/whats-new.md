@@ -32,6 +32,9 @@ The release notebook shows each change.
     - A gridded store holds its grid, next to the cell IDs it assigned
     - `grids` and `canvod` are reserved names for receivers and VOD
       analyses
+    - The log books hold no absolute local path: a file by its path
+      below the site's data root, the GNSS store by its id and UUID;
+      `canvodpy store migrate` rewrites older rows
     - The root group holds the ACDD attributes the settings can give:
       the site as `geospatial_bounds`, `project` and `acknowledgement`
       from the funding, `publisher_email`, `source`; the

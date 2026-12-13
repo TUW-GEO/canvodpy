@@ -89,7 +89,9 @@ canopy_01/
 example `rise_set` and `pvt_mode`), NaN for floating-point values.
 
 The log book (`metadata/table`) records each stored file: its hash, start,
-end, filename, the dataset attributes, the preprocessing record (see
+end, its canonical name, its path below the site's data root (`fname`,
+`rel_path`, and `physical_path`, the file as it was found, before a naming
+recipe renamed it), the dataset attributes, the preprocessing record (see
 [Preprocessing during a run](../ops/overview.md#the-preprocessing-record)),
 and the satellites observed without a position, with their epochs
 (`satellites_without_position`, see
@@ -103,7 +105,16 @@ angles the receiver computed, from SBF files; see
 In a group made of day blocks, it also records how many epochs of the file
 were stored (`epochs`). Every other value in it is text, JSON, or a time.
 
-The log book only grows: rows are appended, never changed. A run reads
+A store holds no absolute local path, so a store you share doesn't carry
+the user name and folders of the computer that wrote it. The log book of
+a VOD analysis names the GNSS store each receiver's data came from by its
+id and UUID (`source_gnss_stores`, JSON, for example
+`{"canopy_01": {"id": "fangorn-gnss", "uuid": "…"}}`): a rebuilt store
+keeps its id but gets a new UUID. Rows written before v2.0.0 hold
+absolute paths until `canvodpy store migrate` rewrites them
+([Upgrading](../../guides/upgrading.md)).
+
+The log book only grows: a run appends rows and never changes them. A run reads
 each group's log book whole the first time it needs it and afterwards only
 the rows committed since, by itself or by another run, so checking a day
 against it takes the same time however many days the store holds.

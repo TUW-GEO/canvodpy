@@ -507,7 +507,7 @@ class VodWriteItem:
     group_name: str
     dataset: xr.Dataset
     source_file_hashes: dict[str, str]
-    source_gnss_stores: dict[str, str]
+    source_gnss_stores: dict[str, dict[str, str]]
     calculator_name: str
     calculator_params: dict | None = None
     commit_message: str | None = None
@@ -2403,7 +2403,9 @@ class MyIcechunkStore:
                                   rows written before v1.1.0 and for angles
                                   from the receiver)
             canonical_name  str   (UTF-8)
-            physical_path   str   (UTF-8)
+            physical_path   str   (UTF-8, the path below the site's data
+                                  root; absolute in rows written before
+                                  v2.0.0)
         """
         dataset_attrs, record = split_preprocessing(dataset_attrs)
         dataset_attrs, columns = split_log_book_attrs(dataset_attrs)
@@ -2574,7 +2576,7 @@ class MyIcechunkStore:
         zroot: zarr.Group,
         group_name: str,
         source_file_hashes: dict[str, str],
-        source_gnss_stores: dict[str, str],
+        source_gnss_stores: dict[str, dict[str, str]],
         start: np.datetime64,
         end: np.datetime64,
         snapshot_id: str,
@@ -2595,7 +2597,9 @@ class MyIcechunkStore:
             index               int64
             source_file_hashes  str (UTF-8, JSON dict {receiver_name: hash},
                                  sorted keys — doubles as the dedup key)
-            source_gnss_stores  str (UTF-8, JSON dict {receiver_name: store_path})
+            source_gnss_stores  str (UTF-8, JSON dict {receiver_name: {"id": GNSS
+                                 store id, "uuid": its UUID}}; the store path
+                                 in rows written before v2.0.0)
             start               datetime64[ns]
             end                 datetime64[ns]
             snapshot_id         str (UTF-8)

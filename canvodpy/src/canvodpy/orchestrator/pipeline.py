@@ -1331,6 +1331,7 @@ class PipelineOrchestrator:
         if not holders:
             return
         store = self.site.gnss_store
+        data_root = self.site._site_config.get_base_path()
         strategy = self._config.processing.storage.gnss_store_strategy
         span = (
             date_keys[0]
@@ -1354,14 +1355,15 @@ class PipelineOrchestrator:
                     attrs,
                     str(held.get("canonical_name") or ""),
                     True,
-                    store.rel_path_for_commit(path),
+                    data_root,
                     "skipped",
                     -1,
                     strategy,
                 )
                 row["preprocessing"] = str(held.get("preprocessing") or "")
-                # The file on disk in this run, not where it was first written.
-                row["physical_path"] = str(path)
+                # The file on disk in this run, not where it was first
+                # written: below the site's data root (#692).
+                row["physical_path"] = row["rel_path"]
                 row["commit_msg"] = commit_msg
                 rows.append(row)
             return rows

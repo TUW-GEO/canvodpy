@@ -614,7 +614,11 @@ Stores written by canVODpy 1.x keep the summary of their data in the
 root group; since v2.0.0 each data group keeps its own (ADR 0026), so
 that runs on several machines can commit to one store. One commit per
 store moves them; their data are not changed. A run refuses a store in
-an older form and names this command.
+an older form and names this command. The log books of stores written
+before v2.0.0 hold absolute local paths: the GNSS rows get each file's
+path below the site's data root, the VOD rows the GNSS store's id and
+UUID. Older snapshots keep the paths; expire them before you publish
+the store (canvodpy store maintain).
 
 Stores from canVODpy 0.x take more steps:
 

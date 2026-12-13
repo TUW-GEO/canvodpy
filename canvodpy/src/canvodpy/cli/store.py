@@ -1658,7 +1658,11 @@ def migrate_command(
     root group; since v2.0.0 each data group keeps its own (ADR 0026), so
     that runs on several machines can commit to one store. One commit per
     store moves them; their data are not changed. A run refuses a store in
-    an older form and names this command.
+    an older form and names this command. The log books of stores written
+    before v2.0.0 hold absolute local paths: the GNSS rows get each file's
+    path below the site's data root, the VOD rows the GNSS store's id and
+    UUID. Older snapshots keep the paths; expire them before you publish
+    the store (canvodpy store maintain).
 
     Stores from canVODpy 0.x take more steps:
 
@@ -1754,17 +1758,22 @@ def migrate_command(
         _move_store_folder(old, new)
         console.print(f"[canvod.ok]✓ Moved {old.name}/ to {new.name}/[/canvod.ok]")
     for kind in ("gnss", "vod"):
-        if [step for step in steps[kind] if step != FOLLOW_STEP]:
+        if [step for step in steps[kind] if not _vod_follow_up(step)]:
             _migrate_store(site, kind, naming_authority, set_values[kind], config)
     if steps["vod"]:
         _follow_gnss_hash(site, stores, config)
+    if any(step.startswith(VOD_PATH_STEP) for step in steps["vod"]):
+        _gnss_store_ids(site, config)
     _print_left_out(others)
 
 
 def _migrate_s3_stores(
     site: str, config: CanvodConfig, *, yes: bool, dry_run: bool
 ) -> None:
-    """Move a site's stores on S3 to the current form, the one step they take."""
+    """Move a site's stores on S3 to the current form, the steps they take.
+
+    Their form, and the paths in their log books (#692).
+    """
     from canvod.store_metadata import store_exists
 
     storage = config.processing.storage
@@ -1773,17 +1782,21 @@ def _migrate_s3_stores(
         "vod": storage.get_vod_store_path(site),
     }
     steps = {
-        kind: step
+        kind: kind_steps
         for kind, path in stores.items()
-        if store_exists(path) and (step := _form_step(path))
+        if store_exists(path)
+        and (
+            kind_steps := [*filter(None, [_form_step(path)]), *_path_steps(kind, path)]
+        )
     }
     if not steps:
         console.print(f"[canvod.ok]✓ The stores of '{site}' are migrated.[/canvod.ok]")
         return
     console.print(f"\n[bold]{site}[/bold]: stores on S3")
-    for kind, step in steps.items():
+    for kind, kind_steps in steps.items():
         console.print(f"  {kind.upper()} store ({stores[kind]}):")
-        console.print(f"    - {step}")
+        for step in kind_steps:
+            console.print(f"    - {step}")
     console.print(
         "  Each step adds a commit; snapshots from before stay readable in "
         "the store's history."
@@ -1795,6 +1808,15 @@ def _migrate_s3_stores(
         raise typer.Exit(1)
     for kind in steps:
         _move_form(site, kind, config)
+    if "gnss" in steps:
+        _relative_paths(site, config)
+    if any(step.startswith(VOD_PATH_STEP) for step in steps.get("vod", [])):
+        _gnss_store_ids(site, config)
+
+
+def _vod_follow_up(step: str) -> bool:
+    """Whether a VOD step runs after both stores' own steps."""
+    return step == FOLLOW_STEP or step.startswith(VOD_PATH_STEP)
 
 
 def _parse_renames(pairs: list[str]) -> dict[str, str]:
@@ -1949,6 +1971,7 @@ def _refused_ids(stores: dict[str, Path], now: dict[str, Path]) -> list[str]:
 
 FOLLOW_STEP = "record the GNSS store's new content-settings hash"
 PIN_STEP = "record sids.mode: custom"
+VOD_PATH_STEP = "name the GNSS store by its id and UUID"
 
 
 def _values_due(path: Path, set_values: list[str] | None) -> list[str] | None:
@@ -2022,6 +2045,7 @@ def _migration_steps(kind: str, path: Path) -> list[str]:
                     f"{PIN_STEP} with the {len(sids)} SIDs it holds "
                     "(sids.mode: all gains SIDs in v2.0.0)"
                 )
+    steps += _path_steps(kind, path)
     if not repository:
         steps.append("write groups not made of day blocks again (checked then)")
     else:
@@ -2036,6 +2060,29 @@ def _migration_steps(kind: str, path: Path) -> list[str]:
                     f"write the groups {', '.join(rewrite)} again as day blocks"
                 )
     return steps
+
+
+def _path_steps(kind: str, path: Path | str) -> list[str]:
+    """The log-book path step, if the store at ``path`` needs it (#692)."""
+    from canvod.store_metadata.migration import (
+        absolute_log_book_paths,
+        vod_log_books_with_paths,
+    )
+
+    if kind == "gnss":
+        groups = absolute_log_book_paths(path)
+        if groups:
+            return [
+                f"write the file paths in the log books of {', '.join(groups)} "
+                "below the site's data root (no absolute paths)"
+            ]
+    else:
+        groups = vod_log_books_with_paths(path)
+        if groups:
+            return [
+                f"{VOD_PATH_STEP} in the log books of {', '.join(groups)} (no paths)"
+            ]
+    return []
 
 
 def _form_step(path: Path | str) -> str | None:
@@ -2067,7 +2114,7 @@ def _migrate_store(
     kind: str,
     naming_authority: str | None,
     set_values: list[str] | None,
-    config: object,
+    config: CanvodConfig,
 ) -> None:
     from canvod.store_metadata.migration import drop_clock, pin_sid_list
 
@@ -2093,7 +2140,49 @@ def _migrate_store(
                 "holds. Copy the sids section from canvodpy config init "
                 "--from-store into your settings[/canvod.ok]"
             )
+    if kind == "gnss":
+        _relative_paths(site, config)
     _migrate_layout(site, kind, yes=True)
+
+
+def _relative_paths(site: str, config: CanvodConfig) -> None:
+    """Write the GNSS store's log-book paths below the site's data root."""
+    from canvod.store_metadata.migration import relative_log_book_paths
+
+    path, _ = _store_path(site, "gnss")
+    data_root = config.sites.sites[site].get_base_path()
+    if relative_log_book_paths(path, data_root=data_root, who=_who(), config=config):
+        console.print(
+            f"[canvod.ok]✓ The GNSS log books hold paths below {data_root}[/canvod.ok]"
+        )
+        _print_history_note()
+
+
+def _gnss_store_ids(site: str, config: CanvodConfig) -> None:
+    """Name the GNSS store by its id and UUID in the VOD store's log books."""
+    from canvod.store_metadata.migration import gnss_store_ids_in_log_books
+
+    vod, _ = _store_path(site, "vod")
+    gnss, _ = _store_path(site, "gnss")
+    try:
+        done = gnss_store_ids_in_log_books(vod, gnss, who=_who(), config=config)
+    except ValueError as exc:
+        console.print(f"[canvod.warning]⚠ {exc}[/canvod.warning]")
+        return
+    if done:
+        console.print(
+            "[canvod.ok]✓ The VOD log books name the GNSS store by its id and "
+            "UUID[/canvod.ok]"
+        )
+        _print_history_note()
+
+
+def _print_history_note() -> None:
+    console.print(
+        "  Older snapshots still hold the absolute paths. Before you publish "
+        "the store, expire them and collect garbage, or rebuild the store "
+        "(see the upgrading guide)."
+    )
 
 
 def _move_form(site: str, kind: str, config: object) -> None:

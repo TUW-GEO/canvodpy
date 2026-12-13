@@ -116,6 +116,7 @@ class _TestProcessor(RinexDataProcessor):
         proc._logger = structlog.get_logger(__name__)
         proc._icechunk_log = structlog.get_logger(__name__)
         proc._gnss_store_strategy = strategy
+        proc._data_root = Path("/data/fangorn")
         proc._keeper_tags_enabled = False
         proc._config = (
             SimpleNamespace(sites=SimpleNamespace(sites={}))

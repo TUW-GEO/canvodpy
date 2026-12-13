@@ -400,3 +400,46 @@ def test_a_store_of_sids_mode_all_records_the_sids_it_holds(tmp_path):
     assert content["settings"]["sids"]["mode"] == "custom"
     assert content["resolved_sids"] == content["settings"]["sids"]["custom_sids"]
     assert content["resolved_sids"]
+
+
+def _add_paths(store_path, data_root) -> str:
+    """The path columns of a v1.x log book: the file's absolute path (#692)."""
+    import numpy as np
+    import zarr
+
+    from canvod.store_metadata import open_repository
+
+    absolute = str(data_root / "canopy" / "25001" / "FANG001a00.25o")
+    session = open_repository(store_path).writable_session("main")
+    table = zarr.open_group(session.store, mode="a", path="canopy_01/metadata/table")
+    for column, value in (
+        ("fname", absolute),
+        ("physical_path", absolute),
+        ("rel_path", absolute[1:]),  # its last parts
+    ):
+        table.create_array(column, shape=(1,), dtype=str)[:] = np.array([value])
+    session.commit("v1.x log book paths")
+    return absolute
+
+
+def test_a_v1_log_book_gets_paths_below_the_data_root(tmp_path):
+    import zarr
+
+    from canvod.store_metadata import open_repository
+
+    config_dir, site = _v1_site(tmp_path)
+    _add_paths(site / "gnss", tmp_path / "stores" / "raw")
+
+    plan = _migrate(config_dir, "--dry-run")
+    assert "below the site's data root" in _text(plan)
+
+    result = _migrate(config_dir)
+
+    assert result.exit_code == 0, result.output
+    assert "Older snapshots still hold the absolute paths" in _text(result)
+    session = open_repository(site / "gnss").readonly_session(branch="main")
+    table = zarr.open_group(session.store, mode="r", path="canopy_01/metadata/table")
+    below = "canopy/25001/FANG001a00.25o"
+    for column in ("fname", "rel_path", "physical_path"):
+        assert [str(v) for v in table[column][...]] == [below]
+    assert "are migrated" in _text(_migrate(config_dir))
