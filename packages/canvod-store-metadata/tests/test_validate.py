@@ -187,16 +187,26 @@ class TestPassRule:
 
         # Each comes from an optional setting, or from the data (time coverage).
         assert issues == [
-            "[recommended] ACDD 1.3 recommended attribute `acknowledgement` is "
-            "missing (from references.funding)",
-            "[recommended] ACDD 1.3 recommended attribute `creator_url` is "
-            "missing (from creator.website)",
-            "[recommended] ACDD 1.3 recommended attribute `project` is missing "
-            "(from references.funding[].award_title)",
-            "[recommended] ACDD 1.3 recommended attribute `publisher_email` is "
-            "missing (from publisher.email)",
-            "[recommended] ACDD 1.3 recommended attribute `publisher_url` is "
-            "missing (from publisher.url)",
+            (
+                "[recommended] ACDD 1.3 recommended attribute `acknowledgement` is "
+                "missing (from references.funding)"
+            ),
+            (
+                "[recommended] ACDD 1.3 recommended attribute `creator_url` is "
+                "missing (from creator.website)"
+            ),
+            (
+                "[recommended] ACDD 1.3 recommended attribute `project` is missing "
+                "(from references.funding[].award_title)"
+            ),
+            (
+                "[recommended] ACDD 1.3 recommended attribute `publisher_email` is "
+                "missing (from publisher.email)"
+            ),
+            (
+                "[recommended] ACDD 1.3 recommended attribute `publisher_url` is "
+                "missing (from publisher.url)"
+            ),
             *(
                 f"[recommended] ACDD 1.3 recommended attribute `{name}` is missing"
                 for name in (
