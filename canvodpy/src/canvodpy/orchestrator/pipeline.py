@@ -1331,7 +1331,7 @@ class PipelineOrchestrator:
         if not holders:
             return
         store = self.site.gnss_store
-        data_root = self.site._site_config.get_base_path()
+        data_root = Path(self.site.site_config["gnss_site_data_root"])
         strategy = self._config.processing.storage.gnss_store_strategy
         span = (
             date_keys[0]

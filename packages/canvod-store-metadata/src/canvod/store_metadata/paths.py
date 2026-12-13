@@ -28,6 +28,11 @@ def path_below_root(path: Path | str, root: Path | str) -> str:
     text = str(path)
     if not is_absolute(text):
         return PurePosixPath(*_parts(text)).as_posix()
+    if not Path(text).is_absolute():
+        # Absolute on another system only (C:\... read on POSIX, or
+        # /home/... on Windows): it can't lie below this computer's data
+        # root, and joining it to the current folder would keep its parts.
+        return _parts(text)[-1]
     path, root = Path(text), Path(root)
     for candidate, base in (
         (path, root),

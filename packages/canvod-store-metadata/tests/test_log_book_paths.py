@@ -6,6 +6,7 @@ store by its id and UUID. ``relative_log_book_paths`` and
 """
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,19 @@ ROOT = Path("/home/jrrt/fangorn")
 )
 def test_a_path_is_written_below_the_data_root(path, expected):
     assert path_below_root(path, ROOT) == expected
+
+
+def test_a_path_of_another_system_keeps_its_file_name_only(tmp_path, monkeypatch):
+    # Run from inside the data root: a Windows path read on POSIX (or the
+    # other way round) must not be joined to the current folder.
+    monkeypatch.chdir(tmp_path)
+    foreign = (
+        "/home/jrrt/canopy/FANG001a00.25o"
+        if os.name == "nt"
+        else r"C:\Users\jrrt\canopy\FANG001a00.25o"
+    )
+
+    assert path_below_root(foreign, tmp_path) == "FANG001a00.25o"
 
 
 def test_absolute_paths_of_posix_and_windows_are_recognized():
