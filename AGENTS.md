@@ -164,6 +164,8 @@ just docs-links                       # link check of the built docs (lychee)
 just audit                            # locked dependencies against known vulnerabilities
 just doctor                           # version, environment, settings found
 just config-validate                  # check the settings file
+just reference-check                 # run the setting profiles again, compare with the reference stores
+just reference-diff NEW              # new reference stores against the published ones, every array bit for bit
 ```
 
 Pre-commit runs ruff, `uv lock`, whitespace checks and the agent docs
@@ -237,6 +239,10 @@ changing these, and run `just test-fast` afterwards.
   (`packages/canvod-readers/src/canvod/readers/builder.py`)
 - Store dedup and write strategies: `packages/canvod-store/AGENTS.md`
 - File name convention: `packages/canvod-preflight/src/canvod/preflight/convention.py`
+- Reference stores: every later change is checked against them. New ones
+  are reviewed array by array before upload (`just reference-diff`, each
+  listed array accounted for in the pull request), as
+  `docs/guides/reference-stores.md` (Changing the reference stores) says.
 
 ## Agent skills
 

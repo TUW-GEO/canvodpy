@@ -380,8 +380,9 @@ packages/*/config/
 # lychee cache
 .lycheecache
 
-# Report of just reference-check
+# Reports of just reference-check and just reference-diff
 reference-check.txt
+reference-diff.txt
 
 # fuzzer output (just fuzz)
 .fuzz/

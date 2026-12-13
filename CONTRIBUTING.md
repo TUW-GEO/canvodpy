@@ -145,6 +145,7 @@ just docs-lint                 # Language check of the docs (Vale)
 just docs-lint-changed         # Vale on the pages changed since origin/main
 just docs-links                # Link check of the built docs (lychee)
 just reference-check           # Compare with the reference stores (needs the test data)
+just reference-diff NEW        # New reference stores against the published ones, bit for bit
 ```
 
 ## Continuous integration
@@ -176,9 +177,10 @@ store code skips the S3 tests
   say why in the pull request, attach the report, and change the
   reference stores as
   [Reference stores](https://canvodpy.eu/guides/reference-stores/#changing-the-reference-stores)
-  describes; the job fails until the new stores are published and
-  pinned. Otherwise the difference is a bug: run `just reference-check`
-  locally to fix it.
+  describes: their content is reviewed array by array with
+  `just reference-diff` before they are uploaded. The job fails until
+  the new stores are published and pinned. Otherwise the difference is
+  a bug: run `just reference-check` locally to fix it.
 
 ### Fuzzing
 
