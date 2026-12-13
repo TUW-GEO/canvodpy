@@ -17,6 +17,8 @@ from canvodpy.run_history import (
 from canvod.utils.testing import SITE_KEY
 from canvodpy import run_history
 
+pytestmark = pytest.mark.slow
+
 
 def _start(history: RunHistory, run_id: str = "fangorn-20261014-120000", **kw):
     history.start_run(

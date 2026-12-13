@@ -17,6 +17,8 @@ from typer.testing import CliRunner
 import canvod.config.loader as loader_module
 from canvod.utils import testing
 
+pytestmark = pytest.mark.slow
+
 runner = CliRunner()
 
 
