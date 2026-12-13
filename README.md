@@ -38,7 +38,7 @@
 | canvodpy/src/canvodpy/globals.py                                                |        9 |        9 |      0% |      8-50 |
 | canvodpy/src/canvodpy/logging/\_\_init\_\_.py                                   |        7 |        0 |    100% |           |
 | canvodpy/src/canvodpy/logging/context.py                                        |        2 |        0 |    100% |           |
-| canvodpy/src/canvodpy/logging/logging\_config.py                                |      247 |       17 |     93% |64, 115-118, 144, 190, 204, 270, 327-330, 375, 541-544, 717 |
+| canvodpy/src/canvodpy/logging/logging\_config.py                                |      262 |       17 |     94% |65, 116-119, 145, 191, 205, 271, 358-361, 408, 574-577, 750 |
 | canvodpy/src/canvodpy/logging/run\_context.py                                   |        2 |        0 |    100% |           |
 | canvodpy/src/canvodpy/logging/run\_history\_handler.py                          |       76 |        4 |     95% |115, 128, 130, 132 |
 | canvodpy/src/canvodpy/logging/stage\_timer.py                                   |        2 |        0 |    100% |           |
@@ -237,7 +237,7 @@
 | packages/canvod-utils/src/canvod/utils/\_\_init\_\_.py                          |        2 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/\_meta.py                                |        2 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/logging/\_\_init\_\_.py                  |        3 |        0 |    100% |           |
-| packages/canvod-utils/src/canvod/utils/logging/run\_context.py                  |       12 |        0 |    100% |           |
+| packages/canvod-utils/src/canvod/utils/logging/run\_context.py                  |       17 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/logging/stage\_timer.py                  |       58 |        1 |     98% |       178 |
 | packages/canvod-utils/src/canvod/utils/plugins.py                               |       32 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/remote\_file.py                          |      178 |        3 |     98% |   421-423 |
@@ -260,7 +260,7 @@
 | packages/canvod-viz/src/canvod/viz/widgets/hemisphere\_widgets.py               |       27 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/\_\_init\_\_.py                              |        4 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/calculator.py                                |       65 |        2 |     97% |    58, 80 |
-| **TOTAL**                                                                       | **29633** | **6511** | **78%** |           |
+| **TOTAL**                                                                       | **29653** | **6511** | **78%** |           |
 
 
 ## Setup coverage badge
