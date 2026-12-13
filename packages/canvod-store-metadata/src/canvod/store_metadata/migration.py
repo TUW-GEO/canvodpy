@@ -71,6 +71,7 @@ from .schema import (
     validate_existing,
 )
 from .snapshot import RESERVED_GROUP, preview_metadata
+from .status import writable_session
 from .summary import _observation_groups
 from .validate import validate_all
 
@@ -197,7 +198,7 @@ def migrate_metadata(
             set_option,
         )
 
-        session = repo.writable_session(branch)
+        session = writable_session(repo, branch, store_path)
         replaced = _replace_variable_attrs(
             zarr.open_group(session.store, mode="a"), variable_attrs or {}
         )
@@ -343,7 +344,7 @@ def label_epoch_time_system(
         if not groups:
             return [], None
         repo = open_repository(store_path)
-        session = repo.writable_session(branch)
+        session = writable_session(repo, branch, store_path)
         root = zarr.open_group(session.store, mode="a")
         for path in groups:
             group = root[path]
@@ -821,7 +822,7 @@ def migrate_content_settings(
         content["migrated_from_snapshot"] = snapshot_id
         content["values_given"] = sorted(values)
         updated = {**repository, CONTENT_SETTINGS_FIELD: content}
-        session = repo.writable_session(branch)
+        session = writable_session(repo, branch, store_path)
         if store_type == "vod_store":
             unknown_calculators = _record_vod_calculator_params(session)
             if unknown_calculators:
@@ -1060,7 +1061,7 @@ def drop_clock(
                 "them first (migrate_content_settings)."
             )
             raise ValueError(msg)
-        session = repo.writable_session(branch)
+        session = writable_session(repo, branch, store_path)
         root = zarr.open_group(session.store, mode="r+")
         groups = _clock_groups(root)
         fetch_clock = _fetch_clock(repository)
@@ -1200,7 +1201,7 @@ def pin_sid_list(
         section = _sids_section(repository)
         if section.get("mode") != "all":
             return None
-        session = repo.writable_session(branch)
+        session = writable_session(repo, branch, store_path)
         groups = _stored_sids(zarr.open_group(session.store, mode="r"))
         if not groups:
             return None
@@ -1325,7 +1326,7 @@ def follow_gnss_content_hash(
             ),
         }
         commit_id = commit_with_rebase(
-            repo.writable_session(branch),
+            writable_session(repo, branch, store_path),
             "Record the GNSS store's migrated content-settings hash",
             store_path=store_path,
             config=config,
@@ -1393,7 +1394,7 @@ def move_to_group_summaries(
             return None
         moved = {**repository, "metadata_version": FORM_VERSION}
         commit_id = commit_with_rebase(
-            repo.writable_session(branch),
+            writable_session(repo, branch, store_path),
             f"Move the store from form {old} to {FORM_VERSION}: each data "
             "group keeps its summary (ADR 0026)",
             store_path=store_path,

@@ -180,6 +180,7 @@ def info(
         + ("" if level is None else f" (level {level})")
     )
     console.print(f"  Content settings: {_content_settings_line(icestore.store_path)}")
+    console.print(f"  Status:      {_status_line(icestore.store_path)}")
     for line in _figure_lines(icestore.store_path, branch):
         console.print(f"  {line}", soft_wrap=True)
     console.print()
@@ -191,6 +192,91 @@ def info(
         console.print(
             "\n[dim]Use --group <name> to see a group's dataset and metadata table.[/dim]"
         )
+
+
+def _exit_if_read_only(store_path) -> None:
+    """Exit with the reason and the clearing command if the store is read-only."""
+    from canvod.store_metadata import StoreReadOnlyError, refuse_read_only
+
+    try:
+        refuse_read_only(store_path)
+    except StoreReadOnlyError as exc:
+        console.print(f"[canvod.error]❌ {exc}[/canvod.error]")
+        raise typer.Exit(1) from None
+
+
+def _status_line(store_path) -> str:
+    """One line on a store's read-only status (#701) for ``store info``."""
+    from canvod.store_metadata.status import describe, store_status
+
+    return describe(store_status(store_path))
+
+
+@store_app.command("read-only")
+def read_only(
+    site: Annotated[
+        str | None,
+        typer.Argument(
+            help="Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path."
+        ),
+    ] = None,
+    reason: Annotated[
+        str | None,
+        typer.Option(
+            "--reason",
+            help=(
+                "Why the status is set or cleared (required); store info shows "
+                "it, and every refused write names it."
+            ),
+        ),
+    ] = None,
+    clear: Annotated[
+        bool,
+        typer.Option("--clear", help="Allow writes again instead of refusing them."),
+    ] = False,
+    store: Annotated[
+        str | None,
+        typer.Option(
+            "--store",
+            metavar="gnss|vod",
+            help="Store of the site. Default: gnss. Not with --path.",
+            show_default=False,
+        ),
+    ] = None,
+    path: Annotated[
+        str | None,
+        typer.Option(
+            "--path",
+            metavar="STORE",
+            help=(
+                "The store at this local path or s3://bucket/prefix instead of "
+                "a site's store. Needs no settings file."
+            ),
+        ),
+    ] = None,
+    config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
+) -> None:
+    """Mark a store read-only, or allow writes again with --clear.
+
+    A read-only store refuses every write (runs, commits, tags, branches,
+    amendments, migration, maintenance) with the reason, on every branch;
+    reading is not affected. For published stores, such as reference stores
+    or a store whose snapshot was released.
+    """
+    from canvod.store_metadata.status import (
+        clear_read_only,
+        describe,
+        set_read_only,
+    )
+
+    location, _ = _locate_site_or_path(site, store, path)
+    change = clear_read_only if clear else set_read_only
+    try:
+        status = change(location, reason or "")
+    except ValueError as exc:
+        console.print(f"[canvod.error]❌ {exc}[/canvod.error]")
+        raise typer.Exit(1) from None
+    console.print(f"[canvod.ok]✓[/canvod.ok] {location}: {describe(status)}")
 
 
 def _figure_lines(store_path, branch: str) -> list[str]:
@@ -549,6 +635,7 @@ def maintain(
         )
         return
 
+    _exit_if_read_only(icestore.store_path)
     console.print(
         f"\n[canvod.danger]About to run maintenance on {site} ({store} store)[/canvod.danger]"
     )
@@ -634,7 +721,7 @@ def maintain_due(
         raise typer.Exit(1)
 
     from canvod.config import load_config
-    from canvod.store_metadata import store_exists
+    from canvod.store_metadata import store_exists, store_status
     from canvodpy.orchestrator.resources import is_pipeline_running
 
     config = load_config()
@@ -678,6 +765,9 @@ def maintain_due(
                 console.print(
                     f"[dim]{site_name} ({kind}): no store yet, skipping.[/dim]"
                 )
+                continue
+            if store_status(path).read_only:
+                console.print(f"[dim]{site_name} ({kind}): read-only, skipping.[/dim]")
                 continue
 
             from canvod.store import MyIcechunkStore
@@ -1747,6 +1837,9 @@ def migrate_command(
     if dry_run:
         console.print("Dry run: nothing was changed.")
         return
+    for kind, kind_steps in steps.items():
+        if kind_steps:
+            _exit_if_read_only(now[kind])
     if not yes and not typer.confirm("Migrate the stores?"):
         raise typer.Exit(1)
 
@@ -1791,6 +1884,8 @@ def _migrate_s3_stores(
     if dry_run:
         console.print("Dry run: nothing was changed.")
         return
+    for kind in steps:
+        _exit_if_read_only(stores[kind])
     if not yes and not typer.confirm("Migrate the stores?"):
         raise typer.Exit(1)
     for kind in steps:

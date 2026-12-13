@@ -38,6 +38,9 @@ The release notebook shows each change.
       recommendations left are ones you can follow
     - Icechunk's warnings and errors are in the run's log files, with
       the run's ID, no longer only in the terminal
+    - A store can be marked read-only, with a reason
+      (`canvodpy store read-only`); every write is then refused, and
+      `store info` shows the status. The reference stores are read-only
 
     [:octicons-arrow-right-24: Storage](packages/store/overview.md)
 

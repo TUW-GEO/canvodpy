@@ -24,6 +24,7 @@ from .io import (
 )
 from .location import StoreLocation, open_repository, store_location
 from .schema import RepositoryMetadata, StoreMetadata, _set_field, validate_existing
+from .status import writable_session
 
 #: Fields that define which store this is; a different value is a
 #: different store.
@@ -199,7 +200,7 @@ def amend_metadata(
             ),
         ]
         snapshot_id = commit_with_rebase(
-            repo.writable_session("main"),
+            writable_session(repo, "main", store_path),
             f"Amend store metadata: {', '.join(changes)} ({reason.strip()})",
             store_path=store_path,
             config=config,

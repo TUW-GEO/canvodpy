@@ -82,6 +82,7 @@ from canvod.store.time_encoding import with_time_units
 from canvod.store_metadata.io import commit_lock, commit_with_rebase
 from canvod.store_metadata.layout import LayoutError, is_day_block_group
 from canvod.store_metadata.location import store_exists
+from canvod.store_metadata.status import writable_session
 from canvod.utils.logging import (
     get_run_id,
     record_stage_timing,
@@ -3413,7 +3414,7 @@ class RinexDataProcessor:
             raise ValueError(msg)
         day = np.datetime64(date_obj, "D")
         if session is None:
-            session = store.repo.writable_session("main")
+            session = writable_session(store.repo, "main", store.store_path)
         blocks: dict[str, dict[np.datetime64, DayBlock]] = {}
         # The chunks each group has, not the settings: a group keeps the
         # chunks it was created with.
