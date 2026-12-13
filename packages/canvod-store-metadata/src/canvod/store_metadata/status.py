@@ -16,6 +16,8 @@ refuses a write.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -191,7 +193,27 @@ def writable_session(
     StoreReadOnlyError
         If the store is read-only.
     """
-    try:
+    with refusing_read_only(repo, location):
         return repo.writable_session(branch)
+
+
+@contextmanager
+def refusing_read_only(
+    repo: icechunk.Repository, location: StoreLocation | Path | str
+) -> Generator[None]:
+    """Turn Icechunk's refusal of a read-only store into ``StoreReadOnlyError``.
+
+    For changes Icechunk refuses while the status is set that open no
+    session: branches and tags.
+
+    Raises
+    ------
+    StoreReadOnlyError
+        If Icechunk refuses the change because the store is read-only.
+    """
+    try:
+        yield
     except icechunk.ReadOnlyError as error:
+        if isinstance(error, StoreReadOnlyError):
+            raise
         raise read_only_error(_status(repo), location) from error

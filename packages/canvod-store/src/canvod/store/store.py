@@ -811,6 +811,16 @@ class MyIcechunkStore:
         self._require_settings()
         return writable_session(self.repo, branch, self.store_path)
 
+    def _refused_if_read_only(self) -> contextlib.AbstractContextManager[None]:
+        """Around branch, tag and maintenance changes: refused for a read-only store.
+
+        ``StoreReadOnlyError``, naming the reason and the command that
+        clears the status, as for writes (``_writable``).
+        """
+        from canvod.store_metadata.status import refusing_read_only
+
+        return refusing_read_only(self.repo, self.store_path)
+
     def _to_icechunk(self, dataset: xr.Dataset, session, **kwargs) -> None:
         """Write via ``to_icechunk``, after preparing the dataset for the group."""
         dataset = prepare_write(
@@ -1467,7 +1477,8 @@ class MyIcechunkStore:
                 "delete it with delete_branch()."
             )
         self._require_settings()  # before the branch, so none is left behind
-        self.repo.create_branch(temp_branch, tip)
+        with self._refused_if_read_only():
+            self.repo.create_branch(temp_branch, tip)
 
         commit_message = _with_run_id(
             f"Added {', '.join(new_names)} to {group_name} ({step['op']})"
@@ -3870,11 +3881,12 @@ class MyIcechunkStore:
 
         # Expire snapshots older than cutoff
         with commit_lock(self.store_path):
-            expired_ids = self.repo.expire_snapshots(
-                older_than=cutoff,
-                delete_expired_branches=delete_expired_branches,
-                delete_expired_tags=delete_expired_tags,
-            )
+            with self._refused_if_read_only():
+                expired_ids = self.repo.expire_snapshots(
+                    older_than=cutoff,
+                    delete_expired_branches=delete_expired_branches,
+                    delete_expired_tags=delete_expired_tags,
+                )
 
         if expired_ids:
             self._logger.info(
@@ -3927,6 +3939,8 @@ class MyIcechunkStore:
             If runs still committed in between after :data:`CONFLICT_TRIES`
             tries; garbage collection that loses to a run's commit is tried
             again.
+        StoreReadOnlyError
+            If the store is read-only, also for a dry run.
         """
         self._require_settings()
         _check_maintenance_days(days)
@@ -3938,9 +3952,10 @@ class MyIcechunkStore:
             # from the new tip (#360)
             for retry in range(CONFLICT_TRIES):
                 try:
-                    summary = self.repo.garbage_collect(
-                        delete_object_older_than=cutoff, dry_run=dry_run
-                    )
+                    with self._refused_if_read_only():
+                        summary = self.repo.garbage_collect(
+                            delete_object_older_than=cutoff, dry_run=dry_run
+                        )
                     break
                 except icechunk.ConflictError as err:
                     if retry == CONFLICT_TRIES - 1:
@@ -4416,7 +4431,8 @@ class MyIcechunkStore:
                 "then delete it with delete_branch() or pass another "
                 "temp_branch."
             )
-        self.repo.create_branch(temp_branch, current_snapshot)
+        with self._refused_if_read_only():
+            self.repo.create_branch(temp_branch, current_snapshot)
         self._logger.info(
             f"Created temporary branch '{temp_branch}' from current {source_branch}"
         )
@@ -4607,7 +4623,8 @@ class MyIcechunkStore:
             prefix, or the prefix fits several.
         """
         snapshot_id = self._resolve_snapshot_id(snapshot_id)
-        self.repo.create_branch(branch_name, snapshot_id)
+        with self._refused_if_read_only():
+            self.repo.create_branch(branch_name, snapshot_id)
         self._logger.info(
             f"Created branch '{branch_name}' at snapshot {snapshot_id[:8]}"
         )
@@ -4655,7 +4672,8 @@ class MyIcechunkStore:
             # Tag current main branch tip
             snapshot_id = self.repo.lookup_branch("main")
 
-        self.repo.create_tag(tag_name, snapshot_id)
+        with self._refused_if_read_only():
+            self.repo.create_tag(tag_name, snapshot_id)
         self._logger.info(f"Created tag '{tag_name}' at snapshot {snapshot_id[:8]}")
 
     def list_tags(self) -> list[str]:
@@ -4664,7 +4682,8 @@ class MyIcechunkStore:
 
     def delete_tag(self, tag_name: str) -> None:
         """Delete a tag (use with caution - tags are meant to be permanent)."""
-        self.repo.delete_tag(tag_name)
+        with self._refused_if_read_only():
+            self.repo.delete_tag(tag_name)
         self._logger.warning(f"Deleted tag '{tag_name}'")
 
     def create_keeper_tag(self, receiver: str, yyyydoy: str, snapshot_id: str) -> bool:
@@ -4777,7 +4796,8 @@ class MyIcechunkStore:
         if branch_name == "main":
             raise ValueError("Cannot delete 'main' branch")
 
-        self.repo.delete_branch(branch_name)
+        with self._refused_if_read_only():
+            self.repo.delete_branch(branch_name)
         self._logger.info(f"Deleted branch '{branch_name}'")
 
     def get_snapshot_info(self, snapshot_id: str) -> dict:

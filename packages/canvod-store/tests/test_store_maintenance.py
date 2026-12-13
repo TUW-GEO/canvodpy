@@ -10,6 +10,7 @@ locks against exactly those bugs, plus basic coverage of the new methods.
 from __future__ import annotations
 
 import inspect
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
@@ -38,6 +39,7 @@ class TestExpireOldSnapshotsDefaults:
         store = Mock()
         store.store_path = tmp_path  # where commit_lock puts its file
         store.repo = Mock()
+        store._refused_if_read_only = nullcontext
         store.repo.expire_snapshots.return_value = set()
         store._logger = Mock()
         store.store_type = "gnss_store"
@@ -57,6 +59,7 @@ class TestExpireOldSnapshotsDefaults:
         store = Mock()
         store.store_path = tmp_path  # where commit_lock puts its file
         store.repo = Mock()
+        store._refused_if_read_only = nullcontext
         store.repo.expire_snapshots.return_value = set()
         store._logger = Mock()
         store.store_type = "gnss_store"
@@ -147,6 +150,7 @@ class TestGarbageCollectWrapper:
         store.store_path = tmp_path  # where commit_lock puts its file
         store._logger = Mock()
         store.repo = Mock()
+        store._refused_if_read_only = nullcontext
         store.repo.garbage_collect.return_value = Mock(
             bytes_deleted=0,
             chunks_deleted=0,
