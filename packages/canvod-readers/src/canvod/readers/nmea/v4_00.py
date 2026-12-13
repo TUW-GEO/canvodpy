@@ -616,7 +616,7 @@ class NmeaObs(GNSSDataReader, BaseModel):
 
         epochs = self._parsed_epochs
         if not epochs:
-            msg = "No epochs parsed from file"
+            msg = f"{self.fpath}: no epochs were parsed from the file"
             raise NmeaMissingSentenceError(msg)
 
         mapper = SignalIDMapper()
@@ -777,7 +777,7 @@ class NmeaObs(GNSSDataReader, BaseModel):
                     break
 
         if not relevant_lines:
-            msg = "No RMC/GGA/GSV sentences found in file"
+            msg = f"{self.fpath}: the file has no valid RMC, GGA or GSV sentence"
             raise NmeaMissingSentenceError(msg)
 
         # Parse into epoch blocks
@@ -848,7 +848,7 @@ class NmeaObs(GNSSDataReader, BaseModel):
         _flush_epoch()
 
         if not epochs:
-            msg = "No valid epochs could be parsed from file"
+            msg = f"{self.fpath}: no valid epoch could be parsed from the file"
             raise NmeaMissingSentenceError(msg)
 
         has_gsv = any(
@@ -856,7 +856,7 @@ class NmeaObs(GNSSDataReader, BaseModel):
             for line in relevant_lines
         )
         if not has_gsv:
-            msg = "No GSV sentences found in file: cannot extract SNR data"
+            msg = f"{self.fpath}: the file has no GSV sentence, so it gives no SNR"
             raise NmeaMissingSentenceError(msg)
 
         return epochs, fixes, without_height

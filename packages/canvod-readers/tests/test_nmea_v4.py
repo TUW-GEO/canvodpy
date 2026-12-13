@@ -624,9 +624,20 @@ class TestNmeaErrorHandling:
         """Test error on empty file."""
         empty_file = tmp_path / "empty.nmea"
         empty_file.write_text("")
-        with pytest.raises(NmeaMissingSentenceError):
+        with pytest.raises(NmeaMissingSentenceError, match=r"empty\.nmea: "):
             obs = NmeaObs(fpath=empty_file)
             obs.to_ds()
+
+    def test_a_file_with_only_bad_checksums_names_the_file(self, tmp_path):
+        """Sentences that fail their checksum are skipped; none are left (#787)."""
+        f = tmp_path / "bad_checksum.nmea"
+        f.write_text(
+            "$GPRMC,001442.00,A,4742.1601213,N,01618.1004213,E,0.0,,010125,5.1,E,D*00\n"
+        )
+        with pytest.raises(
+            NmeaMissingSentenceError, match=r"bad_checksum\.nmea: .*RMC, GGA or GSV"
+        ):
+            NmeaObs(fpath=f).to_ds()
 
     def test_no_gsv_sentences(self, tmp_path):
         """Test error when file has no GSV sentences."""
@@ -634,7 +645,7 @@ class TestNmeaErrorHandling:
         f.write_text(
             "$GPRMC,001442.00,A,4742.1601213,N,01618.1004213,E,0.0,,010125,5.1,E,D*16\n"
         )
-        with pytest.raises(NmeaMissingSentenceError):
+        with pytest.raises(NmeaMissingSentenceError, match=r"no_gsv\.nmea: "):
             obs = NmeaObs(fpath=f)
             obs.to_ds()
 
