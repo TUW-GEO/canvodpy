@@ -2,8 +2,9 @@
 
 The second day (2025002) is the test day's files with every date moved one
 day on (the epochs, the header and the file name), so the data are the
-same and only the time differs. The orbit and clock files of both days are
-in the test data.
+same and only the time differs. The orbit and clock files of both days, and
+of the days before and after them, are in the test data, so runs on them
+need no network (#755).
 """
 
 from __future__ import annotations
@@ -77,7 +78,7 @@ def site_data(root: Path, files: dict[str, dict[str, slice]], synthetic: Path) -
 
 
 def link_aux(folder: Path) -> None:
-    """Link the orbit and clock files of both days into ``folder``."""
+    """Link the orbit and clock files of the test data into ``folder``."""
     for aux, pattern in (("01_SP3", "*ORB.SP3"), ("02_CLK", "*CLK.CLK")):
         (folder / aux).mkdir(parents=True, exist_ok=True)
         for f in AUX.joinpath(aux).glob(pattern):
