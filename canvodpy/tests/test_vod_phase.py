@@ -30,6 +30,8 @@ from canvod.store.day_blocks import add_day_block, load_group, write_file_region
 from canvod.store.store import MyIcechunkStore, VodWriteItem
 from canvod.store_metadata.testing import give_test_metadata
 
+pytestmark = pytest.mark.slow
+
 CALCULATOR = "tau_omega"
 CADENCE_S = 30.0
 DAYS = [np.datetime64("2025-01-01", "D") + np.timedelta64(i, "D") for i in range(3)]

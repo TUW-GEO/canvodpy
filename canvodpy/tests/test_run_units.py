@@ -32,6 +32,8 @@ from canvod.store import MyIcechunkStore
 from canvod.utils.tools import YYYYDOY
 
 #: Three hours of each day: two chunks of six 15-minute files.
+pytestmark = pytest.mark.slow
+
 FILES_PER_DAY = 12
 #: Fourteen days from 2025-03-28 (2025087).
 DAYS = [f"2025{doy:03d}" for doy in range(87, 101)]

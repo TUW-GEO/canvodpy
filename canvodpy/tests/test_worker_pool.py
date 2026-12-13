@@ -11,7 +11,10 @@ from __future__ import annotations
 import threading
 from types import SimpleNamespace
 
+import pytest
 from canvodpy.orchestrator.pipeline import PipelineOrchestrator
+
+pytestmark = pytest.mark.slow
 
 
 def _orchestrator(workers: int) -> PipelineOrchestrator:

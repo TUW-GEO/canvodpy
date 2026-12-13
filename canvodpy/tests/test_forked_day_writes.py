@@ -45,6 +45,8 @@ from canvod.store.store import StoredOverlapError
 from canvod.store_metadata.io import read_metadata
 from canvod.utils.tools import YYYYDOY
 
+pytestmark = pytest.mark.slow
+
 _DATE_KEY = "2025087"
 _NEXT_DATE_KEY = "2025088"
 _GROUP = "canopy_01"

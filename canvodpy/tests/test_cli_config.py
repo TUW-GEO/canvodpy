@@ -360,7 +360,8 @@ class TestConfigInitFromStore:
         result = self._invoke(store, config_dir, "--no-interactive", "--force")
 
         assert result.exit_code == 1
-        assert "already exists" in result.output
+        # the message wraps where the path is long, as in a pytest-xdist worker
+        assert "already exists" in " ".join(result.output.split())
         assert existing.read_text() == "# hand-edited, do not touch\n"
 
     def test_a_store_without_content_settings_names_migrate(self, tmp_path):
