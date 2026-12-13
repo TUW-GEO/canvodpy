@@ -110,8 +110,15 @@ class TestPrnToSv:
         # u-blox "extended" numbering: NMEA 152-158 are SBAS PRN 152-158.
         assert prn_to_sv("GP", 152) == "S52"
         assert prn_to_sv("GN", 158) == "S58"
-        assert prn_to_sv("GP", 151) is None
         assert prn_to_sv("GP", 159) is None
+
+    def test_sbas_prn_numbering(self):
+        # ALLYSTAR receivers set to NMEA 4.00 write the SBAS PRN itself.
+        assert prn_to_sv("GP", 120) == "S20"  # EGNOS PRN 120
+        assert prn_to_sv("GP", 151) == "S51"
+        assert prn_to_sv("GN", 136) == "S36"  # EGNOS PRN 136
+        assert prn_to_sv("GP", 119) is None
+        assert prn_to_sv("GN", 119) is None
 
     def test_sbas_in_gn(self):
         assert prn_to_sv("GN", 33) == "S20"
@@ -989,6 +996,30 @@ class TestNmeaPosition:
         # First GGA fix of the file: 5104.73083 N, 01027.11421 E
         assert lat == pytest.approx(51 + 4.73083 / 60, abs=1e-4)
         assert lon == pytest.approx(10 + 27.11421 / 60, abs=1e-4)
+
+
+class TestNmeaSbasNumbering:
+    """SBAS satellites written by their PRN in GSV sentences (#779)."""
+
+    def test_prn_120_and_nmea_33_give_the_same_satellite(self, tmp_path):
+        fixes = [_gga(0)]
+        by_prn = _nmea_file(
+            tmp_path,
+            fixes,
+            "GPGSV,1,1,01,120,30,200,42",
+            "TEST01TUW_R_20250010000_01M_01S_AA.nmea",
+        )
+        by_nmea = _nmea_file(
+            tmp_path,
+            fixes,
+            "GPGSV,1,1,01,33,30,200,42",
+            "TEST01TUW_R_20250010001_01M_01S_AA.nmea",
+        )
+        for path in (by_prn, by_nmea):
+            ds = NmeaObs(fpath=path).to_ds()
+            observed = ds.SNR.notnull().any("epoch")
+            assert ds.sid.values[observed.values].tolist() == ["S20|L1|C"]
+            assert ds.SNR.sel(sid="S20|L1|C").values.tolist() == [42.0]
 
 
 class TestNmeaGlobalSid:
