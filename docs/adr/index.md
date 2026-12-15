@@ -47,3 +47,4 @@ that names the decision replacing it.
 | [0026](0026-concurrent-runs.md) | Concurrent runs commit without touching the root group (proposed) |
 | [0027](0027-removed-code-leaves-a-stub.md) | Removed public code leaves a stub that raises an error naming its replacement, until the major version after |
 | [0028](0028-derived-store-updaters.md) | Derived stores are updated by plugins that runs call after each commit |
+| [0029](0029-distributed-runs-claim-groups-in-the-store.md) | Distributed runs share a site's work through claims kept in the store (proposed) |

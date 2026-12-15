@@ -1,6 +1,7 @@
 # Concurrent runs commit without touching the root group
 
-*Proposed 2026-12-08 (#444), for v2.0.0. Amends ADRs 0014, 0019, and 0021.*
+*Proposed 2026-12-08 (#444), for v2.0.0. Amends ADRs 0014, 0019, and 0021.
+Amended by ADR 0029: distributed runs share a site's work by themselves.*
 
 Several runs may write one store at the same time (ADR 0019), but their
 commits could not land side by side: every commit rewrote the snapshot
