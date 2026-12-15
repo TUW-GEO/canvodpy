@@ -64,7 +64,15 @@ another run's id.
 
 **Where.** `--distributed` refuses a store that is not on S3 or a server
 speaking its API, as ADR 0026 allows concurrent commits only there.
-Maintenance leaves the claim branches alone.
+
+**Maintenance.** Branch clean-up never deletes a claim branch, and
+snapshot expiry never deletes one either: canvodpy refuses to delete
+expired branches on a store that has claim branches, since a claim
+released longer ago than the cutoff has an expired tip. Expiry still
+removes the older commits of a claim branch; the tip, which holds the
+claim's state, always stays. Maintenance runs beside distributed runs:
+heartbeats update the repository every minute, so expiry retries when
+Icechunk refuses its update for concurrent changes, instead of failing.
 
 ## Considered options
 
@@ -87,8 +95,8 @@ Maintenance leaves the claim branches alone.
 
 - At most one machine per group does useful work: for one site, the
   number of receivers plus the VOD analyses.
-- Stores carry claim branches; their empty commits leave history that
-  snapshot expiry removes like any other.
+- Stores carry claim branches; expiry removes their older empty commits
+  like any other history, but keeps each branch and its tip.
 - Tests: the claim rules on an in-memory repository (a race, a takeover
   after a missed heartbeat, a release, a lost claim, VOD waiting for its
   inputs), and two processes sharing one store on the S3 emulator, one of
