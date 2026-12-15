@@ -172,7 +172,23 @@ _Avoid_: job, pipeline execution
 Runs that write one store at the same time, on one machine or on several.
 Each commits on its own; a run whose commit overlaps another's waits for
 it or plans its days again.
-_Avoid_: parallel writes, distributed writes, distributed run
+_Avoid_: parallel writes, distributed writes
+
+**Distributed run**:
+A run on one of several machines that share a site's work through claims
+in the store; the machines share nothing but the store.
+_Avoid_: cluster run, worker node
+
+**Claim**:
+A machine's hold on one group of a store for one unit of days, kept in
+the store, so that no other distributed run writes that group meanwhile.
+A claim without a recent heartbeat is dead and may be taken over.
+_Avoid_: lock, lease, share
+
+**Machine name**:
+The name a user gives a machine for its distributed runs; claims and
+log-book rows carry it, so the store shows which machine did what.
+_Avoid_: host name, hostname
 
 **Run history**:
 The record canvodpy keeps on one machine of every run: its settings,
