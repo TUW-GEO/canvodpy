@@ -584,7 +584,8 @@ def maintain(
     collection would delete and how many snapshots of the main branch are
     older than the cutoff, and changes nothing. With --execute, it asks
     for confirmation, expires the old snapshots and, unless you pass
-    --no-gc, collects garbage.
+    --no-gc, collects garbage. A read-only store is refused, also for a
+    dry run.
 
     It may run while canvodpy runs write the store, on this computer or
     another: it keeps at least 7 days of history, longer than any run
@@ -600,6 +601,7 @@ def maintain(
     from datetime import UTC, datetime, timedelta
 
     icestore = _open_store(site, store)
+    _exit_if_read_only(icestore.store_path)
     cutoff = datetime.now(UTC) - timedelta(days=expire_days)
 
     if not execute:
@@ -635,7 +637,6 @@ def maintain(
         )
         return
 
-    _exit_if_read_only(icestore.store_path)
     console.print(
         f"\n[canvod.danger]About to run maintenance on {site} ({store} store)[/canvod.danger]"
     )
