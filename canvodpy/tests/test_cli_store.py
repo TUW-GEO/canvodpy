@@ -490,6 +490,69 @@ class TestStoreMaintain:
         # 90-day default cutoff means nothing this fresh actually expires
         assert "Expired snapshots: 0" in result.output
 
+    @pytest.mark.parametrize("args", [[], ["--execute"]], ids=["dry_run", "execute"])
+    def test_a_read_only_store_is_refused_without_a_traceback(self, tmp_path, args):
+        from canvod.store_metadata import set_read_only
+
+        config_dir = tmp_path / "config"
+        stores_root = tmp_path / "stores"
+        _write_config(config_dir, stores_root)
+        store_path = stores_root / "TestSite" / "gnss"
+        _write_synthetic_store(store_path, n_slots=2)
+        set_read_only(store_path, "published")
+
+        result = runner.invoke(
+            main_app,
+            ["store", "maintain", "TestSite", *args],
+            input="y\n",
+            env=_env(config_dir),
+        )
+
+        assert result.exit_code == 1, result.output
+        assert isinstance(result.exception, SystemExit)
+        assert "published" in result.output
+        assert "DRY RUN" not in result.output
+        assert "Maintenance complete" not in result.output
+
+
+def _write_due_config(config_dir, stores_root) -> None:
+    """Settings whose maintenance is enabled and runs for real."""
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "canvod-settings.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "processing": {
+                    "metadata": {
+                        "author": "A",
+                        "email": "a@example.com",
+                        "institution": "B",
+                    },
+                    "storage": {
+                        "stores_root_dir": str(stores_root),
+                        "maintenance": {
+                            "enabled": True,
+                            "dry_run_until_confirmed": False,
+                            "expire_interval_days": 1,
+                            "gc_delay_days": 20,
+                            "retention_days": 90,
+                        },
+                    },
+                },
+                "sites": {
+                    "TestSite": {
+                        "gnss_site_data_root": str(stores_root / "raw"),
+                        "receivers": {
+                            "canopy_01": {
+                                "type": "canopy",
+                                "directory": "02_canopy",
+                            },
+                        },
+                    }
+                },
+            }
+        )
+    )
+
 
 class TestStoreMaintainDue:
     """Cron-safe counterpart to `maintain` -- never prompts, off by
@@ -676,41 +739,7 @@ class TestStoreMaintainDue:
         the due maintenance instead of reporting it (#357)."""
         config_dir = tmp_path / "config"
         stores_root = tmp_path / "stores"
-        config_dir.mkdir(parents=True, exist_ok=True)
-        (config_dir / "canvod-settings.yaml").write_text(
-            yaml.safe_dump(
-                {
-                    "processing": {
-                        "metadata": {
-                            "author": "A",
-                            "email": "a@example.com",
-                            "institution": "B",
-                        },
-                        "storage": {
-                            "stores_root_dir": str(stores_root),
-                            "maintenance": {
-                                "enabled": True,
-                                "dry_run_until_confirmed": False,
-                                "expire_interval_days": 1,
-                                "gc_delay_days": 20,
-                                "retention_days": 90,
-                            },
-                        },
-                    },
-                    "sites": {
-                        "TestSite": {
-                            "gnss_site_data_root": str(stores_root / "raw"),
-                            "receivers": {
-                                "canopy_01": {
-                                    "type": "canopy",
-                                    "directory": "02_canopy",
-                                },
-                            },
-                        }
-                    },
-                }
-            )
-        )
+        _write_due_config(config_dir, stores_root)
         _write_synthetic_store(stores_root / "TestSite" / "gnss", n_slots=2)
 
         result = runner.invoke(
@@ -722,6 +751,26 @@ class TestStoreMaintainDue:
         assert result.exit_code == 0, result.output
         assert "Expired:" in result.output
         assert "Would expire" not in result.output
+
+    def test_a_read_only_store_is_skipped(self, tmp_path):
+        from canvod.store_metadata import set_read_only
+
+        config_dir = tmp_path / "config"
+        stores_root = tmp_path / "stores"
+        _write_due_config(config_dir, stores_root)
+        store_path = stores_root / "TestSite" / "gnss"
+        _write_synthetic_store(store_path, n_slots=2)
+        set_read_only(store_path, "published")
+
+        result = runner.invoke(
+            main_app,
+            ["store", "maintain-due", "TestSite", "--store", "gnss"],
+            env=_env(config_dir),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "read-only, skipping" in result.output
+        assert "Expired:" not in result.output
 
 
 def _write_old_form_store(

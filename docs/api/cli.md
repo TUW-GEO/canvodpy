@@ -433,7 +433,8 @@ Without --execute, this is a dry run: it reports what garbage
 collection would delete and how many snapshots of the main branch are
 older than the cutoff, and changes nothing. With --execute, it asks
 for confirmation, expires the old snapshots and, unless you pass
---no-gc, collects garbage.
+--no-gc, collects garbage. A read-only store is refused, also for a
+dry run.
 
 It may run while canvodpy runs write the store, on this computer or
 another: it keeps at least 7 days of history, longer than any run
