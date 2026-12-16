@@ -44,7 +44,7 @@ Custom calculator::
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import Executor
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Protocol
@@ -58,11 +58,13 @@ from canvodpy.orchestrator.derived_updates import (
     update_derived_stores,
     updaters_installed,
 )
+from canvodpy.orchestrator.distributed import VodOpen
 from canvodpy.orchestrator.vod_phase import (
     VOD_UNIT_DAYS,
     VodPair,
     VodPhase,
     VodUnitReport,
+    plan_vod_unit,
     units,
 )
 from canvodpy.vod_calculation import compute_vod
@@ -438,6 +440,7 @@ class VodComputer:
         *,
         unit_days: int | None = None,
         executor: Executor | None = None,
+        check_claim: Callable[[], None] | None = None,
     ) -> VodUnitReport:
         """Compute the VOD of ``days`` in the worker pool and write it (ADR 0021).
 
@@ -459,6 +462,9 @@ class VodComputer:
         executor : concurrent.futures.Executor, optional
             The worker pool; by default one with the run's worker settings
             (``processing.params``).
+        check_claim : callable, optional
+            In a distributed run, raises when this machine lost its claim on
+            the analysis; called before each commit (ADR 0029).
 
         Returns
         -------
@@ -474,18 +480,7 @@ class VodComputer:
         from canvodpy.orchestrator.store_retry import call_with_store_retries
 
         names = list(analyses or self._site.vod_analyses)
-        pairs = []
-        for name in names:
-            cfg = self._get_analysis_config(name)
-            pairs.append(
-                VodPair(
-                    analysis=name,
-                    canopy_receiver=cfg.canopy_receiver,
-                    reference_receiver=cfg.reference_receiver,
-                    canopy_group=cfg.canopy_receiver,
-                    reference_group=cfg.reference_store_group,
-                )
-            )
+        pairs = self._pairs(names)
         self.check_gnss_hash()
         ensure_vod_store_metadata(self._site, self._calculator_name, names)
         params = load_config().processing.params
@@ -501,6 +496,7 @@ class VodComputer:
             store_radial_diff=params.store_radial_diff,
             submit=pool.submit,
             log=self.log,
+            check_claim=check_claim,
         )
         report = VodUnitReport()
         for unit in units(
@@ -518,6 +514,61 @@ class VodComputer:
             self._update_derived_stores(unit_report)
             report.extend(unit_report)
         return report
+
+    def open_days(
+        self, days: Sequence[str], analyses: Sequence[str] | None = None
+    ) -> dict[str, VodOpen]:
+        """Per analysis, which of ``days`` (YYYYDOY) still need their VOD.
+
+        Planned from the log books at the tip of ``main`` of both stores, as
+        :meth:`compute_days` plans them; no data are read. A day is ready
+        when both GNSS groups of the pair hold it and the VOD store doesn't
+        hold its VOD from the same files; a day one of the groups doesn't
+        hold is missing. The work order of a distributed run asks this.
+        """
+        import numpy as np
+
+        from canvod.utils.tools import YYYYDOY
+
+        by_day = {np.datetime64(YYYYDOY.from_str(day).date, "D"): day for day in days}
+        research_site = self._site._site
+        gnss = research_site.gnss_store.repo.readonly_session("main")
+        result: dict[str, VodOpen] = {}
+        for pair in self._pairs(list(analyses or self._site.vod_analyses)):
+            plans, report = plan_vod_unit(
+                research_site.gnss_store,
+                research_site.vod_store,
+                gnss,
+                [pair],
+                sorted(by_day),
+                self._calculator_name,
+            )
+            result[pair.analysis] = VodOpen(
+                inputs=(pair.canopy_group, pair.reference_group),
+                ready=tuple(sorted(by_day[plan.day] for plan in plans)),
+                missing=tuple(
+                    sorted(
+                        by_day[day] for day, _ in report.missing.get(pair.analysis, [])
+                    )
+                ),
+            )
+        return result
+
+    def _pairs(self, names: Sequence[str]) -> list[VodPair]:
+        """The VOD pairs of the analyses ``names``."""
+        pairs = []
+        for name in names:
+            cfg = self._get_analysis_config(name)
+            pairs.append(
+                VodPair(
+                    analysis=name,
+                    canopy_receiver=cfg.canopy_receiver,
+                    reference_receiver=cfg.reference_receiver,
+                    canopy_group=cfg.canopy_receiver,
+                    reference_group=cfg.reference_store_group,
+                )
+            )
+        return pairs
 
     def _update_derived_stores(self, unit_report: VodUnitReport) -> None:
         """Call the derived-store updaters with a committed unit (ADR 0028)."""
