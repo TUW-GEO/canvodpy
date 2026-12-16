@@ -12,9 +12,12 @@ canvodpy logs through structlog's defaults.
 """
 
 from canvod.utils.logging.run_context import (
+    get_machine_name,
     get_run_id,
     new_run_id,
+    reset_machine_name,
     reset_run_id,
+    set_machine_name,
     set_run_id,
 )
 from canvod.utils.logging.stage_timer import (
@@ -27,11 +30,14 @@ from canvod.utils.logging.stage_timer import (
 
 __all__ = [
     "emit_run_summary",
+    "get_machine_name",
     "get_run_id",
     "new_run_id",
     "record_stage_timing",
+    "reset_machine_name",
     "reset_run_id",
     "reset_run_stats",
+    "set_machine_name",
     "set_run_id",
     "stage_timer",
     "timed_stage",

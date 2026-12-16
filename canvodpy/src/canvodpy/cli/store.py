@@ -426,6 +426,61 @@ def log(
     console.print(f"[canvod.ok]✓ Wrote[/canvod.ok] {svg}")
 
 
+@store_app.command()
+def claims(
+    site: Annotated[
+        str | None,
+        typer.Argument(
+            help="Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path."
+        ),
+    ] = None,
+    store: Annotated[
+        str | None,
+        typer.Option(
+            "--store",
+            metavar="gnss|vod",
+            help="Store of the site to open. Default: gnss. Not with --path.",
+            show_default=False,
+        ),
+    ] = None,
+    path: Annotated[
+        str | None,
+        typer.Option(
+            "--path",
+            metavar="STORE",
+            help=(
+                "Open the store at this local path or s3://bucket/prefix "
+                "instead of a site's store. Needs no settings file."
+            ),
+        ),
+    ] = None,
+    config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
+) -> None:
+    """Show the live claims of distributed runs: which machine works on which group."""
+    from canvod.store.claims import live_claims
+
+    icestore = _open_site_or_path(site, store, path)
+    held = live_claims(icestore.repo)
+    if not held:
+        console.print("No live claims: no distributed run works on this store now.")
+        return
+    table = Table(show_header=True)
+    table.add_column("Group")
+    table.add_column("Days")
+    table.add_column("Machine")
+    table.add_column("Run")
+    table.add_column("Last heartbeat (UTC)")
+    for claim in held:
+        table.add_row(
+            claim.group,
+            f"{claim.first_day} to {claim.last_day}",
+            claim.machine_name,
+            claim.run_id,
+            f"{claim.last_heartbeat:%Y-%m-%d %H:%M:%S}",
+        )
+    console.print(table)
+
+
 def _open_site_or_path(site: str | None, store: str | None, path: str | None):
     """The store of a site (``store``: gnss or vod) or the store at ``path``.
 

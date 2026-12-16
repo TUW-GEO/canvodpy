@@ -298,6 +298,7 @@ $ canvodpy store [OPTIONS] COMMAND [ARGS]...
 * `info`: Show time coverage, totals, branches, and...
 * `read-only`: Mark a store read-only, or allow writes...
 * `log`: Show the commit history as a graph, or the...
+* `claims`: Show the live claims of distributed runs:...
 * `interact`: Open a store without settings in a marimo...
 * `maintain`: Expire old snapshots of one site's store...
 * `maintain-due`: Run only the store maintenance that's due,...
@@ -395,6 +396,27 @@ $ canvodpy store log [OPTIONS] [site]
 * `--limit <int>`: Number of operations that --ops shows.  [default: 50]
 * `--svg FILE`: Write the commit graph to this SVG file instead of printing it.
 * `--plain`: Draw the commit graph without colors, for a file or a CI log.
+* `-c, --config-dir <path|url>`: Configuration directory, holding canvod-settings.yaml and recipes/, or the URL of a settings file in a GitHub repository, fetched by each run (https://raw.githubusercontent.com/<account>/<repo>/<commit, tag or branch>/.../canvod-settings.yaml). Default: $CANVOD_CONFIG_DIR, else config/ of the canvodpy checkout, else ~/.config/canvodpy.
+* `--help`: Show this message and exit.
+
+### `canvodpy store claims`
+
+Show the live claims of distributed runs: which machine works on which group.
+
+**Usage**:
+
+```console
+$ canvodpy store claims [OPTIONS] [site]
+```
+
+**Arguments**:
+
+* `site <str>`: Site name, as defined under sites: in canvod-settings.yaml. Omit when using --path.
+
+**Options**:
+
+* `--store gnss|vod`: Store of the site to open. Default: gnss. Not with --path.
+* `--path STORE`: Open the store at this local path or s3://bucket/prefix instead of a site's store. Needs no settings file.
 * `-c, --config-dir <path|url>`: Configuration directory, holding canvod-settings.yaml and recipes/, or the URL of a settings file in a GitHub repository, fetched by each run (https://raw.githubusercontent.com/<account>/<repo>/<commit, tag or branch>/.../canvod-settings.yaml). Default: $CANVOD_CONFIG_DIR, else config/ of the canvodpy checkout, else ~/.config/canvodpy.
 * `--help`: Show this message and exit.
 

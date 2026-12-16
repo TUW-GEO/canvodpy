@@ -1,4 +1,5 @@
 import contextlib
+import contextvars
 import io
 import json
 import os
@@ -35,6 +36,7 @@ from canvod.config.models import (
     vod_preprocessing_settings,
 )
 from canvod.readers.base import validate_vod_dataset
+from canvod.store.claims import is_claim_branch
 from canvod.store.day_blocks import (
     add_day_block,
     clear_day_block,
@@ -70,7 +72,7 @@ from canvod.store_metadata.location import (
 )
 from canvod.store_metadata.log_book import LogBooks, read_log_book
 from canvod.store_metadata.summary import cadence_ranges
-from canvod.utils.logging import get_run_id, stage_timer
+from canvod.utils.logging import get_machine_name, get_run_id, stage_timer
 from canvod.utils.tools import (
     canvodpy_version,
     removed,
@@ -189,7 +191,8 @@ def _json_log_row(row: dict[str, Any]) -> dict[str, Any]:
     ``attrs``) become JSON in the ``attrs`` column; the preprocessing record
     they carry moves to the ``preprocessing`` column, the attributes of
     :data:`~canvod.store.prepare.LOG_BOOK_ATTRS` to their own columns;
-    paths become text.
+    paths become text. The row gets the machine name of a distributed run
+    (``machine_name``, "" for other runs) unless it has one.
     """
     row = dict(row)
     attrs = row.pop("dataset_attrs", row.get("attrs", {}))
@@ -199,6 +202,7 @@ def _json_log_row(row: dict[str, Any]) -> dict[str, Any]:
     attrs, columns = split_log_book_attrs(attrs)
     row["attrs"] = json.dumps(attrs, default=str)
     row.setdefault("preprocessing", record)
+    row.setdefault("machine_name", get_machine_name() or "")
     for column, value in columns.items():
         row.setdefault(column, value)
     return {k: str(v) if isinstance(v, Path) else v for k, v in row.items()}
@@ -2424,6 +2428,9 @@ class MyIcechunkStore:
             physical_path   str   (UTF-8, the path below the site's data
                                   root; absolute in rows written before
                                   v2.0.0)
+            machine_name    str   (UTF-8, the machine name of a distributed
+                                  run, ADR 0029; "" for other runs and in
+                                  rows written before v2.0.0)
         """
         dataset_attrs, record = split_preprocessing(dataset_attrs)
         dataset_attrs, columns = split_log_book_attrs(dataset_attrs)
@@ -2444,6 +2451,7 @@ class MyIcechunkStore:
             **columns,
             "canonical_name": str(canonical_name) if canonical_name else "",
             "physical_path": str(physical_path) if physical_path else "",
+            "machine_name": get_machine_name() or "",
         }
         df_row = pl.DataFrame(
             [row],
@@ -2625,6 +2633,9 @@ class MyIcechunkStore:
             commit_msg          str (UTF-8, the message of the commit that
                                  holds the row, including its run_id)
             run_id              str (UTF-8, "" outside a run)
+            machine_name        str (UTF-8, the machine name of a
+                                 distributed run, ADR 0029; "" for other
+                                 runs and in rows written before v2.0.0)
             written_at          str (UTF-8, ISO8601, UTC)
             write_strategy      str (UTF-8)
             calculator_name     str (UTF-8)
@@ -2651,6 +2662,7 @@ class MyIcechunkStore:
             "action": str(action),
             "commit_msg": str(commit_msg),
             "run_id": get_run_id() or "",
+            "machine_name": get_machine_name() or "",
             "written_at": written_at,
             "write_strategy": str(write_strategy),
             "calculator_name": str(calculator_name),
@@ -3337,8 +3349,15 @@ class MyIcechunkStore:
             with self.writable_session(branch) as base_session:
                 forks = {name: base_session.fork() for name in append_plans}
                 with ThreadPoolExecutor(max_workers=len(append_plans)) as tpe:
+                    # Each thread runs in a copy of this context, so the
+                    # log-book rows get the run id and machine name.
                     futures = {
-                        tpe.submit(self._write_vod_into_fork, forks[name], plan): name
+                        tpe.submit(
+                            contextvars.copy_context().run,
+                            self._write_vod_into_fork,
+                            forks[name],
+                            plan,
+                        ): name
                         for name, plan in append_plans.items()
                     }
                     completed: dict[str, VodWriteResult] = {}
@@ -3851,6 +3870,10 @@ class MyIcechunkStore:
         delete_expired_branches : bool, default False
             Whether to delete branches pointing to expired snapshots.
             Matches Icechunk's own safe default: flip only deliberately.
+            Refused on a store with claim branches (ADR 0029): a claim
+            released before the cutoff has an expired tip, and its branch
+            must stay. Without it, expiry keeps every branch tip, so each
+            claim keeps its state and loses only its older commits.
         delete_expired_tags : bool, default False
             Whether to delete tags pointing to expired snapshots.
             **Do not set True** if using keeper tags (``create_keeper_tag``)
@@ -3872,6 +3895,8 @@ class MyIcechunkStore:
         if days is None:
             days = 90
         _check_maintenance_days(days)
+        if delete_expired_branches:
+            self._refuse_with_claim_branches()
         cutoff = datetime.now(UTC) - timedelta(days=days)
 
         self._logger.info(
@@ -3934,7 +3959,9 @@ class MyIcechunkStore:
             If the store was opened without settings, also for a dry run,
             so maintenance behaves one way.
         ValueError
-            If ``days`` is shorter than :data:`MIN_MAINTENANCE_DAYS`.
+            If ``days`` is shorter than :data:`MIN_MAINTENANCE_DAYS`, or
+            ``delete_expired_branches`` is set on a store with claim
+            branches.
         icechunk.ConflictError
             If runs still committed in between after :data:`CONFLICT_TRIES`
             tries; garbage collection that loses to a run's commit is tried
@@ -4754,11 +4781,26 @@ class MyIcechunkStore:
         """
         return self._repo.ancestry_graph(branch=branch, plain=plain)
 
+    def _refuse_with_claim_branches(self) -> None:
+        """Refuse deleting expired branches on a store with claim branches."""
+        claims = sorted(b for b in self.repo.list_branches() if is_claim_branch(b))
+        if claims:
+            msg = (
+                "This store has claim branches of distributed runs "
+                f"({', '.join(claims)}). Expiry can't delete expired branches "
+                "here: a claim released before the cutoff has an expired tip, "
+                "and its branch must stay (ADR 0029). Run it without "
+                "delete_expired_branches; it then keeps every branch tip."
+            )
+            raise ValueError(msg)
+
     def cleanup_stale_branches(
         self, keep_patterns: list[str] | None = None
     ) -> list[str]:
         """
         Delete stale temporary branches (e.g., from failed rechunking).
+
+        Never deletes a claim branch of distributed runs (ADR 0029).
 
         Parameters
         ----------
@@ -4776,8 +4818,11 @@ class MyIcechunkStore:
         deleted = []
 
         for branch in self.repo.list_branches():
-            # Keep if matches any pattern
-            should_keep = any(pattern in branch for pattern in keep_patterns)
+            # Keep if matches any pattern; claim branches always stay
+            # (ADR 0029), whatever their group is called.
+            should_keep = is_claim_branch(branch) or any(
+                pattern in branch for pattern in keep_patterns
+            )
 
             if not should_keep:
                 # Check if it's a temp branch from rechunking
@@ -4792,9 +4837,16 @@ class MyIcechunkStore:
         return deleted
 
     def delete_branch(self, branch_name: str) -> None:
-        """Delete a branch."""
+        """Delete a branch; never ``main`` or a claim branch (ADR 0029)."""
         if branch_name == "main":
             raise ValueError("Cannot delete 'main' branch")
+        if is_claim_branch(branch_name):
+            msg = (
+                f"'{branch_name}' is a claim branch of distributed runs; "
+                "claim branches are never deleted, since a run that still "
+                "holds the claim would lose it without noticing (ADR 0029)."
+            )
+            raise ValueError(msg)
 
         with self._refused_if_read_only():
             self.repo.delete_branch(branch_name)
