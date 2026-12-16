@@ -23,7 +23,7 @@
 | canvodpy/src/canvodpy/cli/perf\_dashboard.py                                    |       28 |       19 |     32% |     53-81 |
 | canvodpy/src/canvodpy/cli/run.py                                                |      307 |       42 |     86% |95-97, 150-151, 251, 327-333, 337-342, 349-351, 354, 476-505, 520, 556, 620, 625, 848-853, 876-877, 881-882, 912 |
 | canvodpy/src/canvodpy/cli/stac.py                                               |       36 |        0 |    100% |           |
-| canvodpy/src/canvodpy/cli/store.py                                              |      919 |      130 |     86% |50-53, 101-102, 292-293, 296, 315, 331-332, 340-343, 487-489, 596-599, 626, 746, 793-799, 813-816, 818-826, 842-845, 847-848, 962-966, 1001-1005, 1051, 1054-1056, 1271-1276, 1279-1283, 1295, 1351-1354, 1376, 1384-1388, 1392, 1399-1405, 1473-1475, 1523, 1649-1652, 1783-1784, 1787-1788, 1860, 1871-1910, 1923-1926, 1940-1941, 1970-1971, 1976-1978, 2002-2007, 2025, 2064, 2133, 2136-2137, 2140, 2150-2151, 2178, 2259-2273, 2303, 2309-2310 |
+| canvodpy/src/canvodpy/cli/store.py                                              |      936 |      130 |     86% |50-53, 101-102, 292-293, 296, 315, 331-332, 340-343, 542-544, 651-654, 681, 801, 848-854, 868-871, 873-881, 897-900, 902-903, 1017-1021, 1056-1060, 1106, 1109-1111, 1326-1331, 1334-1338, 1350, 1406-1409, 1431, 1439-1443, 1447, 1454-1460, 1528-1530, 1578, 1704-1707, 1838-1839, 1842-1843, 1915, 1926-1965, 1978-1981, 1995-1996, 2025-2026, 2031-2033, 2057-2062, 2080, 2119, 2188, 2191-2192, 2195, 2205-2206, 2233, 2314-2328, 2358, 2364-2365 |
 | canvodpy/src/canvodpy/cli/store\_interact.py                                    |       62 |        2 |     97% |  119, 181 |
 | canvodpy/src/canvodpy/cli/theme.py                                              |       56 |        1 |     98% |       281 |
 | canvodpy/src/canvodpy/cli/vod.py                                                |       62 |       49 |     21% |27-31, 83-109, 114-121, 127-129, 168-204, 208 |
@@ -86,7 +86,7 @@
 | packages/canvod-auxiliary/src/canvod/auxiliary/ephemeris/validator.py           |       36 |        0 |    100% |           |
 | packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/\_\_init\_\_.py    |        3 |        0 |    100% |           |
 | packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/day\_grid.py       |       31 |        0 |    100% |           |
-| packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/interpolator.py    |      238 |        9 |     96% |211, 582, 682, 694, 702, 743-747 |
+| packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/interpolator.py    |      238 |        8 |     97% |211, 582, 682, 702, 743-747 |
 | packages/canvod-auxiliary/src/canvod/auxiliary/matching/\_\_init\_\_.py         |        2 |        0 |    100% |           |
 | packages/canvod-auxiliary/src/canvod/auxiliary/matching/dataset\_matcher.py     |       41 |        6 |     85% |128, 152, 172, 199, 239, 251 |
 | packages/canvod-auxiliary/src/canvod/auxiliary/pipeline.py                      |      146 |        8 |     95% |283, 355-368, 487, 509 |
@@ -182,7 +182,7 @@
 | packages/canvod-readers/src/canvod/readers/nmea/\_\_init\_\_.py                 |        2 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/exceptions.py                   |       10 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/v4\_00.py                       |      398 |       42 |     89% |75-76, 220, 228, 294-295, 305, 353, 361-362, 451-452, 456-458, 462-463, 535-536, 563, 567, 571, 575-579, 583, 587-591, 597, 631-632, 685-687, 781, 845-846 |
-| packages/canvod-readers/src/canvod/readers/preprocessing.py                     |      199 |       12 |     94% |165, 169-177, 183, 295, 300-303, 307, 319, 390 |
+| packages/canvod-readers/src/canvod/readers/preprocessing.py                     |      199 |       13 |     93% |165, 169-177, 183, 295, 300-303, 307, 319, 378, 390 |
 | packages/canvod-readers/src/canvod/readers/rinex/\_\_init\_\_.py                |        4 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/rinex/nav.py                         |      153 |        7 |     95% |276, 286-287, 289, 338, 348, 360 |
 | packages/canvod-readers/src/canvod/readers/rinex/v2\_11.py                      |      760 |      151 |     80% |190-193, 209, 223, 285-287, 357, 388-389, 406-410, 413, 436, 438-442, 448, 451-452, 460-462, 465, 481-482, 484-485, 501-504, 532, 535, 541-542, 565-567, 621-622, 772, 775, 783, 811, 815-829, 833-835, 839, 843-847, 906-911, 982-983, 987, 1024-1025, 1028-1029, 1117-1122, 1127-1132, 1154-1168, 1171-1173, 1222, 1226-1244, 1322, 1329, 1331, 1339, 1404, 1406, 1415, 1425-1426, 1453, 1548, 1599, 1619, 1625, 1628-1635, 1647-1663, 1682-1725, 1757, 1761, 1769-1771, 1777 |
@@ -221,6 +221,7 @@
 | packages/canvod-store-metadata/src/canvod/store\_metadata/validate.py           |      115 |        7 |     94% |179, 226-227, 236, 238, 263, 315 |
 | packages/canvod-store/src/canvod/store/\_\_init\_\_.py                          |       11 |        0 |    100% |           |
 | packages/canvod-store/src/canvod/store/analysis\_storage.py                     |      337 |      295 |     12% |35-45, 85-86, 97, 132-175, 200-219, 223-227, 263-312, 342-389, 402-417, 421-425, 461-515, 537-557, 570-585, 589-593, 628-686, 711-730, 734-738, 756, 772-806, 833-846, 850, 857, 864, 871, 912-961, 994-1001, 1020-1025, 1031-1032, 1036, 1061-1081, 1103-1126 |
+| packages/canvod-store/src/canvod/store/claims.py                                |      114 |        4 |     96% |258-259, 281-282 |
 | packages/canvod-store/src/canvod/store/comparison.py                            |      246 |       13 |     95% |226, 251, 261, 312-313, 467-468, 496-501, 505-510, 624, 637 |
 | packages/canvod-store/src/canvod/store/day\_blocks.py                           |      387 |       23 |     94% |175-176, 208-209, 228-229, 250-251, 287-291, 294-298, 335-339, 385, 550-551, 645-646, 948-952, 988-992 |
 | packages/canvod-store/src/canvod/store/derived.py                               |       18 |        0 |    100% |           |
@@ -229,7 +230,7 @@
 | packages/canvod-store/src/canvod/store/migrate\_layout.py                       |      182 |       13 |     93% |194-196, 270-271, 304-305, 309-314, 318-322, 358-364, 440 |
 | packages/canvod-store/src/canvod/store/prepare.py                               |      108 |       10 |     91% |182-183, 254-255, 262, 307-308, 315, 345-346 |
 | packages/canvod-store/src/canvod/store/reader.py                                |        6 |        0 |    100% |           |
-| packages/canvod-store/src/canvod/store/store.py                                 |     1384 |      138 |     90% |92, 95-113, 116, 119, 227, 261, 287, 436, 444-455, 472, 478, 499, 755, 892, 894, 925, 995-996, 1078, 1103, 1126, 1139-1141, 1168, 1237-1238, 1273, 1412, 1426, 1434, 1474, 1620-1647, 1784-1788, 1806-1808, 1836-1837, 1880-1884, 1955, 2002, 2037-2038, 2111-2112, 2238-2257, 2262, 2268, 2274, 2280, 2340-2341, 2520-2521, 2811, 2956-2963, 3140, 3176, 3256-3257, 3585, 3591-3592, 3631, 3758, 3909-3910, 3913, 3983, 3992-3993, 4045-4047, 4053-4055, 4088-4096, 4283-4285, 4297-4310, 4611, 4810-4811, 4818, 4840-4841, 4857-4858, 4878-4884 |
+| packages/canvod-store/src/canvod/store/store.py                                 |     1397 |      137 |     90% |94, 97-115, 118, 121, 231, 265, 291, 440, 448-459, 476, 482, 503, 759, 896, 898, 929, 999-1000, 1082, 1107, 1130, 1143-1145, 1172, 1241-1242, 1277, 1416, 1430, 1438, 1478, 1624-1651, 1788-1792, 1810-1812, 1840-1841, 1884-1888, 1959, 2006, 2041-2042, 2115-2116, 2242-2261, 2266, 2272, 2278, 2284, 2344-2345, 2528-2529, 2823, 2968-2975, 3152, 3188, 3268-3269, 3604, 3610-3611, 3650, 3777, 3934-3935, 4010, 4019-4020, 4072-4074, 4080-4082, 4115-4123, 4310-4312, 4324-4337, 4638, 4855-4856, 4863, 4892-4893, 4909-4910, 4930-4936 |
 | packages/canvod-store/src/canvod/store/testing.py                               |       18 |        1 |     94% |        63 |
 | packages/canvod-store/src/canvod/store/time\_encoding.py                        |       58 |        2 |     97% |    59, 94 |
 | packages/canvod-store/src/canvod/store/viewer.py                                |      293 |      199 |     32% |382, 387, 394-398, 404-405, 422-423, 428-459, 480-527, 544-580, 604-628, 641-681, 685-708, 723-783, 791-862, 896, 899-912, 930-931, 946-957, 963, 1008-1012, 1083-1088, 1097, 1138-1149, 1167-1169 |
@@ -237,7 +238,7 @@
 | packages/canvod-utils/src/canvod/utils/\_\_init\_\_.py                          |        2 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/\_meta.py                                |        2 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/logging/\_\_init\_\_.py                  |        3 |        0 |    100% |           |
-| packages/canvod-utils/src/canvod/utils/logging/run\_context.py                  |       17 |        0 |    100% |           |
+| packages/canvod-utils/src/canvod/utils/logging/run\_context.py                  |       24 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/logging/stage\_timer.py                  |       58 |        1 |     98% |       178 |
 | packages/canvod-utils/src/canvod/utils/plugins.py                               |       32 |        0 |    100% |           |
 | packages/canvod-utils/src/canvod/utils/remote\_file.py                          |      178 |        3 |     98% |   421-423 |
@@ -260,7 +261,7 @@
 | packages/canvod-viz/src/canvod/viz/widgets/hemisphere\_widgets.py               |       27 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/\_\_init\_\_.py                              |        4 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/calculator.py                                |       65 |        2 |     97% |    58, 80 |
-| **TOTAL**                                                                       | **29735** | **6466** | **78%** |           |
+| **TOTAL**                                                                       | **29886** | **6469** | **78%** |           |
 
 
 ## Setup coverage badge
