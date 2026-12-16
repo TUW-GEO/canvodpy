@@ -43,7 +43,7 @@ from canvod.ops import preprocess_files
 from canvod.preflight import CanVODFilename
 from canvod.readers import MatchedDirs
 from canvod.store import GnssResearchSite
-from canvod.store.claims import ClaimLostError, Claims
+from canvod.store.claims import ClaimLostError, Claims, HeldClaim
 from canvod.store.derived import StoreCommit
 from canvod.store.prepare import NO_POSITION_ATTR
 from canvod.store.store import _with_run_id
@@ -492,6 +492,17 @@ def _stored_day(canonical_name: str, start: np.datetime64) -> str:
     return f"{name.year}{name.doy:03d}"
 
 
+def _release(held: HeldClaim, log: Any) -> None:
+    """Release a claim; a failed release leaves it to go stale."""
+    try:
+        held.release()
+        log.info("claim_released")
+    except Exception:
+        # The claim goes stale after the stale time instead; the days it
+        # stored stay stored.
+        log.warning("claim_release_failed", exc_info=True)
+
+
 class PipelineOrchestrator:
     """Orchestrate RINEX processing pipeline for all receiver pairs at a site.
 
@@ -554,6 +565,9 @@ class PipelineOrchestrator:
         (:meth:`_warn_satellites_without_position`). Default None (no-op).
 
     """
+
+    #: The claim a distributed run holds while it stores a unit.
+    _held_claim: HeldClaim | None = None
 
     #: The run's worker pool (:meth:`worker_pool`), once a thread asked for it.
     _pool: _LokyPool | None = None
@@ -2617,6 +2631,8 @@ class PipelineOrchestrator:
             If the store failed on every try.
         RuntimeError
             If a day could not be planned again.
+        ClaimLostError
+            In a distributed run, if another machine took the claim over.
         """
         date_keys = ",".join(d.planned.date_key for d in days)
         conflicts = store_errors = 0
@@ -2625,6 +2641,17 @@ class PipelineOrchestrator:
             try:
                 if replan:
                     days = self._replan_unit(days, submit_fork, batch_index)
+                if self._held_claim is not None:
+                    # A distributed run commits only while it holds its
+                    # claim (ADR 0029); ClaimLostError drops the unit. A
+                    # dropped connection while checking is retried here,
+                    # so it does not cost the unit's fork jobs.
+                    call_with_store_retries(
+                        self._held_claim.check,
+                        logger=self._logger,
+                        date=date_keys,
+                        op="check_claim",
+                    )
                 return days[0].processor._commit_forked_unit(
                     [(d.processor, d.planned, d.results) for d in days]
                 )
@@ -3196,7 +3223,12 @@ class PipelineOrchestrator:
         heartbeat_interval: timedelta,
         tried: dict[str, set[str]],
     ) -> Generator[VodUnitDone]:
-        """Claim an analysis's unit of days, compute its VOD, release the claim."""
+        """Claim an analysis's unit of days, compute its VOD, release the claim.
+
+        Before each commit of the unit, the claim is checked: when another
+        machine took it over, the unit is dropped before that commit, and
+        the days go back to the work order (ADR 0029).
+        """
         span = (_date_of(work.days[0]), _date_of(work.days[-1]))
         log = self._logger.bind(
             analysis=work.group, first_day=work.days[0], last_day=work.days[-1]
@@ -3210,11 +3242,14 @@ class PipelineOrchestrator:
         heartbeat = Heartbeat(held, heartbeat_interval, on_lost=lambda: None)
 
         def check_claim() -> None:
-            if heartbeat.lost.is_set():
-                msg = f"Another machine took the claim on {work.group} over."
-                raise ClaimLostError(msg)
+            # A dropped connection while checking is retried, so it does
+            # not cost the unit.
+            call_with_store_retries(
+                held.check, logger=log, date=list(work.days), op="check_claim"
+            )
 
         done = VodUnitDone(work.group, work.days)
+        lost = False
         try:
             with heartbeat:
                 try:
@@ -3222,26 +3257,27 @@ class PipelineOrchestrator:
                         done, report=vod.compute(work.group, work.days, check_claim)
                     )
                 except ClaimLostError:
-                    # The VOD is not committed; the days go back to the work
-                    # order, and the machine that took them over computes them.
-                    # (claim_dropped is logged below.)
-                    tried[work.group].difference_update(work.days)
-                    return
+                    lost = True
                 except Exception as exc:
                     # The days keep their GNSS data; the run doesn't claim
                     # them again, and 'canvodpy vod-reconcile' finds them.
                     log.exception("vod_failed")
                     done = replace(done, error=exc)
-        finally:
-            if heartbeat.lost.is_set():
-                log.warning("claim_dropped")
-            else:
-                try:
-                    held.release()
-                    log.info("claim_released")
-                except Exception:
-                    # The claim goes stale after the stale time instead.
-                    log.warning("claim_release_failed", exc_info=True)
+        except BaseException:
+            # Ctrl+C or the caller stopping early: the analysis is free for
+            # other machines at once.
+            if not heartbeat.lost.is_set():
+                _release(held, log)
+            raise
+        if lost or heartbeat.lost.is_set():
+            # The VOD is not committed; the days go back to the work order,
+            # and the machine that took them over computes them.
+            tried[work.group].difference_update(work.days)
+            log.warning("claim_dropped")
+            if lost:
+                return
+        else:
+            _release(held, log)
         yield done
 
     def _open_days(
@@ -3271,7 +3307,15 @@ class PipelineOrchestrator:
         heartbeat_interval: timedelta,
         tried: dict[str, set[str]],
     ) -> Generator[dict[str, tuple[str, ...]]]:
-        """Claim a group's unit of days, store it, and release the claim."""
+        """Claim a group's unit of days, store it, and release the claim.
+
+        Before each data commit of the unit, the claim is checked: when
+        another machine took it over, the unit is dropped before that
+        commit, so it writes nothing more and fails no day, and the run
+        asks the work order again. A commit the check let through just
+        before a takeover is still correct (ADR 0029, ADR 0026): stored
+        files are skipped, other days are kept.
+        """
         span = (_date_of(work.days[0]), _date_of(work.days[-1]))
         log = self._logger.bind(
             group=work.group, first_day=work.days[0], last_day=work.days[-1]
@@ -3282,11 +3326,12 @@ class PipelineOrchestrator:
             return
         log.info("claimed", days=list(work.days))
         tried[work.group].update(work.days)
-        # A lost claim stops the unit: no file result is taken any more,
-        # and the days being committed finish (ADR 0029: a commit after a
-        # lost claim is still correct, the worst case is work done twice).
+        # A lost claim the heartbeat notices stops the unit at once: no
+        # file result is taken any more.
         stop = threading.Event()
         heartbeat = Heartbeat(held, heartbeat_interval, on_lost=stop.set)
+        lost = False
+        self._held_claim = held
         try:
             with heartbeat:
                 # Another machine may have stored days since the work
@@ -3297,6 +3342,7 @@ class PipelineOrchestrator:
                 if self._run is not None:
                     self._run.plan((work.group, date_key) for date_key in work.days)
                 if stored:
+                    held.check()
                     self._commit_skipped_files([d for d, _ in stored], holders)
                     for date_key, _ in stored:
                         self._finish_receiver_day(work.group, date_key, "skipped")
@@ -3309,17 +3355,23 @@ class PipelineOrchestrator:
                             date_key: tuple(sorted(datasets))
                             for date_key, datasets, _ in unit
                         }
+        except ClaimLostError:
+            lost = True
+        except BaseException:
+            # An error, Ctrl+C, or the caller stopping early: the group is
+            # free for other machines at once.
+            if not heartbeat.lost.is_set():
+                _release(held, log)
+            raise
         finally:
-            if heartbeat.lost.is_set():
-                log.warning("claim_dropped")
-            else:
-                try:
-                    held.release()
-                    log.info("claim_released")
-                except Exception:
-                    # The claim goes stale after the stale time instead;
-                    # the days it stored stay stored.
-                    log.warning("claim_release_failed", exc_info=True)
+            self._held_claim = None
+        if lost or heartbeat.lost.is_set():
+            # The days go back to the work order: the machine that took
+            # them over stores them, or this one claims them again later.
+            tried[work.group].difference_update(work.days)
+            log.warning("claim_dropped")
+            return
+        _release(held, log)
 
     def _units_stored(
         self,

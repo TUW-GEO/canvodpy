@@ -140,6 +140,27 @@ def test_after_a_takeover_the_old_holder_has_lost_the_claim(repo, clock):
     assert [c.machine_name for c in b.live()] == ["beta"]
 
 
+def test_a_holder_checks_its_claim_before_a_data_commit(repo, clock):
+    a = machine(repo, clock, "alpha")
+    b = machine(repo, clock, "beta")
+    held = a.claim("canopy", DAYS)
+
+    held.check()
+    held.heartbeat()
+    held.check()
+
+    clock.now += STALE + timedelta(seconds=1)
+    b.claim("canopy", DAYS)
+    with pytest.raises(ClaimLostError, match="canopy"):
+        held.check()
+
+
+def test_a_lost_claim_is_no_runtime_error():
+    """Runs count a RuntimeError of a commit as a failed day; a lost claim
+    only drops the unit."""
+    assert not issubclass(ClaimLostError, RuntimeError)
+
+
 def test_live_claims_show_group_days_machine_run_and_last_heartbeat(repo, clock):
     a = machine(repo, clock, "alpha", run_id="site-run-1")
     a.claim("canopy", DAYS)
