@@ -64,27 +64,52 @@ def test_a_distributed_run_writes_its_machine_name_into_gnss_rows(gnss):
     assert _machine_names(gnss, "canopy_01") == ["", "alpha"]
 
 
+VOD_GROUP = "tau_omega/canopy_01_vs_reference_01"
+
+
+def _write_vod(store, slot: int, source: str) -> None:
+    store.write_or_append_vod_groups_batch(
+        [
+            VodWriteItem(
+                group_name=VOD_GROUP,
+                dataset=make_synthetic_vod_dataset(slot=slot, day="2025-03-28"),
+                source_file_hashes={"canopy_01": source},
+                source_gnss_stores={"canopy_01": "/fake/gnss_store"},
+                calculator_name="tau_omega",
+                commit_message="VOD",
+            )
+        ]
+    )
+
+
 def test_a_distributed_run_writes_its_machine_name_into_vod_rows(
     tmp_path: Path, machine_alpha
 ):
     """The first write creates the group, the second appends through a fork."""
     store = new_vod_store(tmp_path / "vod")
-    group = "tau_omega/canopy_01_vs_reference_01"
     for slot, source in enumerate(("hash_a", "hash_b")):
-        store.write_or_append_vod_groups_batch(
-            [
-                VodWriteItem(
-                    group_name=group,
-                    dataset=make_synthetic_vod_dataset(slot=slot, day="2025-03-28"),
-                    source_file_hashes={"canopy_01": source},
-                    source_gnss_stores={"canopy_01": "/fake/gnss_store"},
-                    calculator_name="tau_omega",
-                    commit_message="VOD",
-                )
-            ]
-        )
+        _write_vod(store, slot, source)
 
-    assert _machine_names(store, group) == ["alpha", "alpha"]
+    assert _machine_names(store, VOD_GROUP) == ["alpha", "alpha"]
+
+
+def test_a_vod_log_book_without_the_column_stays_readable(tmp_path: Path):
+    """A VOD log book of a store written before the column existed."""
+    store = new_vod_store(tmp_path / "vod")
+    _write_vod(store, 0, "hash_a")
+    with store.writable_session() as session:
+        table = zarr.open_group(session.store, mode="a")[f"{VOD_GROUP}/metadata/table"]
+        del table["machine_name"]
+        session.commit("a log book from before the machine name")
+    assert "machine_name" not in _log_book(store, VOD_GROUP).columns
+
+    token = set_machine_name("alpha")
+    try:
+        _write_vod(store, 1, "hash_b")
+    finally:
+        reset_machine_name(token)
+
+    assert _machine_names(store, VOD_GROUP) == ["", "alpha"]
 
 
 def test_a_log_book_without_the_column_stays_readable(gnss):
