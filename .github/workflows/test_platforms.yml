@@ -68,8 +68,10 @@ jobs:
               if: matrix.os == 'windows-latest'
               run: uv sync --locked --dev --group filemap
             - name: Run Tests with Coverage
+              # -n auto: one pytest-xdist worker per CPU of the runner (as
+              # `just test-fast`); pytest-cov combines the workers' coverage.
               if: inputs.coverage && matrix.os == 'ubuntu-latest'
-              run: uv run pytest
+              run: uv run pytest -n auto --dist worksteal
             - name: Upload to Coveralls
               if: inputs.coverage && matrix.os == 'ubuntu-latest'
               uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
@@ -82,17 +84,20 @@ jobs:
                   GITHUB_TOKEN: ${{ github.token }}
                   VERBOSE: false
             - name: Run Tests
+              # One pytest run over all packages, spread over one worker per
+              # CPU of the runner (as `just test-fast`).
               if: ${{ !(inputs.coverage && matrix.os == 'ubuntu-latest') }}
-              run: |
-                  uv run pytest canvodpy/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-auxiliary/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-config/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-readers/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-store/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-store-metadata/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-grids/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-viz/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-preflight/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-vod/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-ops/tests/ --verbose --color=yes
-                  uv run pytest packages/canvod-utils/tests/ --verbose --color=yes
+              run: >-
+                  uv run pytest -n auto --dist worksteal
+                  canvodpy/tests/
+                  packages/canvod-auxiliary/tests/
+                  packages/canvod-config/tests/
+                  packages/canvod-readers/tests/
+                  packages/canvod-store/tests/
+                  packages/canvod-store-metadata/tests/
+                  packages/canvod-grids/tests/
+                  packages/canvod-viz/tests/
+                  packages/canvod-preflight/tests/
+                  packages/canvod-vod/tests/
+                  packages/canvod-ops/tests/
+                  packages/canvod-utils/tests/

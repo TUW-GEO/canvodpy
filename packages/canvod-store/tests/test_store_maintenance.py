@@ -469,6 +469,67 @@ class TestManifestCompaction:
             store.repo.readonly_session("main").store, mode="r"
         )
 
+    def test_an_expiry_that_loses_to_a_run_is_tried_again(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """A run commits while expiry is under way (ADR 0026): Icechunk
+        gives up after one try, canvodpy tries again."""
+        import icechunk
+
+        from canvod.store_metadata import io as store_io
+
+        store = self._make_fragmented_store(tmp_path, n_commits=3)
+        monkeypatch.setattr(store_io, "CONFLICT_WAIT_SECONDS", 0.0)
+        expire = icechunk.Repository.expire_snapshots
+        calls = 0
+
+        def a_run_commits_first(repo, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                session = repo.writable_session("main")
+                zarr.open_group(session.store, mode="a").create_group("reference")
+                session.commit("a run's commit")
+                raise icechunk.ConflictError("too many concurrent changes")
+            return expire(repo, *args, **kwargs)
+
+        monkeypatch.setattr(
+            icechunk.Repository, "expire_snapshots", a_run_commits_first
+        )
+
+        store.expire_old_snapshots(days=MIN_MAINTENANCE_DAYS)
+
+        assert calls == 2
+        messages = [s.message for s in store.repo.ancestry(branch="main")]
+        assert messages[0] == "a run's commit"
+
+    def test_an_expiry_that_always_loses_gives_up(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Runs keep committing: expiry stops after CONFLICT_TRIES tries
+        and raises Icechunk's error."""
+        import icechunk
+        import pytest
+
+        from canvod.store_metadata import io as store_io
+
+        store = self._make_fragmented_store(tmp_path, n_commits=3)
+        monkeypatch.setattr(store_io, "CONFLICT_WAIT_SECONDS", 0.0)
+        calls = 0
+
+        def runs_always_commit_first(repo, *args, **kwargs):
+            nonlocal calls
+            calls += 1
+            raise icechunk.ConflictError("too many concurrent changes")
+
+        monkeypatch.setattr(
+            icechunk.Repository, "expire_snapshots", runs_always_commit_first
+        )
+
+        with pytest.raises(icechunk.ConflictError):
+            store.expire_old_snapshots(days=MIN_MAINTENANCE_DAYS)
+        assert calls == store_io.CONFLICT_TRIES
+
 
 class TestCompactionRecordsCommitMetadata:
     """A compaction commit carries commit metadata like every other commit."""
