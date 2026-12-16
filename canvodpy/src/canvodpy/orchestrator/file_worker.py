@@ -30,7 +30,12 @@ from canvod.auxiliary.preprocessing import aux_for_sids
 from canvod.readers.gnss_specs.exceptions import NmeaError, RinexError
 from canvod.store.prepare import NO_POSITION_ATTR, ORBIT_INTERPOLATION_ATTR
 from canvod.store_metadata import set_workload
-from canvod.utils.logging import record_stage_timing, set_run_id, stage_timer
+from canvod.utils.logging import (
+    record_stage_timing,
+    set_machine_name,
+    set_run_id,
+    stage_timer,
+)
 from canvod.utils.tools import _worker_init
 from canvodpy.logging.logging_config import configure_logging
 
@@ -41,6 +46,7 @@ def _worker_init_with_run_id(
     run_id: str | None,
     log_dir: Path | None,
     workload: str = "python",
+    machine_name: str | None = None,
 ) -> None:
     """Initialize a worker process, then bind the current run_id.
 
@@ -60,12 +66,17 @@ def _worker_init_with_run_id(
     workload : str
         What opened the parent's stores (``get_workload()``), so the
         worker's requests to a store's storage name the same (#701).
+    machine_name : str | None
+        The machine name of a distributed run (ADR 0029), for the
+        log-book rows the worker writes.
     """
     _worker_init(nice, affinity)
     if log_dir is not None:
         configure_logging(log_dir=log_dir)
     if run_id is not None:
         set_run_id(run_id)
+    if machine_name is not None:
+        set_machine_name(machine_name)
     set_workload(workload)
 
 

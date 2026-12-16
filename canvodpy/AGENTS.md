@@ -13,6 +13,7 @@ other package is a library this one composes.
 | `api.py` | `Site`, `Pipeline` (`Site(site).pipeline()`); the deprecated flat functions |
 | `orchestrator/discovery.py` | Which files of a receiver a day processes: naming recipe or canonical names, any folder layout; compressed files never (`is_compressed`). A run lists the folders of the days it processes (`days=`), the others come from the file index (ADR 0020); with every folder listed, results must equal a full scan |
 | `orchestrator/pipeline.py` | `PipelineOrchestrator`: days, receivers, units of days; warns `files_not_processed` and `compressed_files_not_processed` |
+| `orchestrator/distributed.py` | Distributed runs (ADR 0029): the work order `next_work` (what a machine claims next), the start checks (`open_claims`), the `Heartbeat` thread; `PipelineOrchestrator.store_distributed` runs the loop |
 | `orchestrator/processor.py` | Runs the reading of a day's files in the worker pool, applies preprocessing, writes the GNSS store |
 | `orchestrator/file_worker.py` | Reads one file in a worker and adds its geometry (`preprocess_with_hermite_aux`); used by the processor, the forked day writes (`orchestrator/forked_writes.py`) and the Airflow tasks |
 | `orchestrator/data_check.py` | `canvodpy config validate`: same discovery as a run, but always lists every folder (no file index) |
@@ -50,6 +51,11 @@ other package is a library this one composes.
   VOD in `VodComputer.compute_days`, both through
   `orchestrator/derived_updates.py`. A failing updater never stops the
   run; it is reported (`failed_updates`) and makes the exit code 3.
+- **Distributed runs** (`--distributed`, `distributed=True`) go through
+  `store_distributed`, which stores each claimed unit with the same
+  `_process_multi_day_batches` as every run. The machine name reaches
+  worker processes through their initializer
+  (`_worker_init_with_run_id`), as the run id does.
 - The CLI lives here only; canvod-utils has no CLI code.
 - **Imports run one way** (#657): `api.py` → `vod_computer.py` →
   `orchestrator/vod_phase.py` → `vod_calculation.py`, and

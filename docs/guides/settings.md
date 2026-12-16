@@ -640,6 +640,29 @@ Number of manifest files in the store at which canvodpy store maintain-due rewri
 - Limits: >= 1
 - Default: `3000`
 
+#### `processing.storage.machine_name` {#processing-storage-machine_name}
+
+Name of this machine in a distributed run (canvodpy run --distributed), which needs it: each machine of the run gets a name of its own. It shows in the store's log book and claims, so in published stores: canvodpy never fills it in from the computer's name. Letters, digits, and single `_` or `-` between them, as a site name.
+
+- Type: text, or null
+- Default: `null`
+
+#### `processing.storage.heartbeat_interval_seconds` {#processing-storage-heartbeat_interval_seconds}
+
+Distributed runs: how often a machine tells the store it is still working on the receiver and days it claimed, in seconds. A machine with nothing to claim checks again at this interval.
+
+- Type: whole number
+- Limits: > 0
+- Default: `60`
+
+#### `processing.storage.stale_after_minutes` {#processing-storage-stale_after_minutes}
+
+Distributed runs: a claim without word from its machine for longer than this, in minutes, counts as left behind, and another machine takes the work over. Must be longer than the heartbeat interval; several times longer, so that one missed heartbeat doesn't lose a claim. Use the same value on every machine of a run. The machines' clocks must agree within a few minutes (NTP).
+
+- Type: whole number
+- Limits: > 0
+- Default: `15`
+
 ### `processing.logging` {#processing-logging}
 
 Where the log files go

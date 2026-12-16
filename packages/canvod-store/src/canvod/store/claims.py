@@ -229,12 +229,14 @@ class Claims:
         """Live claims that carry this machine name under another run id.
 
         A run refuses to start when there is one: two machines were given
-        the same name, or a run of this machine still holds claims.
+        the same name, or a run of this machine still holds claims. Names
+        that differ only in case count as the same name.
         """
+        name = self.machine_name.lower()
         return [
             claim
             for claim in self.live()
-            if claim.machine_name == self.machine_name and claim.run_id != self.run_id
+            if claim.machine_name.lower() == name and claim.run_id != self.run_id
         ]
 
     # ── internals ────────────────────────────────────────────────────────
@@ -279,6 +281,11 @@ class Claims:
         try:
             return self._commit(session, kind, held.group, held.days)
         except icechunk.ConflictError as error:
+            # Icechunk also raises it when it ran out of tries to update the
+            # repository info; then the tip is still this claim's and the
+            # next heartbeat tries again.
+            if self._repo.lookup_branch(branch) == held._snapshot_id:
+                raise
             raise lost from error
 
     def _commit(

@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from canvod.utils.tools import removed
 
-from ..store_names import check_settings_store_name
+from ..store_names import SLUG, check_settings_store_name
 from .base import _StrictModel
 
 #: ``scheme://rest`` of a URL in ``stores_root_dir``.
@@ -194,6 +195,38 @@ class StorageConfig(_StrictModel):
         default_factory=MaintenanceConfig,
         description="Scheduled clean-up of old snapshots (canvodpy store maintain-due)",
     )
+    machine_name: str | None = Field(
+        None,
+        description=(
+            "Name of this machine in a distributed run (canvodpy run "
+            "--distributed), which needs it: each machine of the run gets a "
+            "name of its own. It shows in the store's log book and claims, "
+            "so in published stores: canvodpy never fills it in from the "
+            "computer's name. Letters, digits, and single '_' or '-' between "
+            "them, as a site name."
+        ),
+    )
+    heartbeat_interval_seconds: int = Field(
+        60,
+        gt=0,
+        description=(
+            "Distributed runs: how often a machine tells the store it is "
+            "still working on the receiver and days it claimed, in seconds. "
+            "A machine with nothing to claim checks again at this interval."
+        ),
+    )
+    stale_after_minutes: int = Field(
+        15,
+        gt=0,
+        description=(
+            "Distributed runs: a claim without word from its machine for "
+            "longer than this, in minutes, counts as left behind, and another "
+            "machine takes the work over. Must be longer than the heartbeat "
+            "interval; several times longer, so that one missed heartbeat "
+            "doesn't lose a claim. Use the same value on every machine of a "
+            "run. The machines' clocks must agree within a few minutes (NTP)."
+        ),
+    )
 
     @field_validator("gnss_store_name")
     @classmethod
@@ -204,6 +237,40 @@ class StorageConfig(_StrictModel):
     @classmethod
     def _check_vod_store_name(cls, v: str) -> str:
         return check_settings_store_name(v, "vod")
+
+    @field_validator("machine_name")
+    @classmethod
+    def _check_machine_name(cls, v: str | None) -> str | None:
+        if v is not None and not SLUG.fullmatch(v.lower()):
+            msg = (
+                f"The machine_name {v!r} is not allowed: use letters, digits, "
+                "and single '_' or '-' between them (e.g. 'rivendell' or "
+                "'lothlorien-02'), as for a site name."
+            )
+            raise ValueError(msg)
+        return v
+
+    @model_validator(mode="after")
+    def _stale_after_longer_than_heartbeat(self) -> StorageConfig:
+        if self.stale_after <= self.heartbeat_interval:
+            msg = (
+                f"stale_after_minutes ({self.stale_after_minutes}) must be "
+                "longer than heartbeat_interval_seconds "
+                f"({self.heartbeat_interval_seconds} s): otherwise a machine "
+                "that is still working loses its claim between two heartbeats."
+            )
+            raise ValueError(msg)
+        return self
+
+    @property
+    def heartbeat_interval(self) -> timedelta:
+        """How often a distributed run sends a heartbeat."""
+        return timedelta(seconds=self.heartbeat_interval_seconds)
+
+    @property
+    def stale_after(self) -> timedelta:
+        """How long a claim lives without a heartbeat."""
+        return timedelta(minutes=self.stale_after_minutes)
 
     @field_validator("stores_root_dir", mode="before")
     @classmethod

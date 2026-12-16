@@ -177,6 +177,7 @@ class Site:
         on_satellites_without_position: (
             Callable[[str, str, dict[str, int]], None] | None
         ) = None,
+        distributed: bool = False,
     ) -> Pipeline:
         """Create a processing pipeline for this site.
 
@@ -232,6 +233,11 @@ class Site:
             processed receiver-day with satellites observed at epochs
             without a position (no orbit record or product): their angles
             are NaN.
+        distributed : bool, default False
+            Share the site's work with other machines that run the same
+            (ADR 0029): :meth:`Pipeline.run` claims one receiver and unit
+            of days at a time in the store. Needs the stores on S3 and
+            ``processing.storage.machine_name``.
 
         Returns
         -------
@@ -260,6 +266,7 @@ class Site:
             on_incomplete_day=on_incomplete_day,
             on_days_without_vod=on_days_without_vod,
             on_satellites_without_position=on_satellites_without_position,
+            distributed=distributed,
         )
 
     def __repr__(self) -> str:
@@ -356,6 +363,15 @@ class Pipeline:
         Called with ``(receiver, YYYYDOY, {satellite: epochs})`` for each
         processed receiver-day with satellites observed at epochs without a
         position (no orbit record or product): their angles are NaN.
+    distributed : bool, default False
+        Share the site's work with other machines (ADR 0029); see
+        :meth:`Site.pipeline` and :meth:`run`.
+
+    Raises
+    ------
+    DistributedRunError
+        With ``distributed``, if ``processing.storage.machine_name`` is not
+        set.
 
     Notes
     -----
@@ -410,6 +426,7 @@ class Pipeline:
         on_satellites_without_position: (
             Callable[[str, str, dict[str, int]], None] | None
         ) = None,
+        distributed: bool = False,
     ) -> None:
         # Handle both Site object and string
         if isinstance(site, str):
@@ -421,6 +438,13 @@ class Pipeline:
 
         config = load_config()
         proc = config.processing.params
+        self.distributed = distributed
+        self._storage = config.processing.storage
+        self._machine_name: str | None = None
+        if distributed:
+            from canvodpy.orchestrator.distributed import check_machine_name
+
+            self._machine_name = check_machine_name(self._storage.machine_name)
 
         # All params default to config values; explicit values override
         if keep_vars is None:
@@ -505,6 +529,7 @@ class Pipeline:
                 on_satellites_without_position=on_satellites_without_position,
                 config=config,
                 run=active_run,
+                machine_name=self._machine_name,
             )
         except Exception:
             self._run.__exit__(*sys.exc_info())
@@ -708,6 +733,19 @@ class Pipeline:
         StoreReadOnlyError
             If the GNSS store, or the VOD store when VOD is computed, is
             read-only (names the reason and the command that clears it).
+        DistributedRunError
+            If a distributed run can't start: the store is not on S3 or
+            doesn't exist yet, or a live claim carries this machine's name
+            under another run id.
+        ValueError
+            If a distributed pipeline is given ``vod_analyses``.
+
+        Notes
+        -----
+        A distributed pipeline (``distributed=True``) stores the GNSS days
+        it claims, one receiver and unit of days at a time, until no day of
+        the range is open (``PipelineOrchestrator.store_distributed``); it
+        computes no VOD yet.
 
         Examples
         --------
@@ -724,6 +762,22 @@ class Pipeline:
             if dates is None:
                 return
             start, end = dates
+        if self.distributed:
+            # The VOD of distributed runs comes with the claims of VOD
+            # groups (#817).
+            if vod_analyses:
+                msg = (
+                    "A distributed run computes no VOD yet: leave out "
+                    "vod_analyses, and compute the VOD afterwards with "
+                    "site.vod or 'canvodpy vod-reconcile'."
+                )
+                raise ValueError(msg)
+            if vod_analyses is None and self.site.vod_analyses:
+                self.log.warning(
+                    "distributed_run_without_vod",
+                    analyses=list(self.site.vod_analyses),
+                )
+            vod_analyses = []
         analyses = list(
             self.site.vod_analyses if vod_analyses is None else vod_analyses
         )
@@ -734,7 +788,25 @@ class Pipeline:
         vod_computer = VodComputer(self.site, calculator=calculator)
         self._vod_computers.append(vod_computer)
         try:
-            units = self._orchestrator.store_by_unit(start_from=start, end_at=end)
+            if self.distributed:
+                from canvod.utils.logging import get_run_id
+                from canvodpy.orchestrator.distributed import open_claims
+
+                claims = open_claims(
+                    self.site._site,
+                    machine_name=self._machine_name or "",
+                    run_id=get_run_id() or "",
+                    stale_after=self._storage.stale_after,
+                    gnss_store_strategy=self._storage.gnss_store_strategy,
+                )
+                units = self._orchestrator.store_distributed(
+                    start,
+                    end,
+                    claims=claims,
+                    heartbeat_interval=self._storage.heartbeat_interval,
+                )
+            else:
+                units = self._orchestrator.store_by_unit(start_from=start, end_at=end)
             while True:
                 t_gnss = time.perf_counter()
                 days = next(units, None)

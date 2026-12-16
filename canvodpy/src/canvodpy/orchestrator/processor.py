@@ -86,6 +86,7 @@ from canvod.store_metadata.location import store_exists
 from canvod.store_metadata.paths import path_below_root
 from canvod.store_metadata.status import writable_session
 from canvod.utils.logging import (
+    get_machine_name,
     get_run_id,
     record_stage_timing,
     stage_timer,
@@ -1896,6 +1897,7 @@ class RinexDataProcessor:
                 get_run_id(),
                 active_log_dir(),
                 get_workload(),
+                get_machine_name(),
             ),
         ) as executor:
             futures = {

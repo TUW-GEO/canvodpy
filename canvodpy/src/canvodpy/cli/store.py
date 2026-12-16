@@ -456,11 +456,20 @@ def claims(
     ] = None,
     config_dir: Annotated[Path | None, CONFIG_DIR_OPTION] = None,
 ) -> None:
-    """Show the live claims of distributed runs: which machine works on which group."""
-    from canvod.store.claims import live_claims
+    """Show the live claims of distributed runs: which machine works on which group.
+
+    A claim is live until it is stale_after_minutes without a heartbeat,
+    from the settings of a site; with --path, 15 minutes.
+    """
+    from canvod.store.claims import DEFAULT_STALE_AFTER, live_claims
 
     icestore = _open_site_or_path(site, store, path)
-    held = live_claims(icestore.repo)
+    stale_after = DEFAULT_STALE_AFTER
+    if path is None:
+        from canvod.config import load_config
+
+        stale_after = load_config().processing.storage.stale_after
+    held = live_claims(icestore.repo, stale_after)
     if not held:
         console.print("No live claims: no distributed run works on this store now.")
         return

@@ -163,6 +163,8 @@ def test_a_machine_name_in_a_live_claim_of_another_run_is_reported(repo, clock):
     assert same_run.machine_name_in_use() == []
     assert [c.run_id for c in other_run.machine_name_in_use()] == ["site-run-1"]
     assert other_name.machine_name_in_use() == []
+    shouted = machine(repo, clock, "ALPHA", run_id="site-run-4")
+    assert [c.run_id for c in shouted.machine_name_in_use()] == ["site-run-1"]
 
 
 # ── Maintenance beside claims ────────────────────────────────────────────
