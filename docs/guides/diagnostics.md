@@ -163,7 +163,7 @@ Other errors stop the run:
     - epochs that are not GPS time, or a group that doesn't say its time
       scale;
     - times the group's time unit can't hold;
-    - data sampled more often than a stored day's block allows;
+    - a sampling interval that doesn't fit a stored day's block;
     - a write that doesn't fit the layout of a group's epoch axis, for
       example day blocks into a group written by appending.
 
