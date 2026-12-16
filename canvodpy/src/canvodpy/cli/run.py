@@ -468,7 +468,7 @@ def _process_days(
             vod_analyses = site.vod_analyses if not args.no_vod else {}
             if args.distributed and vod_analyses:
                 # The VOD of distributed runs comes with the claims of VOD
-                # groups (#816).
+                # groups (#817).
                 reporter.log(
                     "  Distributed run: this machine stores GNSS data only; "
                     "compute the VOD afterwards with 'canvodpy vod-reconcile'."

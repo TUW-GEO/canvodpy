@@ -764,7 +764,7 @@ class Pipeline:
             start, end = dates
         if self.distributed:
             # The VOD of distributed runs comes with the claims of VOD
-            # groups (#816).
+            # groups (#817).
             if vod_analyses:
                 msg = (
                     "A distributed run computes no VOD yet: leave out "
