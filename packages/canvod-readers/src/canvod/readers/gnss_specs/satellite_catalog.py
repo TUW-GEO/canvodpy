@@ -405,16 +405,32 @@ class SatelliteCatalog:
 
     @staticmethod
     def _download(url: str, target_dir: Path) -> Path | None:
-        """Download the SNX file. Returns path on success, None on failure."""
+        """Download the SNX file. Returns path on success, None on failure.
+
+        The file is written to a temporary name in *target_dir* and then
+        renamed, so processes that start together and download at the same
+        time never read a half-written catalog.
+        """
+        import os
+        import tempfile
         import urllib.request
 
         target = target_dir / SNX_FILENAME
+        part: Path | None = None
         try:
             _log.info("satellite_catalog_downloading", url=url, target=str(target))
-            urllib.request.urlretrieve(url, target)
+            fd, name = tempfile.mkstemp(
+                dir=target_dir, prefix=f".{SNX_FILENAME}.", suffix=".part"
+            )
+            os.close(fd)
+            part = Path(name)
+            urllib.request.urlretrieve(url, part)
+            os.replace(part, target)
             _log.info("satellite_catalog_downloaded", target=str(target))
             return target
         except Exception as exc:
+            if part is not None:
+                part.unlink(missing_ok=True)
             _log.warning(
                 "satellite_catalog_download_failed",
                 url=url,

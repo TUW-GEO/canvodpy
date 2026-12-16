@@ -535,3 +535,38 @@ class TestRealIgsSNX:
             if svn:
                 prn_back = real_catalog.svn_to_prn(svn, d)
                 assert prn_back == prn_code, f"{prn_code} -> {svn} -> {prn_back}"
+
+
+# ---------------------------------------------------------------------------
+# Download
+# ---------------------------------------------------------------------------
+
+
+class TestDownload:
+    """The download never leaves a half-written catalog under the final name."""
+
+    def test_writes_final_name_and_no_part_file(self, tmp_path, monkeypatch):
+        def fake_retrieve(url, target):
+            Path(target).write_text(MINI_SNX)
+
+        monkeypatch.setattr("urllib.request.urlretrieve", fake_retrieve)
+        result = SatelliteCatalog._download("https://example.invalid/x", tmp_path)
+
+        assert result == tmp_path / "igs_satellite_metadata.snx"
+        assert result.read_text() == MINI_SNX
+        assert [p.name for p in tmp_path.iterdir()] == [result.name]
+
+    def test_failed_download_keeps_old_copy(self, tmp_path, monkeypatch):
+        old = tmp_path / "igs_satellite_metadata.snx"
+        old.write_text(MINI_SNX)
+
+        def broken_retrieve(url, target):
+            Path(target).write_text(MINI_SNX[:40])
+            raise OSError("connection reset")
+
+        monkeypatch.setattr("urllib.request.urlretrieve", broken_retrieve)
+        result = SatelliteCatalog._download("https://example.invalid/x", tmp_path)
+
+        assert result is None
+        assert old.read_text() == MINI_SNX
+        assert [p.name for p in tmp_path.iterdir()] == [old.name]
