@@ -95,6 +95,9 @@ The release notebook shows each change.
       same kind of message
     - The RINEX and NMEA readers raise their own errors for a file they
       can't read, no longer a plain `ValueError`
+    - A store refusal stops the run instead of failing only the day;
+      `ContentSettingsError` and `TimeEncodingError` are no longer a
+      `ValueError`
 
     [:octicons-arrow-right-24: Removed in v2.0.0](guides/upgrading.md#removed-in-v200)
 

@@ -24,9 +24,12 @@ from synthetic_days import (
     site_data,
 )
 from test_s3_two_runs import _gnss_store, _log_book, _settings
+from test_store_refusals import store_records_other_content_settings
 
 import canvod.config.loader as loader_module
+from canvod.config import CanvodConfig
 from canvod.store.claims import Claims, HeldClaim, live_claims
+from canvod.store_metadata import ContentSettingsError
 from canvod.utils import testing
 
 pytestmark = [
@@ -146,3 +149,47 @@ def test_a_unit_whose_claim_is_taken_over_writes_nothing(site):
         # written once, and no row says one was skipped as stored.
         assert (rows["action"] == "skipped").sum() == 0
         assert rows["rinex_hash"].n_unique() == rows.height == 2 * FILES_PER_DAY
+
+
+class SettingsChangedAfterClaim(Claims):
+    """Claims after which the store's content settings change.
+
+    As when the store got another machine's settings after this run's start
+    check: its first commit is refused at the tip (#826).
+    """
+
+    def __init__(self, repo, location: str, config: CanvodConfig) -> None:
+        super().__init__(
+            repo,
+            location=location,
+            machine_name="alpha",
+            run_id="site-run-alpha",
+            stale_after=timedelta(minutes=15),
+        )
+        self._store_path = location
+        self._config = config
+
+    def claim(self, group: str, days: tuple[date, date]) -> HeldClaim | None:
+        held = super().claim(group, days)
+        if held is not None:
+            store_records_other_content_settings(self._store_path, self._config)
+        return held
+
+
+def test_a_refused_run_releases_its_claim_and_stops(site):
+    site, store = site
+    claims = SettingsChangedAfterClaim(
+        store.repo, store.store_path, loader_module.load_config()
+    )
+
+    with site.pipeline() as pipeline:
+        units = pipeline._orchestrator.store_distributed(
+            DAYS[0], DAYS[-1], claims=claims, heartbeat_interval=timedelta(hours=1)
+        )
+        with pytest.raises(ContentSettingsError, match="compression_level"):
+            list(units)
+
+    assert live_claims(store.repo) == []
+    for group in store.list_groups():
+        # Day 2 was not written; day 1 is as the plain run stored it.
+        assert _log_book(store, group)["rinex_hash"].n_unique() == FILES_PER_DAY

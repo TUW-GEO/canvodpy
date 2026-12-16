@@ -14,6 +14,7 @@ other package is a library this one composes.
 | `orchestrator/discovery.py` | Which files of a receiver a day processes: naming recipe or canonical names, any folder layout; compressed files never (`is_compressed`). A run lists the folders of the days it processes (`days=`), the others come from the file index (ADR 0020); with every folder listed, results must equal a full scan |
 | `orchestrator/pipeline.py` | `PipelineOrchestrator`: days, receivers, units of days; warns `files_not_processed` and `compressed_files_not_processed` |
 | `orchestrator/distributed.py` | Distributed runs (ADR 0029): the work order `next_work` (what a machine claims next), the start checks (`open_claims`), the `Heartbeat` thread; `PipelineOrchestrator.store_distributed` runs the loop |
+| `orchestrator/refusals.py` | `STORE_REFUSALS`: the store's refusals of a run's settings, which stop a run (#826) |
 | `orchestrator/processor.py` | Runs the reading of a day's files in the worker pool, applies preprocessing, writes the GNSS store |
 | `orchestrator/file_worker.py` | Reads one file in a worker and adds its geometry (`preprocess_with_hermite_aux`); used by the processor, the forked day writes (`orchestrator/forked_writes.py`) and the Airflow tasks |
 | `orchestrator/data_check.py` | `canvodpy config validate`: same discovery as a run, but always lists every folder (no file index) |
@@ -41,7 +42,12 @@ other package is a library this one composes.
   through `canvod.ops.preprocess_files` before the store write, only if
   set.
 - **The CLI never stops a long run for one bad file**: it warns and goes
-  on. Library code raises.
+  on. Library code raises. A store refusal of the run's settings
+  (`STORE_REFUSALS`) is no bad file: every later day would be refused
+  too, so it stops the run in every entry point, after a distributed
+  run released its claim. Its error types are never `ValueError`,
+  `RuntimeError` or `OSError`, which count a day as failed; a handler
+  that catches `Exception` around a write raises them again.
 - **Plugins** (installed readers and VOD calculators) are registered when
   canvodpy is imported; a broken plugin raises `PluginError` then. A
   run uses them only when the settings or `--vod-calculator` name them;

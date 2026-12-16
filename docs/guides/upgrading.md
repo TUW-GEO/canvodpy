@@ -411,6 +411,18 @@ The rest of the documentation leaves it out.
   around a reader catches these instead
   ([Error handling](../packages/readers/rinex-format.md#error-handling)).
   `canvodpy run` already does.
+- **A store refusal stops the run**: when the store refuses the run's
+  settings (other content settings, preprocessing, variables or labels
+  than the group's, epochs not in GPS time, times the group's time unit
+  can't hold, a day block's cadence or the group's layout), every later day would be refused
+  the same way, so the run stops with the store's message, instead of
+  counting the day as failed and going on. `canvodpy run` exits with
+  code 1; `Site.pipeline()` and the Airflow tasks raise the error. Two
+  of these errors are no longer a `ValueError`: `ContentSettingsError`
+  and the refusal of times that don't fit the group's time unit, now
+  `TimeEncodingError`. Code that catches `ValueError` around a store
+  write catches them instead
+  ([What the run does when something fails](diagnostics.md#what-the-run-does-when-something-fails)).
 
 ---
 

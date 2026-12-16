@@ -7,6 +7,7 @@ import re
 import pytest
 import typer.main
 from canvodpy.cli.app import main_app
+from canvodpy.orchestrator.refusals import STORE_REFUSALS
 from typer.testing import CliRunner
 
 runner = CliRunner()
@@ -48,6 +49,25 @@ class TestRunStopsOnPreprocessingMismatch:
 
         assert result.exit_code == 1
         assert "Group 'canopy_01' holds data with" in result.output
+        assert "Traceback" not in result.output
+
+    @pytest.mark.parametrize("refusal", STORE_REFUSALS, ids=lambda cls: cls.__name__)
+    def test_every_store_refusal_stops_the_run_with_its_message(
+        self, monkeypatch, refusal
+    ):
+        """The store's message names what differs and how to fix it (#826)."""
+        from canvodpy.cli import run as run_module
+
+        def refuse(_args):
+            raise refusal("Group 'canopy_01' refuses the run's settings")
+
+        monkeypatch.setattr(run_module, "_main_impl", refuse)
+        result = runner.invoke(
+            main_app, ["run", "--site", "fangorn", "--start", "2025001"]
+        )
+
+        assert result.exit_code == 1
+        assert "Group 'canopy_01' refuses the run's settings" in result.output
         assert "Traceback" not in result.output
 
     def test_a_run_that_does_not_fit_in_memory_exits_with_the_message(

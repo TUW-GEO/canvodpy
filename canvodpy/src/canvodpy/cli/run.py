@@ -848,15 +848,10 @@ def run(
         dashboard_port=dashboard_port,
         dashboard_stop_at_end=dashboard_stop_at_end,
     )
-    from canvod.config.models import PreprocessingMismatchError
-    from canvod.store.prepare import (
-        EpochTimeSystemError,
-        GroupCoordinatesMismatchError,
-        GroupVariablesMismatchError,
-    )
     from canvodpy.orchestrator.discovery import DiscoveryError
     from canvodpy.orchestrator.distributed import DistributedRunError
     from canvodpy.orchestrator.memory_budget import MemoryBudgetError
+    from canvodpy.orchestrator.refusals import STORE_REFUSALS
 
     try:
         code = _main_impl(args)
@@ -869,14 +864,9 @@ def run(
             file=sys.stderr,
         )
         code = 1
-    except (
-        PreprocessingMismatchError,
-        GroupVariablesMismatchError,
-        GroupCoordinatesMismatchError,
-        EpochTimeSystemError,
-    ) as e:
-        # Every later day would be refused the same way: stop, and say
-        # what to change.
+    except STORE_REFUSALS as e:
+        # The store refused the run's settings: every later day would be
+        # refused the same way. Stop, and say what to change (#826).
         print(f"Error: {e}", file=sys.stderr)
         code = 1
     except DistributedRunError as e:

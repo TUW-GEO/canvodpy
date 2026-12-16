@@ -1357,6 +1357,8 @@ def _migrate_content_settings(
         console.print(f"  Set {field}: {value!r}")
     if not yes and not typer.confirm("Write the content settings?"):
         raise typer.Exit(1)
+    from canvod.store_metadata import ContentSettingsError
+
     try:
         snapshot_id = migrate_content_settings(
             path,
@@ -1367,7 +1369,7 @@ def _migrate_content_settings(
             command=command,
             set_option=set_option,
         )
-    except ValueError as exc:
+    except (ValueError, ContentSettingsError) as exc:
         console.print(f"[canvod.error]❌ {exc}[/canvod.error]")
         raise typer.Exit(1) from None
     console.print(
@@ -1739,6 +1741,8 @@ def amend(
 
     config = load_config()
     site_receivers = config.sites.sites[site].receivers
+    from canvod.store_metadata import ContentSettingsError
+
     try:
         snapshot_id = amend_metadata(
             path,
@@ -1751,7 +1755,7 @@ def amend(
                 for name in receivers
             },
         )
-    except ValueError as exc:
+    except (ValueError, ContentSettingsError) as exc:
         console.print(f"[canvod.error]❌ {exc}[/canvod.error]")
         raise typer.Exit(1) from None
     console.print(f"[canvod.ok]✓ Amended[/canvod.ok] (snapshot {snapshot_id[:12]})")
@@ -2324,9 +2328,11 @@ def _gnss_store_ids(site: str, config: CanvodConfig) -> None:
 
     vod, _ = _store_path(site, "vod")
     gnss, _ = _store_path(site, "gnss")
+    from canvod.store_metadata import ContentSettingsError
+
     try:
         done = gnss_store_ids_in_log_books(vod, gnss, who=_who(), config=config)
-    except ValueError as exc:
+    except (ValueError, ContentSettingsError) as exc:
         console.print(f"[canvod.warning]⚠ {exc}[/canvod.warning]")
         return
     if done:
@@ -2365,11 +2371,13 @@ def _follow_gnss_hash(site: str, stores: dict[str, Path], config: object) -> Non
 
     if not store_exists(stores["gnss"]):
         return
+    from canvod.store_metadata import ContentSettingsError
+
     try:
         followed = follow_gnss_content_hash(
             stores["vod"], stores["gnss"], who=_who(), config=config
         )
-    except ValueError as exc:
+    except (ValueError, ContentSettingsError) as exc:
         console.print(f"[canvod.error]❌ {exc}[/canvod.error]")
         raise typer.Exit(1) from None
     if followed:

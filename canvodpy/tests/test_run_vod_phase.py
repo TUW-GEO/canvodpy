@@ -21,6 +21,7 @@ from synthetic_days import RECEIVERS, site_data
 
 from canvod.store import MyIcechunkStore
 from canvod.store.day_blocks import load_group
+from canvod.store_metadata.layout import LayoutError
 from canvod.utils import testing
 
 pytestmark = pytest.mark.integration
@@ -314,6 +315,23 @@ def test_a_vod_unit_survives_a_dropped_connection(two_days, monkeypatch) -> None
     log_dir = Path(two_days.processing.logging.log_dir)
     retries = _log_events(log_dir, "store_op_retry")
     assert {(e["op"], e["first"]) for e in retries} == {("vod_unit", DAYS[0])}
+
+
+def test_a_vod_store_refusal_stops_the_run(two_days, monkeypatch) -> None:
+    # The VOD store refuses the unit's write because of the group's layout:
+    # every later unit would be refused the same way, so the run stops
+    # instead of logging vod_failed and going on (#826).
+    def refuse(*_args, **_kwargs):
+        msg = "the VOD group is not made of day blocks"
+        raise LayoutError(msg)
+
+    monkeypatch.setattr(MyIcechunkStore, "commit_vod_days", refuse)
+    site = _site()
+    with (
+        site.pipeline(n_workers=2) as pipeline,
+        pytest.raises(LayoutError, match="day blocks"),
+    ):
+        list(pipeline.run(*DAYS))
 
 
 def test_a_run_without_vod_writes_no_vod_store(two_days) -> None:

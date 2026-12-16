@@ -46,6 +46,7 @@ from canvodpy.orchestrator.file_worker import (
     preprocess_reference_with_hermite_aux_fanout,
     preprocess_with_hermite_aux,
 )
+from canvodpy.orchestrator.refusals import STORE_REFUSALS
 
 #: Log-book actions of a file a fork wrote, or the writer thread wrote.
 WRITTEN, OVERWRITTEN, SKIPPED = "written", "overwritten", "skipped"
@@ -244,6 +245,8 @@ def write_files_into_fork(fork: ForkSession, task: ForkTask) -> ForkResult:
                 sorted(group_parts, key=lambda part: part[0].name),
                 task.preprocessing,
             )
+        except STORE_REFUSALS:
+            raise  # every later file would be refused too (#826)
         except Exception as exc:
             log.exception("preprocessing_failed", date=task.date_key, group=group)
             result.failed.extend((group, f.name, repr(exc)) for f, _ in group_parts)
