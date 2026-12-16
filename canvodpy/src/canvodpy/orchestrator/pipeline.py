@@ -2640,8 +2640,15 @@ class PipelineOrchestrator:
                     days = self._replan_unit(days, submit_fork, batch_index)
                 if self._held_claim is not None:
                     # A distributed run commits only while it holds its
-                    # claim (ADR 0029); ClaimLostError drops the unit.
-                    self._held_claim.check()
+                    # claim (ADR 0029); ClaimLostError drops the unit. A
+                    # dropped connection while checking is retried here,
+                    # so it does not cost the unit's fork jobs.
+                    call_with_store_retries(
+                        self._held_claim.check,
+                        logger=self._logger,
+                        date=date_keys,
+                        op="check_claim",
+                    )
                 return days[0].processor._commit_forked_unit(
                     [(d.processor, d.planned, d.results) for d in days]
                 )

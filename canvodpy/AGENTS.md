@@ -59,7 +59,8 @@ other package is a library this one composes.
   Before each unit commit, `_write_forked_unit` checks the held claim
   (`HeldClaim.check`); a lost claim (`ClaimLostError`, deliberately not a
   `RuntimeError`, which would count as a failed day) drops the unit, and
-  any other way out of the unit releases the claim.
+  any other way out of the unit releases the claim, unless the heartbeat
+  found it lost.
 - The CLI lives here only; canvod-utils has no CLI code.
 - **Imports run one way** (#657): `api.py` → `vod_computer.py` →
   `orchestrator/vod_phase.py` → `vod_calculation.py`, and
