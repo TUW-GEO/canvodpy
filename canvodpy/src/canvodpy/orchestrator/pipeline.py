@@ -3236,7 +3236,12 @@ class PipelineOrchestrator:
                 if self._run is not None:
                     self._run.plan((work.group, date_key) for date_key in work.days)
                 if stored:
-                    held.check()
+                    call_with_store_retries(
+                        held.check,
+                        logger=self._logger,
+                        date=[d for d, _ in stored],
+                        op="check_claim",
+                    )
                     self._commit_skipped_files([d for d, _ in stored], holders)
                     for date_key, _ in stored:
                         self._finish_receiver_day(work.group, date_key, "skipped")
