@@ -677,8 +677,12 @@ def check(reference: Path | None, report: Path | None) -> int:
                 reports.append(text)
         seconds = time.perf_counter() - started
         print(f"Built and compared in {seconds:.0f} s", flush=True)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+    except BaseException:
+        # The run logs, settings and half-built stores are in ``work``; the
+        # error of a failed run names its log there.
+        print(f"Kept the work folder for inspection: {work}", flush=True)
+        raise
+    shutil.rmtree(work, ignore_errors=True)
     text = "\n\n".join(reports)
     if report is not None:
         report.write_text(text + "\n" if text else "", encoding="utf-8")
