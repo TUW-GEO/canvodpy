@@ -69,7 +69,10 @@ os.environ["CANVOD_CONFIG_DIR"] = "/path/to/config"
 
 `canvodpy run` exits with code 0 when every receiver-day is written or
 skipped, or when `--update-to-latest` finds nothing new, and with 1 when
-it stops, for example on an error in the options or the settings. When it finishes but a receiver-day failed, it names the
+it stops, for example on an error in the options or the settings, or
+when the store refuses the run's settings
+([which refusals stop a run](diagnostics.md#what-the-run-does-when-something-fails)).
+When it finishes but a receiver-day failed, it names the
 failed receiver-days and exits with 3;
 [What the run does when something fails](diagnostics.md#what-the-run-does-when-something-fails)
 lists the reasons. A receiver-day that is written though some of its

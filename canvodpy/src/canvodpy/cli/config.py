@@ -242,9 +242,11 @@ def _init_from_store(config_dir: Path, store: str, no_interactive: bool) -> None
         )
         raise typer.Exit(1)
 
+    from canvod.store_metadata import ContentSettingsError
+
     try:
         settings = settings_from_store(store)
-    except (ValueError, OSError) as e:
+    except (ValueError, ContentSettingsError, OSError) as e:
         console.print(f"[canvod.error]❌ {e}[/canvod.error]", highlight=False)
         raise typer.Exit(1) from e
 

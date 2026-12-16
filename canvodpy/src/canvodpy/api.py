@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 from canvod.utils.tools import removed, removed_argument
 from canvodpy.orchestrator.distributed import VodUnitDone
+from canvodpy.orchestrator.refusals import STORE_REFUSALS
 from canvodpy.orchestrator.resources import remove_no_effect_arguments
 from canvodpy.orchestrator.run_dates import check_run_dates
 from canvodpy.vod_computer import VodComputer
@@ -847,6 +848,8 @@ class Pipeline:
                             unit_days=len(days),
                             executor=self._orchestrator.worker_pool(),
                         )
+                    except STORE_REFUSALS:
+                        raise  # every later unit would be refused too (#826)
                     except Exception as exc:
                         # The days keep their GNSS data; the next run says
                         # which days have no VOD (vod-reconcile).

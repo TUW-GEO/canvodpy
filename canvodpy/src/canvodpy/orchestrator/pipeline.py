@@ -137,6 +137,7 @@ from canvodpy.orchestrator.processor import (
     _processing_progress,
     logbook_row_of,
 )
+from canvodpy.orchestrator.refusals import STORE_REFUSALS
 from canvodpy.orchestrator.resources import (
     MemoryMonitor,
     remove_no_effect_arguments,
@@ -2534,9 +2535,15 @@ class PipelineOrchestrator:
     def _fork_result(
         self, date_key: str, job: _ForkJob, fut: Future, batch_index: int
     ) -> ForkResult:
-        """The result of a fork job; a failed job lists all its files as failed."""
+        """The result of a fork job; a failed job lists all its files as failed.
+
+        A store refusal (:data:`~canvodpy.orchestrator.refusals.STORE_REFUSALS`)
+        is raised: it stops the run.
+        """
         try:
             return cast("ForkResult", fut.result())
+        except STORE_REFUSALS:
+            raise
         except Exception as exc:
             event = (
                 "worker_pool_broken"
@@ -3263,6 +3270,8 @@ class PipelineOrchestrator:
                     )
                 except ClaimLostError:
                     lost = True
+                except STORE_REFUSALS:
+                    raise  # stops the run; the claim is released below
                 except Exception as exc:
                     # The days keep their GNSS data; the run doesn't claim
                     # them again, and 'canvodpy vod-reconcile' finds them.

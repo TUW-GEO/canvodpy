@@ -131,8 +131,13 @@ PRECISE_ONLY_KEYS = tuple(
 RESOLVED_SIDS = "sids (resolved list)"
 
 
-class ContentSettingsError(ValueError):
-    """A run's settings don't fit the content settings of its store."""
+class ContentSettingsError(Exception):
+    """A run's settings don't fit the content settings of its store.
+
+    Deliberately not a ``ValueError``: a run stops on it instead of counting
+    the receiver-day as failed, because every later day would be refused
+    the same way (#826).
+    """
 
 
 class MissingContentSettingsError(ContentSettingsError):

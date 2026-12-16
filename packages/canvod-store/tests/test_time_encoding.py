@@ -14,6 +14,7 @@ from icechunk.xarray import to_icechunk
 
 from canvod.store.time_encoding import (
     TIME_UNITS,
+    TimeEncodingError,
     check_times_fit,
     prepare_times,
     with_time_units,
@@ -61,7 +62,7 @@ def test_new_group_stores_nanoseconds_so_any_sampling_appends(repo):
 def test_append_that_does_not_fit_an_existing_unit_is_refused(repo):
     # A group written before this fix: unit inferred from whole minutes.
     _write(repo, _ds("2025-01-01", 3, 60), prepare=False, mode="w")
-    with pytest.raises(ValueError, match="not whole minutes"):
+    with pytest.raises(TimeEncodingError, match="not whole minutes"):
         _write(repo, _ds("2025-01-03", 3, 30), append_dim="epoch")
     assert len(_epochs(repo)) == 3
 

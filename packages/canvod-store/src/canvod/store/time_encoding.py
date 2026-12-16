@@ -34,6 +34,15 @@ _UNIT_NS = {
 }
 
 
+class TimeEncodingError(Exception):
+    """New times that the unit a group stores its times in can't hold.
+
+    Deliberately not a ``ValueError``: a run stops on it instead of counting
+    the receiver-day as failed, because every later file of the group would
+    be refused the same way (#826).
+    """
+
+
 def time_encoding() -> dict[str, Any]:
     """Encoding of a datetime variable in a new group."""
     return {"units": TIME_UNITS, "dtype": "int64"}
@@ -74,7 +83,7 @@ def check_times_fit(ds: xr.Dataset, store: Any, group: str) -> None:
 
     Raises
     ------
-    ValueError
+    TimeEncodingError
         If a datetime variable of ``ds`` holds times that are not whole
         multiples of the unit of the stored variable.
     """
@@ -108,7 +117,7 @@ def check_times_fit(ds: xr.Dataset, store: Any, group: str) -> None:
                 "they would be written at wrong times. Write them to a new "
                 f"store (new stores use '{TIME_UNITS}')."
             )
-            raise ValueError(msg)
+            raise TimeEncodingError(msg)
 
 
 def prepare_times(ds: xr.Dataset, store: Any, group: str) -> xr.Dataset:

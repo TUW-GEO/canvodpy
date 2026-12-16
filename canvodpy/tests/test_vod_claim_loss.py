@@ -12,11 +12,13 @@ from collections import defaultdict
 from datetime import timedelta
 from types import SimpleNamespace
 
+import pytest
 import structlog
 from canvodpy.orchestrator.distributed import ClaimUnit, VodWork
 from canvodpy.orchestrator.pipeline import PipelineOrchestrator
 
 from canvod.store.claims import ClaimLostError
+from canvod.store_metadata.layout import LayoutError
 
 DAYS = ("2025001", "2025002")
 ANALYSIS = "fangorn_vs_jrrt"
@@ -121,4 +123,17 @@ def test_a_unit_that_keeps_its_claim_releases_it():
 
     assert [d.report for d in done] == ["report"]
     assert tried == set(DAYS)
+    assert held.released
+
+
+def test_a_store_refusal_releases_the_claim_and_stops_the_run():
+    held = Held()
+
+    def refused(analysis, days, check_claim):
+        raise LayoutError("the VOD group is not made of day blocks")
+
+    # Every later unit would be refused too (#826).
+    with pytest.raises(LayoutError, match="day blocks"):
+        _run(held, refused)
+
     assert held.released

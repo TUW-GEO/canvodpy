@@ -146,6 +146,29 @@ failed.
 
 Other errors stop the run:
 
+- **A store refusal**: from v2.0.0, a run stops at once when the store
+  refuses to write because the run's settings don't fit it, since every
+  later day would be refused the same way. `canvodpy run` prints the
+  store's message, which names what differs and how to fix it, and exits
+  with code 1; in Python, `Site.pipeline()` and the Airflow tasks raise
+  the error. A [distributed run](s3.md#distributed-runs) releases its
+  claim first. The refusals are:
+    - content settings that differ from the store's
+      ([Content settings](configuration.md#content-settings-fixed-for-each-store)), when the run starts or
+      just before a commit;
+    - preprocessing that differs from what the group's log book records;
+    - variables the group doesn't have, or missing some of the group's,
+      for example grid cells added or left out (`processing.preprocessing.grid_assignment`);
+    - other labels of a dimension, for example other SIDs;
+    - epochs that are not GPS time, or a group that doesn't say its time
+      scale;
+    - times the group's time unit can't hold;
+    - data sampled more often than a stored day's block allows;
+    - a write that doesn't fit the layout of a group's epoch axis, for
+      example day blocks into a group written by appending.
+
+  A file that can't be read, or a day that fails, still only fails that
+  file or day, as the table above says.
 - **`run_crashed`**: `canvodpy run` logs this event when an error ends
   the processing of a site. It names the step the run was in (`stage`,
   for example `pipeline_process` or `vod_store`) and the last day that
