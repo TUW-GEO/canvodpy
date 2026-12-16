@@ -4,6 +4,6 @@
 # file. A new reference moves `revision` and replaces SHA256SUMS
 # (docs/guides/reference-stores.md, "Changing the reference stores").
 dataset: nfb2021/canvodpy-reference-stores
-# The commit of the dataset with the stores built by canvodpy bcd4d58b
-# (#763) from the test data at c117554.
-revision: fc4b078fc378014f6728aa78037a77c3c8662263
+# The commit of the dataset with the stores built by canvodpy a0747096b
+# (machine name in the log book, #814) from the test data at c117554.
+revision: db04d4d74ac08d6c9dc52c62c64d7a51f28142f4
