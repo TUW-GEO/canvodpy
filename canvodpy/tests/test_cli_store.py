@@ -344,7 +344,9 @@ class TestStoreLog:
 
         assert result.exit_code == 1
         assert "No store at" in result.output
-        assert "just-files" in result.output
+        # The console wraps a long path at any character (under xdist the
+        # temporary folder's path is longer), so join the lines first.
+        assert "just-files" in result.output.replace("\n", "")
 
     @pytest.mark.parametrize("site_and_path", [True, False])
     def test_exactly_one_of_site_or_path(self, tmp_path, site_and_path):
