@@ -216,11 +216,7 @@ class Claims:
         if not self._free(tip):
             return None
         try:
-            snapshot_id = session.commit(
-                self._message(CLAIMED, group, days),
-                metadata=self._metadata(CLAIMED, group, days),
-                allow_empty=True,
-            )
+            snapshot_id = self._commit(session, CLAIMED, group, days)
         except icechunk.ConflictError:
             return None
         return HeldClaim(self, group, days, snapshot_id)
@@ -259,10 +255,8 @@ class Claims:
         *_, first = self._repo.ancestry(branch="main")
         try:
             self._repo.create_branch(branch, first.id)
-        except icechunk.IcechunkError:
-            # Another machine may have created it meanwhile.
-            if branch not in self._repo.list_branches():
-                raise
+        except icechunk.AlreadyExistsError:
+            pass  # another machine created it meanwhile
         return branch
 
     def _commit_held(self, held: HeldClaim, kind: str) -> str:
@@ -283,13 +277,23 @@ class Claims:
         if session.snapshot_id != held._snapshot_id:
             raise lost
         try:
-            return session.commit(
-                self._message(kind, held.group, held.days),
-                metadata=self._metadata(kind, held.group, held.days),
-                allow_empty=True,
-            )
+            return self._commit(session, kind, held.group, held.days)
         except icechunk.ConflictError as error:
             raise lost from error
+
+    def _commit(
+        self,
+        session: icechunk.Session,
+        kind: str,
+        group: str,
+        days: tuple[date, date],
+    ) -> str:
+        """An empty commit of ``kind`` on the claim branch; may conflict."""
+        return session.commit(
+            self._message(kind, group, days),
+            metadata=self._metadata(kind, group, days),
+            allow_empty=True,
+        )
 
     def _metadata(self, kind: str, group: str, days: tuple[date, date]) -> dict:
         return {

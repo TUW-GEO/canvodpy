@@ -103,8 +103,8 @@ in rows written before v1.1.0, which used the Hermite spline, and for
 angles the receiver computed, from SBF files; see
 [Interpolation methods](../auxiliary/interpolation.md#orbits)).
 In a group made of day blocks, it also records how many epochs of the file
-were stored (`epochs`). A row written by a distributed run carries the
-run's machine name (`machine_name`, see
+were stored (`epochs`). From v2.0.0, a row written by a distributed run
+carries the run's machine name (`machine_name`, see
 [ADR 0029](../../adr/0029-distributed-runs-claim-groups-in-the-store.md));
 it is empty in rows of other runs and in rows written before v2.0.0.
 Every other value in it is text, JSON, or a time.
