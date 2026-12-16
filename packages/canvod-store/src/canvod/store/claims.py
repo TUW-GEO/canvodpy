@@ -26,6 +26,7 @@ machine's commit, since the conflict is the answer.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -52,8 +53,12 @@ RELEASED = "released"
 _HELD = (CLAIMED, HEARTBEAT)
 
 
-class ClaimLostError(RuntimeError):
-    """Another machine took the claim over: the run must drop its unit."""
+class ClaimLostError(Exception):
+    """Another machine took the claim over: the run must drop its unit.
+
+    Not a ``RuntimeError``: runs count a ``RuntimeError`` of a commit as a
+    failed day, and a lost claim fails no day.
+    """
 
 
 def claim_branch(group: str) -> str:
@@ -138,6 +143,21 @@ class HeldClaim:
         self.days = days
         self._snapshot_id = snapshot_id
         self.released = False
+        # A heartbeat thread and the run's check before a commit share it.
+        self._lock = threading.Lock()
+
+    def check(self) -> None:
+        """Make sure the claim is still this machine's, before a data commit.
+
+        Raises
+        ------
+        ClaimLostError
+            If another machine took the claim over.
+        RuntimeError
+            If the claim was released.
+        """
+        with self._lock:
+            self._claims._check_held(self)
 
     def heartbeat(self) -> None:
         """Keep the claim alive.
@@ -149,7 +169,8 @@ class HeldClaim:
         RuntimeError
             If the claim was released: claim the group again instead.
         """
-        self._snapshot_id = self._claims._commit_held(self, HEARTBEAT)
+        with self._lock:
+            self._snapshot_id = self._claims._commit_held(self, HEARTBEAT)
 
     def release(self) -> None:
         """Free the group for other machines.
@@ -161,8 +182,9 @@ class HeldClaim:
         RuntimeError
             If the claim was released already.
         """
-        self._snapshot_id = self._claims._commit_held(self, RELEASED)
-        self.released = True
+        with self._lock:
+            self._snapshot_id = self._claims._commit_held(self, RELEASED)
+            self.released = True
 
 
 class Claims:
@@ -261,21 +283,35 @@ class Claims:
             pass  # another machine created it meanwhile
         return branch
 
-    def _commit_held(self, held: HeldClaim, kind: str) -> str:
-        """Commit ``kind`` on a held claim, conditional on its last commit."""
+    @staticmethod
+    def _refuse_released(held: HeldClaim) -> None:
         if held.released:
             msg = (
                 f"The claim on group '{held.group}' was released; "
                 "claim the group again."
             )
             raise RuntimeError(msg)
-        branch = claim_branch(held.group)
-        session = writable_session(self._repo, branch, self._location)
-        lost = ClaimLostError(
+
+    @staticmethod
+    def _lost(held: HeldClaim) -> ClaimLostError:
+        return ClaimLostError(
             f"The claim on group '{held.group}' "
             f"({held.days[0]} to {held.days[1]}) was taken over by another "
             "machine after a missed heartbeat; drop the unit and claim again."
         )
+
+    def _check_held(self, held: HeldClaim) -> None:
+        """Raise unless the claim branch's tip is the holder's last commit."""
+        self._refuse_released(held)
+        if self._repo.lookup_branch(claim_branch(held.group)) != held._snapshot_id:
+            raise self._lost(held)
+
+    def _commit_held(self, held: HeldClaim, kind: str) -> str:
+        """Commit ``kind`` on a held claim, conditional on its last commit."""
+        self._refuse_released(held)
+        branch = claim_branch(held.group)
+        session = writable_session(self._repo, branch, self._location)
+        lost = self._lost(held)
         if session.snapshot_id != held._snapshot_id:
             raise lost
         try:
