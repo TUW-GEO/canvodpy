@@ -3120,7 +3120,9 @@ class PipelineOrchestrator:
         heartbeat interval and asks again. It ends when no day of the range
         is open, except the days that failed on this machine, which it
         doesn't claim again (they are listed in ``failed_receiver_days``;
-        a failed VOD unit is yielded with its error).
+        a failed VOD unit is yielded with its error). With ``vod``, every
+        pass of the loop, also while it waits, reads the log books of both
+        stores to plan the open VOD days.
 
         Parameters
         ----------
@@ -3239,6 +3241,9 @@ class PipelineOrchestrator:
             return
         log.info("claimed", days=list(work.days))
         tried[work.group].update(work.days)
+        # Unlike a GNSS unit, a VOD unit has no stop hook: a claim the
+        # heartbeat finds lost stops the unit at its next commit, where
+        # check_claim raises. Until then the computation runs on.
         heartbeat = Heartbeat(held, heartbeat_interval, on_lost=lambda: None)
 
         def check_claim() -> None:
@@ -3269,14 +3274,16 @@ class PipelineOrchestrator:
             if not heartbeat.lost.is_set():
                 _release(held, log)
             raise
-        if lost or heartbeat.lost.is_set():
+        if lost:
             # The VOD is not committed; the days go back to the work order,
             # and the machine that took them over computes them.
             tried[work.group].difference_update(work.days)
             log.warning("claim_dropped")
-            if lost:
-                return
-        else:
+            return
+        # Lost only after the last commit (or after a failure): the unit is
+        # reported as it ended, and a failed unit's days are not claimed
+        # again by this machine. A lost claim is not released.
+        if not heartbeat.lost.is_set():
             _release(held, log)
         yield done
 

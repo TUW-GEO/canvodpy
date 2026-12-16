@@ -17,7 +17,7 @@ from datetime import timedelta
 from enum import Enum
 from pathlib import Path
 from types import TracebackType
-from typing import Any
+from typing import TYPE_CHECKING
 
 import structlog
 
@@ -25,6 +25,9 @@ from canvod.store import GnssResearchSite
 from canvod.store.claims import Claim, ClaimLostError, Claims, HeldClaim
 from canvod.store_metadata import store_exists
 from canvod.store_metadata.location import store_location
+
+if TYPE_CHECKING:
+    from canvodpy.orchestrator.vod_phase import VodUnitReport
 
 log = structlog.get_logger(__name__)
 
@@ -84,7 +87,7 @@ class VodWork:
 
     claims: Claims
     open_days: Callable[[Sequence[str]], Mapping[str, VodOpen]]
-    compute: Callable[[str, tuple[str, ...], Callable[[], None]], Any]
+    compute: Callable[[str, tuple[str, ...], Callable[[], None]], VodUnitReport]
 
 
 @dataclass(frozen=True)
@@ -93,7 +96,7 @@ class VodUnitDone:
 
     analysis: str
     days: tuple[str, ...]
-    report: Any = None
+    report: VodUnitReport | None = None
     error: Exception | None = None
 
 
