@@ -3275,8 +3275,9 @@ class PipelineOrchestrator:
                 _release(held, log)
             raise
         if lost:
-            # The VOD is not committed; the days go back to the work order,
-            # and the machine that took them over computes them.
+            # The unit's VOD data are not committed (empty day blocks may be);
+            # the days go back to the work order, and the machine that took
+            # them over computes them.
             tried[work.group].difference_update(work.days)
             log.warning("claim_dropped")
             return
