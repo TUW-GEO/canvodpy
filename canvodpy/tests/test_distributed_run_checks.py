@@ -94,3 +94,43 @@ def test_a_machine_name_in_a_live_claim_of_another_run_is_refused():
         refuse_machine_name_in_use(_claims(repo, "site-run-2"))
     assert "canopy_01" in str(error.value)
     assert "its own processing.storage.machine_name" in str(error.value)
+
+
+class _SiteOnS3:
+    """A site whose stores are on S3; only the paths are looked at."""
+
+    gnss_store_path = "s3://bucket/sites/fangorn/gnss"
+    vod_store_path = "s3://bucket/sites/fangorn/vod"
+
+
+def test_a_distributed_run_with_vod_refuses_a_vod_store_that_doesnt_exist(
+    monkeypatch,
+):
+    from canvodpy.orchestrator import distributed
+
+    monkeypatch.setattr(distributed, "store_exists", lambda path: False)
+
+    with pytest.raises(DistributedRunError, match="VOD store") as error:
+        distributed.open_vod_claims(
+            _SiteOnS3(),
+            machine_name="rivendell",
+            run_id="site-run-1",
+            stale_after=timedelta(minutes=15),
+        )
+    assert _SiteOnS3.vod_store_path in str(error.value)
+    assert "a run of one day on one machine, without --distributed" in str(error.value)
+
+
+def test_a_distributed_run_with_vod_refuses_a_vod_store_not_on_s3(tmp_path):
+    from canvodpy.orchestrator import distributed
+
+    class _LocalVod(_SiteOnS3):
+        vod_store_path = str(tmp_path / "vod")
+
+    with pytest.raises(DistributedRunError, match="the VOD store is"):
+        distributed.open_vod_claims(
+            _LocalVod(),
+            machine_name="rivendell",
+            run_id="site-run-1",
+            stale_after=timedelta(minutes=15),
+        )

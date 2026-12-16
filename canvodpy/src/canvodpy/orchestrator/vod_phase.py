@@ -420,7 +420,9 @@ class VodPhase:
     """The VOD phase of one site: units of days, in a worker pool.
 
     ``submit`` puts a call into the worker pool, as
-    ``concurrent.futures.Executor.submit`` does.
+    ``concurrent.futures.Executor.submit`` does. ``check_claim``, in a
+    distributed run, raises when this machine lost the claim on the
+    analysis (ADR 0029); it is called before each commit.
     """
 
     gnss_store: MyIcechunkStore
@@ -432,6 +434,11 @@ class VodPhase:
     store_radial_diff: bool
     submit: Callable[..., Future]
     log: Any = field(default_factory=lambda: structlog.get_logger(__name__))
+    check_claim: Callable[[], None] | None = None
+
+    def _check_claim(self) -> None:
+        if self.check_claim is not None:
+            self.check_claim()
 
     def run_unit(self, days: Sequence[np.datetime64]) -> VodUnitReport:
         """Compute the VOD of a unit's days for every pair; commit once.
@@ -485,6 +492,7 @@ class VodPhase:
         own: set[str] = set()
         if growth:
             t_growth = time.perf_counter()
+            self._check_claim()
             grown = vod_store.grow_day_blocks(
                 growth,
                 message=(
@@ -597,6 +605,7 @@ class VodPhase:
             report.written.setdefault(analysis, []).append(plan.day)
 
         t_commit = time.perf_counter()
+        self._check_claim()
         report.snapshot_id = vod_store.commit_vod_days(session, forks, writes)
         record_stage_timing(
             "vod_store",

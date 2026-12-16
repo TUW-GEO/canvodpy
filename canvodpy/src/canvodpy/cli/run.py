@@ -237,7 +237,8 @@ def _report_vod_unit(unit, reporter) -> int:
     reason. A failed VOD phase is said with the days it leaves without
     VOD; ``canvodpy vod-reconcile`` fills them later.
     """
-    days = sorted(unit.days)
+    # A VOD unit of a distributed run has its days in vod_days.
+    days = sorted(unit.vod_days or unit.days)
     if unit.vod_error is not None:
         reporter.log(
             f"  VOD {days[0]}..{days[-1]}: FAILED: {unit.vod_error} (the log "
@@ -466,14 +467,6 @@ def _process_days(
 
             # Resolve VOD analysis pairs for this site
             vod_analyses = site.vod_analyses if not args.no_vod else {}
-            if args.distributed and vod_analyses:
-                # The VOD of distributed runs comes with the claims of VOD
-                # groups (#817).
-                reporter.log(
-                    "  Distributed run: this machine stores GNSS data only; "
-                    "compute the VOD afterwards with 'canvodpy vod-reconcile'."
-                )
-                vod_analyses = {}
 
             # A first run whose new VOD store is missing settings is
             # refused before processing; the write would refuse every
@@ -693,9 +686,10 @@ def run(
             help=(
                 "Share the site's work with other machines that run the same "
                 "command on the same stores on S3: each machine claims one "
-                "receiver and unit of days at a time in the store, until no "
-                "day of the range is open. Needs processing.storage."
-                "machine_name, a different one on each machine."
+                "receiver, then one VOD analysis, and a unit of days at a "
+                "time in the store, until no day of the range is open. Needs "
+                "processing.storage.machine_name, a different one on each "
+                "machine, and stores that exist."
             ),
         ),
     ] = False,

@@ -43,7 +43,7 @@ from canvod.ops import preprocess_files
 from canvod.preflight import CanVODFilename
 from canvod.readers import MatchedDirs
 from canvod.store import GnssResearchSite
-from canvod.store.claims import Claims
+from canvod.store.claims import ClaimLostError, Claims
 from canvod.store.derived import StoreCommit
 from canvod.store.prepare import NO_POSITION_ATTR
 from canvod.store.store import _with_run_id
@@ -103,6 +103,9 @@ from canvodpy.orchestrator.distributed import (
     WAIT,
     ClaimUnit,
     Heartbeat,
+    VodOpen,
+    VodUnitDone,
+    VodWork,
     next_work,
 )
 from canvodpy.orchestrator.file_worker import (
@@ -3076,17 +3079,21 @@ class PipelineOrchestrator:
         *,
         claims: Claims,
         heartbeat_interval: timedelta,
-    ) -> Generator[dict[str, tuple[str, ...]]]:
+        vod: VodWork | None = None,
+    ) -> Generator[dict[str, tuple[str, ...]] | VodUnitDone]:
         """Store the days as one machine of a distributed run (ADR 0029).
 
         Finds the files of the range once, then repeats: asks the work
         order (:func:`~canvodpy.orchestrator.distributed.next_work`) for the
         next group and unit of its open days, claims it, stores it while a
-        heartbeat keeps the claim alive, and releases it. While every group
-        with open days is held by another machine, it waits a heartbeat
-        interval and asks again. It ends when no day of the range is open,
-        except the days that failed on this machine, which it doesn't
-        claim again (they are listed in ``failed_receiver_days``).
+        heartbeat keeps the claim alive, and releases it. GNSS groups come
+        first; with ``vod``, then the VOD analyses whose receivers are
+        stored for their open days. While every open group is held by
+        another machine, or VOD days wait for their inputs, it waits a
+        heartbeat interval and asks again. It ends when no day of the range
+        is open, except the days that failed on this machine, which it
+        doesn't claim again (they are listed in ``failed_receiver_days``;
+        a failed VOD unit is yielded with its error).
 
         Parameters
         ----------
@@ -3097,11 +3104,15 @@ class PipelineOrchestrator:
         heartbeat_interval
             How often a heartbeat is sent, and how long the run waits
             before it asks again.
+        vod
+            The VOD analyses' claims and steps; ``None`` when the run
+            computes no VOD.
 
         Yields
         ------
-        dict[str, tuple[str, ...]]
-            As :meth:`store_by_unit`, per stored unit of a claimed group.
+        dict[str, tuple[str, ...]] or VodUnitDone
+            As :meth:`store_by_unit`, per stored unit of a claimed GNSS
+            group; a :class:`VodUnitDone` per unit of a claimed analysis.
         """
         refuse_read_only(self.site.gnss_store_path)
         self._check_new_store_settings()
@@ -3123,17 +3134,31 @@ class PipelineOrchestrator:
             for group, day in groups.items():
                 by_group[group][date_key] = day
         tried: dict[str, set[str]] = defaultdict(set)
+        vod_days = sorted(date_key for date_key, _ in filtered_dates)
+        vod_tried: dict[str, set[str]] = defaultdict(set)
 
         while True:
             live = claims.live()
-            work = next_work(self._open_days(by_group, tried), live, self.unit_days)
+            gnss_open = self._open_days(by_group, tried)
+            work = next_work(gnss_open, live, self.unit_days)
+            vod_live = []
+            if vod is not None and not isinstance(work, ClaimUnit):
+                # The VOD log books are read only once no GNSS group is free.
+                vod_live = vod.claims.live()
+                work = next_work(
+                    gnss_open,
+                    live,
+                    self.unit_days,
+                    vod=self._vod_open(vod, vod_days, vod_tried),
+                    vod_claims=vod_live,
+                )
             if work is DONE:
                 self._logger.info("distributed_run_done")
                 return
             if work is WAIT:
                 held = [
                     (c.group, str(c.first_day), str(c.last_day), c.machine_name)
-                    for c in live
+                    for c in [*live, *vod_live]
                 ]
                 self._logger.info(
                     "claim_waiting",
@@ -3143,9 +3168,81 @@ class PipelineOrchestrator:
                 _time.sleep(heartbeat_interval.total_seconds())
                 continue
             assert isinstance(work, ClaimUnit)
+            if work.store == "vod":
+                assert vod is not None
+                yield from self._vod_claimed(work, vod, heartbeat_interval, vod_tried)
+                continue
             yield from self._store_claimed(
                 work, by_group[work.group], claims, heartbeat_interval, tried
             )
+
+    @staticmethod
+    def _vod_open(
+        vod: VodWork, days: list[str], tried: dict[str, set[str]]
+    ) -> dict[str, VodOpen]:
+        """Per analysis, its open days, without the days tried by this run."""
+        return {
+            analysis: replace(
+                open_,
+                ready=tuple(d for d in open_.ready if d not in tried[analysis]),
+            )
+            for analysis, open_ in vod.open_days(days).items()
+        }
+
+    def _vod_claimed(
+        self,
+        work: ClaimUnit,
+        vod: VodWork,
+        heartbeat_interval: timedelta,
+        tried: dict[str, set[str]],
+    ) -> Generator[VodUnitDone]:
+        """Claim an analysis's unit of days, compute its VOD, release the claim."""
+        span = (_date_of(work.days[0]), _date_of(work.days[-1]))
+        log = self._logger.bind(
+            analysis=work.group, first_day=work.days[0], last_day=work.days[-1]
+        )
+        held = vod.claims.claim(work.group, span)
+        if held is None:
+            log.info("claim_missed")
+            return
+        log.info("claimed", days=list(work.days))
+        tried[work.group].update(work.days)
+        heartbeat = Heartbeat(held, heartbeat_interval, on_lost=lambda: None)
+
+        def check_claim() -> None:
+            if heartbeat.lost.is_set():
+                msg = f"Another machine took the claim on {work.group} over."
+                raise ClaimLostError(msg)
+
+        done = VodUnitDone(work.group, work.days)
+        try:
+            with heartbeat:
+                try:
+                    done = replace(
+                        done, report=vod.compute(work.group, work.days, check_claim)
+                    )
+                except ClaimLostError:
+                    # The VOD is not committed; the days go back to the work
+                    # order, and the machine that took them over computes them.
+                    # (claim_dropped is logged below.)
+                    tried[work.group].difference_update(work.days)
+                    return
+                except Exception as exc:
+                    # The days keep their GNSS data; the run doesn't claim
+                    # them again, and 'canvodpy vod-reconcile' finds them.
+                    log.exception("vod_failed")
+                    done = replace(done, error=exc)
+        finally:
+            if heartbeat.lost.is_set():
+                log.warning("claim_dropped")
+            else:
+                try:
+                    held.release()
+                    log.info("claim_released")
+                except Exception:
+                    # The claim goes stale after the stale time instead.
+                    log.warning("claim_release_failed", exc_info=True)
+        yield done
 
     def _open_days(
         self,

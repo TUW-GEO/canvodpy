@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import contextvars
 import threading
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 from pathlib import Path
 from types import TracebackType
+from typing import Any
 
 import structlog
 
@@ -34,10 +35,66 @@ class DistributedRunError(ValueError):
 
 @dataclass(frozen=True)
 class ClaimUnit:
-    """A group and the unit of its open days (YYYYDOY, in order) to claim."""
+    """A group and the unit of its open days (YYYYDOY, in order) to claim.
+
+    ``store`` says which store the group is in: ``"gnss"`` for a receiver
+    group, ``"vod"`` for a VOD analysis.
+    """
 
     group: str
     days: tuple[str, ...]
+    store: str = "gnss"
+
+
+@dataclass(frozen=True)
+class VodOpen:
+    """The open days (YYYYDOY) of one VOD analysis in the run's range.
+
+    Attributes
+    ----------
+    inputs
+        The GNSS groups the analysis reads (canopy and reference).
+    ready
+        Days whose inputs are stored and whose VOD is still to compute.
+    missing
+        Days an input of which is not stored.
+    """
+
+    inputs: tuple[str, ...]
+    ready: tuple[str, ...] = ()
+    missing: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VodWork:
+    """What a distributed run needs to compute VOD (ADR 0029).
+
+    Attributes
+    ----------
+    claims
+        This machine's claims on the VOD store.
+    open_days
+        Per analysis, which of the given days (YYYYDOY) still need their
+        VOD (:meth:`canvodpy.vod_computer.VodComputer.open_days`).
+    compute
+        Computes and writes the VOD of an analysis on a unit of days; the
+        third argument raises when the claim was lost, and is called before
+        each commit. Returns what was done (a ``VodUnitReport``).
+    """
+
+    claims: Claims
+    open_days: Callable[[Sequence[str]], Mapping[str, VodOpen]]
+    compute: Callable[[str, tuple[str, ...], Callable[[], None]], Any]
+
+
+@dataclass(frozen=True)
+class VodUnitDone:
+    """A claimed unit of a VOD analysis, computed (or failed) by this machine."""
+
+    analysis: str
+    days: tuple[str, ...]
+    report: Any = None
+    error: Exception | None = None
 
 
 class _Signal(Enum):
@@ -45,7 +102,8 @@ class _Signal(Enum):
     DONE = "done"
 
 
-#: Every open group is held by another machine: check again later.
+#: Every open group is held by another machine, or VOD days wait for their
+#: inputs: check again later.
 WAIT = _Signal.WAIT
 #: No day of the run's range is open.
 DONE = _Signal.DONE
@@ -55,40 +113,79 @@ def next_work(
     open_days: Mapping[str, Iterable[str]],
     claims: Iterable[Claim],
     unit_days: int,
+    *,
+    vod: Mapping[str, VodOpen] | None = None,
+    vod_claims: Iterable[Claim] = (),
 ) -> ClaimUnit | _Signal:
     """What a machine claims next.
+
+    GNSS groups come first: of the groups no machine holds, the one with
+    the oldest open day. Then VOD analyses: of those no machine holds, the
+    one with the oldest day whose inputs are stored.
 
     Parameters
     ----------
     open_days
-        Per group, the days (YYYYDOY) of the run's range not stored yet.
+        Per GNSS group, the days (YYYYDOY) of the run's range not stored
+        yet.
     claims
-        The live claims of the store, of every machine.
+        The live claims of the GNSS store, of every machine.
     unit_days
         Days per unit (ADR 0021).
+    vod
+        Per VOD analysis, its open days; ``None`` when the run computes no
+        VOD.
+    vod_claims
+        The live claims of the VOD store, of every machine.
 
     Returns
     -------
     ClaimUnit, WAIT or DONE
-        Of the groups no machine holds, the one with the oldest open day,
-        with up to ``unit_days`` of its oldest open days; ``WAIT`` if every
-        group with open days is held; ``DONE`` if no day is open.
+        A group with up to ``unit_days`` of its oldest open days;
+        ``WAIT`` while open days are held by other machines, or VOD days
+        wait for inputs that are still open; ``DONE`` otherwise. A VOD day
+        whose inputs are neither stored nor open (no files, or failed on
+        this machine) gets no VOD and doesn't keep the run waiting.
     """
-    held = {claim.group for claim in claims}
-    open_groups = {group: sorted(days) for group, days in open_days.items()}
-    open_groups = {group: days for group, days in open_groups.items() if days}
-    if not open_groups:
-        return DONE
-    free = [
-        (days[0], group) for group, days in open_groups.items() if group not in held
-    ]
+    n = max(1, unit_days)
+    gnss_open = {group: sorted(set(days)) for group, days in open_days.items()}
+    gnss_open = {group: days for group, days in gnss_open.items() if days}
+    work = _oldest_free(gnss_open, {claim.group for claim in claims}, n)
+    if work is not None:
+        return work
+    waiting = bool(gnss_open)
+    if vod:
+        ready = {name: sorted(set(v.ready)) for name, v in vod.items()}
+        ready = {name: days for name, days in ready.items() if days}
+        work = _oldest_free(ready, {claim.group for claim in vod_claims}, n)
+        if work is not None:
+            return ClaimUnit(work.group, work.days, store="vod")
+        open_sets = {group: set(days) for group, days in gnss_open.items()}
+        waiting = (
+            waiting
+            or bool(ready)
+            or any(
+                day in open_sets.get(group, ())
+                for v in vod.values()
+                for day in v.missing
+                for group in v.inputs
+            )
+        )
+    return WAIT if waiting else DONE
+
+
+def _oldest_free(
+    open_days: Mapping[str, list[str]], held: set[str], unit_days: int
+) -> ClaimUnit | None:
+    """Of the groups not ``held``, the one with the oldest open day."""
+    free = [(days[0], group) for group, days in open_days.items() if group not in held]
     if not free:
-        return WAIT
+        return None
     _, group = min(free)
-    return ClaimUnit(group, tuple(open_groups[group][: max(1, unit_days)]))
+    return ClaimUnit(group, tuple(open_days[group][:unit_days]))
 
 
-def refuse_store_not_on_s3(store_path: Path | str) -> None:
+def refuse_store_not_on_s3(store_path: Path | str, kind: str = "GNSS") -> None:
     """Refuse a distributed run on a store that is not on S3.
 
     Raises
@@ -99,7 +196,7 @@ def refuse_store_not_on_s3(store_path: Path | str) -> None:
     """
     if store_location(store_path).local_path is not None:
         msg = (
-            f"A distributed run needs its stores on S3, but the GNSS store is "
+            f"A distributed run needs its stores on S3, but the {kind} store is "
             f"at {store_path}: on a local folder or a network mount, Icechunk "
             "can't tell when two machines commit at once, and one commit is "
             "lost. Set processing.storage.stores_root_dir to s3://bucket/prefix, "
@@ -191,6 +288,44 @@ def open_claims(
     claims = Claims(
         site.gnss_store.repo,
         location=site.gnss_store_path,
+        machine_name=machine_name,
+        run_id=run_id,
+        stale_after=stale_after,
+    )
+    refuse_machine_name_in_use(claims)
+    return claims
+
+
+def open_vod_claims(
+    site: GnssResearchSite,
+    *,
+    machine_name: str,
+    run_id: str,
+    stale_after: timedelta,
+) -> Claims:
+    """This machine's claims on the site's VOD store, after the start checks.
+
+    Called when the run computes VOD, after :func:`open_claims`.
+
+    Raises
+    ------
+    DistributedRunError
+        If the VOD store is not on S3 or doesn't exist yet, or if a live
+        claim carries this machine name under another run id.
+    """
+    refuse_store_not_on_s3(site.vod_store_path, "VOD")
+    if not store_exists(site.vod_store_path):
+        msg = (
+            f"The VOD store at {site.vod_store_path} doesn't exist yet, and "
+            "machines of a distributed run can't create it together. Create "
+            "it with a run of one day on one machine, without --distributed "
+            "(canvodpy run --site SITE --start DAY --end DAY), then start the "
+            "distributed runs."
+        )
+        raise DistributedRunError(msg)
+    claims = Claims(
+        site.vod_store.repo,
+        location=site.vod_store_path,
         machine_name=machine_name,
         run_id=run_id,
         stale_after=stale_after,

@@ -28,9 +28,11 @@ import sys
 import time
 from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from canvod.utils.tools import removed, removed_argument
+from canvodpy.orchestrator.distributed import VodUnitDone
 from canvodpy.orchestrator.resources import remove_no_effect_arguments
 from canvodpy.orchestrator.run_dates import check_run_dates
 from canvodpy.vod_computer import VodComputer
@@ -295,6 +297,9 @@ class RunUnit:
     vod_error
         Why the VOD phase failed, if it did. The days then have their GNSS
         data but no VOD; ``canvodpy vod-reconcile`` finds them.
+    vod_days
+        The days (YYYYDOY) of a VOD unit of a distributed run, which comes
+        with empty ``days``; empty otherwise.
     gnss_seconds, vod_seconds
         Wall time of the unit's GNSS phase (as the caller waited for it)
         and of its VOD phase.
@@ -303,6 +308,7 @@ class RunUnit:
     days: dict[str, tuple[str, ...]]
     vod: VodUnitReport | None = None
     vod_error: Exception | None = None
+    vod_days: tuple[str, ...] = ()
     gnss_seconds: float = 0.0
     vod_seconds: float = 0.0
 
@@ -734,18 +740,18 @@ class Pipeline:
             If the GNSS store, or the VOD store when VOD is computed, is
             read-only (names the reason and the command that clears it).
         DistributedRunError
-            If a distributed run can't start: the store is not on S3 or
-            doesn't exist yet, or a live claim carries this machine's name
-            under another run id.
-        ValueError
-            If a distributed pipeline is given ``vod_analyses``.
+            If a distributed run can't start: a store is not on S3 or
+            doesn't exist yet (the VOD store only when VOD is computed), or
+            a live claim carries this machine's name under another run id.
 
         Notes
         -----
         A distributed pipeline (``distributed=True``) stores the GNSS days
-        it claims, one receiver and unit of days at a time, until no day of
-        the range is open (``PipelineOrchestrator.store_distributed``); it
-        computes no VOD yet.
+        it claims, one receiver and unit of days at a time, then computes
+        the VOD of the analyses it claims, one analysis and unit of days at
+        a time, until no day of the range is open
+        (``PipelineOrchestrator.store_distributed``). A unit of VOD comes as
+        a :class:`RunUnit` with empty ``days`` and its days in ``vod_days``.
 
         Examples
         --------
@@ -762,22 +768,6 @@ class Pipeline:
             if dates is None:
                 return
             start, end = dates
-        if self.distributed:
-            # The VOD of distributed runs comes with the claims of VOD
-            # groups (#817).
-            if vod_analyses:
-                msg = (
-                    "A distributed run computes no VOD yet: leave out "
-                    "vod_analyses, and compute the VOD afterwards with "
-                    "site.vod or 'canvodpy vod-reconcile'."
-                )
-                raise ValueError(msg)
-            if vod_analyses is None and self.site.vod_analyses:
-                self.log.warning(
-                    "distributed_run_without_vod",
-                    analyses=list(self.site.vod_analyses),
-                )
-            vod_analyses = []
         analyses = list(
             self.site.vod_analyses if vod_analyses is None else vod_analyses
         )
@@ -790,7 +780,11 @@ class Pipeline:
         try:
             if self.distributed:
                 from canvod.utils.logging import get_run_id
-                from canvodpy.orchestrator.distributed import open_claims
+                from canvodpy.orchestrator.distributed import (
+                    VodWork,
+                    open_claims,
+                    open_vod_claims,
+                )
 
                 claims = open_claims(
                     self.site._site,
@@ -799,11 +793,32 @@ class Pipeline:
                     stale_after=self._storage.stale_after,
                     gnss_store_strategy=self._storage.gnss_store_strategy,
                 )
+                vod_work = None
+                if analyses:
+                    vod_work = VodWork(
+                        claims=open_vod_claims(
+                            self.site._site,
+                            machine_name=self._machine_name or "",
+                            run_id=get_run_id() or "",
+                            stale_after=self._storage.stale_after,
+                        ),
+                        open_days=partial(vod_computer.open_days, analyses=analyses),
+                        compute=lambda analysis, days, check_claim: (
+                            vod_computer.compute_days(
+                                [YYYYDOY.from_str(day).date for day in days],
+                                [analysis],
+                                unit_days=len(days),
+                                executor=self._orchestrator.worker_pool(),
+                                check_claim=check_claim,
+                            )
+                        ),
+                    )
                 units = self._orchestrator.store_distributed(
                     start,
                     end,
                     claims=claims,
                     heartbeat_interval=self._storage.heartbeat_interval,
+                    vod=vod_work,
                 )
             else:
                 units = self._orchestrator.store_by_unit(start_from=start, end_at=end)
@@ -812,6 +827,16 @@ class Pipeline:
                 days = next(units, None)
                 if days is None:
                     return
+                if isinstance(days, VodUnitDone):
+                    # A VOD unit of a distributed run, computed as claimed.
+                    yield RunUnit(
+                        days={},
+                        vod=days.report,
+                        vod_error=days.error,
+                        vod_days=days.days,
+                        vod_seconds=time.perf_counter() - t_gnss,
+                    )
+                    continue
                 unit = RunUnit(days=days, gnss_seconds=time.perf_counter() - t_gnss)
                 if analyses:
                     t_vod = time.perf_counter()
