@@ -3890,6 +3890,9 @@ class MyIcechunkStore:
             If the store was opened without settings.
         ValueError
             If ``days`` is shorter than :data:`MIN_MAINTENANCE_DAYS`.
+        icechunk.ConflictError
+            If runs still committed in between after :data:`CONFLICT_TRIES`
+            tries; expiry that loses to a run's commit is tried again.
         """
         self._require_settings()
         if days is None:
@@ -3904,14 +3907,32 @@ class MyIcechunkStore:
             f"(branch '{branch}') with cutoff {cutoff.isoformat()}"
         )
 
-        # Expire snapshots older than cutoff
         with commit_lock(self.store_path):
-            with self._refused_if_read_only():
-                expired_ids = self.repo.expire_snapshots(
-                    older_than=cutoff,
-                    delete_expired_branches=delete_expired_branches,
-                    delete_expired_tags=delete_expired_tags,
-                )
+            # Icechunk tries once and raises ConflictError when a run
+            # committed meanwhile (ops/expiration.rs, expire_v2_one_attempt,
+            # Icechunk 2.4.1); a new try expires from the new tip
+            for retry in range(CONFLICT_TRIES):
+                try:
+                    with self._refused_if_read_only():
+                        expired_ids = self.repo.expire_snapshots(
+                            older_than=cutoff,
+                            delete_expired_branches=delete_expired_branches,
+                            delete_expired_tags=delete_expired_tags,
+                        )
+                    break
+                except icechunk.ConflictError as err:
+                    if retry == CONFLICT_TRIES - 1:
+                        raise
+                    seconds = wait_after_conflict(retry + 1)
+                    self._logger.info(
+                        "expire_snapshots_conflict",
+                        attempt=retry + 1,
+                        waited_seconds=round(seconds, 1),
+                        error=str(err),
+                    )
+            else:
+                msg = "CONFLICT_TRIES must be at least 1"
+                raise AssertionError(msg)
 
         if expired_ids:
             self._logger.info(
