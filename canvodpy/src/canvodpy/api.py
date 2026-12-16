@@ -440,11 +440,11 @@ class Pipeline:
         proc = config.processing.params
         self.distributed = distributed
         self._storage = config.processing.storage
-        machine_name = None
+        self._machine_name: str | None = None
         if distributed:
             from canvodpy.orchestrator.distributed import check_machine_name
 
-            machine_name = check_machine_name(self._storage.machine_name)
+            self._machine_name = check_machine_name(self._storage.machine_name)
 
         # All params default to config values; explicit values override
         if keep_vars is None:
@@ -529,7 +529,7 @@ class Pipeline:
                 on_satellites_without_position=on_satellites_without_position,
                 config=config,
                 run=active_run,
-                machine_name=machine_name,
+                machine_name=self._machine_name,
             )
         except Exception:
             self._run.__exit__(*sys.exc_info())
@@ -716,11 +716,6 @@ class Pipeline:
         calculator : str, default "tau_omega"
             The registered VOD calculator.
 
-        A distributed pipeline (``distributed=True``) stores the GNSS days
-        it claims, one receiver and unit of days at a time, until no day of
-        the range is open (``PipelineOrchestrator.store_distributed``); it
-        computes no VOD yet.
-
         Yields
         ------
         RunUnit
@@ -742,6 +737,15 @@ class Pipeline:
             If a distributed run can't start: the store is not on S3 or
             doesn't exist yet, or a live claim carries this machine's name
             under another run id.
+        ValueError
+            If a distributed pipeline is given ``vod_analyses``.
+
+        Notes
+        -----
+        A distributed pipeline (``distributed=True``) stores the GNSS days
+        it claims, one receiver and unit of days at a time, until no day of
+        the range is open (``PipelineOrchestrator.store_distributed``); it
+        computes no VOD yet.
 
         Examples
         --------
@@ -758,14 +762,25 @@ class Pipeline:
             if dates is None:
                 return
             start, end = dates
+        if self.distributed:
+            # The VOD of distributed runs comes with the claims of VOD
+            # groups (#816).
+            if vod_analyses:
+                msg = (
+                    "A distributed run computes no VOD yet: leave out "
+                    "vod_analyses, and compute the VOD afterwards with "
+                    "site.vod or 'canvodpy vod-reconcile'."
+                )
+                raise ValueError(msg)
+            if vod_analyses is None and self.site.vod_analyses:
+                self.log.warning(
+                    "distributed_run_without_vod",
+                    analyses=list(self.site.vod_analyses),
+                )
+            vod_analyses = []
         analyses = list(
             self.site.vod_analyses if vod_analyses is None else vod_analyses
         )
-        if self.distributed and analyses:
-            # The VOD of distributed runs comes with the claims of VOD
-            # groups (#816).
-            self.log.info("distributed_run_without_vod", analyses=analyses)
-            analyses = []
         if analyses:
             # The GNSS phase refuses a read-only GNSS store before any file
             # is read; a read-only VOD store is refused here, before then.
@@ -779,7 +794,7 @@ class Pipeline:
 
                 claims = open_claims(
                     self.site._site,
-                    machine_name=self._storage.machine_name or "",
+                    machine_name=self._machine_name or "",
                     run_id=get_run_id() or "",
                     stale_after=self._storage.stale_after,
                     gnss_store_strategy=self._storage.gnss_store_strategy,

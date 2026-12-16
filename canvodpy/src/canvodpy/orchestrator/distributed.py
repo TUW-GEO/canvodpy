@@ -9,6 +9,7 @@ asks again, until no day of the run's range is open.
 
 from __future__ import annotations
 
+import contextvars
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -217,8 +218,12 @@ class Heartbeat:
         self._on_lost = on_lost
         self._stop = threading.Event()
         self.lost = threading.Event()
+        # In a copy of the caller's context, so its log has the run id.
         self._thread = threading.Thread(
-            target=self._beat, name="canvodpy-heartbeat", daemon=True
+            target=contextvars.copy_context().run,
+            args=(self._beat,),
+            name="canvodpy-heartbeat",
+            daemon=True,
         )
 
     def _beat(self) -> None:

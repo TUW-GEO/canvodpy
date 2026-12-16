@@ -3084,8 +3084,9 @@ class PipelineOrchestrator:
         next group and unit of its open days, claims it, stores it while a
         heartbeat keeps the claim alive, and releases it. While every group
         with open days is held by another machine, it waits a heartbeat
-        interval and asks again. It ends when no day of the range is open.
-        A day that failed on this machine is not claimed by it again.
+        interval and asks again. It ends when no day of the range is open,
+        except the days that failed on this machine, which it doesn't
+        claim again (they are listed in ``failed_receiver_days``).
 
         Parameters
         ----------
@@ -3124,16 +3125,15 @@ class PipelineOrchestrator:
         tried: dict[str, set[str]] = defaultdict(set)
 
         while True:
-            work = next_work(
-                self._open_days(by_group, tried), claims.live(), self.unit_days
-            )
+            live = claims.live()
+            work = next_work(self._open_days(by_group, tried), live, self.unit_days)
             if work is DONE:
                 self._logger.info("distributed_run_done")
                 return
             if work is WAIT:
                 held = [
                     (c.group, str(c.first_day), str(c.last_day), c.machine_name)
-                    for c in claims.live()
+                    for c in live
                 ]
                 self._logger.info(
                     "claim_waiting",
@@ -3216,8 +3216,13 @@ class PipelineOrchestrator:
             if heartbeat.lost.is_set():
                 log.warning("claim_dropped")
             else:
-                held.release()
-                log.info("claim_released")
+                try:
+                    held.release()
+                    log.info("claim_released")
+                except Exception:
+                    # The claim goes stale after the stale time instead;
+                    # the days it stored stay stored.
+                    log.warning("claim_release_failed", exc_info=True)
 
     def _units_stored(
         self,
