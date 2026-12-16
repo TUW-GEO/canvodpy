@@ -12,6 +12,7 @@ guide).
 | `manager.py` | `GnssResearchSite`: a site's observation and VOD stores |
 | `viewer.py` | `IcechunkStoreViewer`: inspection and summaries |
 | `comparison.py` | `compare_stores`, `StoreComparison`: compare two stores with `xarray.testing` within fixed, science-based tolerances; every attribute except `VOLATILE_ATTRIBUTES` must match (spec #318) |
+| `claims.py` | Claims of distributed runs (ADR 0029): `Claims` (claim, heartbeat, release), `live_claims`, the claim branches `claims/<group>` |
 | `derived.py` | `DerivedStoreUpdater`, `StoreCommit`: the contract of derived-store updater plugins (ADR 0028); canvodpy calls them, this package never does |
 | `zarr_concurrency.py` | Zarr async concurrency cap (shared or network mounts) |
 
@@ -65,7 +66,17 @@ Background: `docs/packages/store/overview.md`,
   conditional writes take the lock's place. A network mount has one
   writing machine: icechunk on a file system cannot detect two commits at
   once and one is lost without an error. Inside one run, parallel writes
-  go through fork/merge into one session and one commit.
+  go through fork/merge into one session and one commit. Claim commits
+  (`claims.py`) are the one exception: empty commits on a claim branch,
+  never rebased, since the conflict decides who holds the claim.
+- **Claim branches** (`claims/<group>`, ADR 0029) are never deleted:
+  `cleanup_stale_branches` and `delete_branch` leave them alone, and
+  expiry refuses `delete_expired_branches` on a store that has them.
+  Their prefix must never match a temporary-branch pattern.
+- **Log-book rows** get `machine_name` from the context
+  (`canvod.utils.logging.set_machine_name`, "" outside a distributed
+  run); threads that write rows run in a copy of the caller's context
+  (`contextvars.copy_context().run`).
 - **Forked day-block writes** (ADR 0016): a fork writes only the epoch
   chunks it owns. Of two forks that wrote one chunk, the one merged last
   replaces the chunk whole and the other's data are lost without an

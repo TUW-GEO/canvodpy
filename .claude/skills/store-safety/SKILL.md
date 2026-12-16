@@ -54,7 +54,7 @@ just store-ops <site> [gnss|vod]      # operations log (expiry, GC, resets)
 |---|---|
 | Bad commit on `main` | Find the last good snapshot in the history; the user decides; then `repo.reset_branch("main", <snapshot>)`. Snapshots stay until garbage collection |
 | Need the old state alongside | Branch from the old snapshot instead of resetting |
-| Failed rechunk left branches | `MyIcechunkStore.cleanup_stale_branches` |
+| Failed rechunk left branches | `MyIcechunkStore.cleanup_stale_branches` (never deletes a claim branch) |
 
 ## Maintenance (expiry, garbage collection, manifest compaction)
 
@@ -68,3 +68,11 @@ write, on any machine (ADR 0026): it keeps at least 7 days
 (`MIN_MAINTENANCE_DAYS`), and one store's maintenance runs from one
 machine at a time. Details in
 `docs/packages/store/icechunk.md`.
+
+**Claim branches** (`claims/<group>`, ADR 0029) hold the claims of
+distributed runs; `canvodpy store claims <site>` lists the live ones.
+Never delete, reset or write to one by hand: a run that still holds the
+claim would lose it without noticing. Branch clean-up and
+`delete_branch` leave them alone, and expiry refuses
+`delete_expired_branches` on a store that has them; expiry without it
+keeps each claim's tip and removes only its older commits.

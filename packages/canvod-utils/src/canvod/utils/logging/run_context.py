@@ -83,3 +83,38 @@ def process_run_id() -> str | None:
     everything else uses :func:`get_run_id`.
     """
     return _process_run_id
+
+
+#: The machine name of a distributed run (ADR 0029), set by the user; None
+#: for runs that are not distributed. Never filled in from the host name.
+MACHINE_NAME: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "MACHINE_NAME", default=None
+)
+
+
+def get_machine_name() -> str | None:
+    """Return the machine name of the distributed run in this context, if any."""
+    return MACHINE_NAME.get()
+
+
+def set_machine_name(machine_name: str) -> contextvars.Token:
+    """Bind the machine name of a distributed run to the current context.
+
+    Log-book rows written in this context carry it.
+
+    Parameters
+    ----------
+    machine_name : str
+        The machine name the user set for distributed runs.
+
+    Returns
+    -------
+    contextvars.Token
+        Token used to restore the previous value via ``reset_machine_name``.
+    """
+    return MACHINE_NAME.set(machine_name)
+
+
+def reset_machine_name(token: contextvars.Token) -> None:
+    """Reset MACHINE_NAME to its previous value."""
+    MACHINE_NAME.reset(token)

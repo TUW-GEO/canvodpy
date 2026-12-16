@@ -103,7 +103,11 @@ in rows written before v1.1.0, which used the Hermite spline, and for
 angles the receiver computed, from SBF files; see
 [Interpolation methods](../auxiliary/interpolation.md#orbits)).
 In a group made of day blocks, it also records how many epochs of the file
-were stored (`epochs`). Every other value in it is text, JSON, or a time.
+were stored (`epochs`). From v2.0.0, a row written by a distributed run
+carries the run's machine name (`machine_name`, see
+[ADR 0029](../../adr/0029-distributed-runs-claim-groups-in-the-store.md));
+it is empty in rows of other runs and in rows written before v2.0.0.
+Every other value in it is text, JSON, or a time.
 
 A store holds no absolute local path, so a store you share doesn't carry
 the user name and folders of the computer that wrote it. The log book of
@@ -513,7 +517,7 @@ same; a refused write raises `StoreReadOnlyError`.
 
 ## Command line
 
-`canvodpy store` shows the stores of a configured site; with `--path`, `store info`, `store log` and `store interact` also open a store outside the settings, without a settings file:
+`canvodpy store` shows the stores of a configured site; with `--path`, `store info`, `store log`, `store claims` and `store interact` also open a store outside the settings, without a settings file:
 
 ```bash
 canvodpy store list                                 # GNSS and VOD store paths of every site
@@ -527,6 +531,7 @@ canvodpy store interact --path /data/copy/gnss      # the store, without setting
 canvodpy store log ExampleSite --svg history.svg    # commit graph as an SVG file
 canvodpy store log ExampleSite --plain              # commit graph without colors, for files and CI logs
 canvodpy store maintain ExampleSite                 # what expiry and garbage collection would delete
+canvodpy store claims ExampleSite                   # live claims of distributed runs: group, days, machine, run
 canvodpy store read-only ExampleSite --reason "..."  # refuse every write to the store (--clear allows them again)
 canvodpy store migrate ExampleSite                  # move the site's stores from an older canVODpy to the current form
 ```
@@ -551,6 +556,15 @@ garbage collection keep at least 7 days of history, longer than a run
 writes before it commits, and canVODpy tries a rewrite of the manifests
 again when a run's commit came first. Run the maintenance of one store
 from one machine at a time. See [ADR 0026](../../adr/0026-concurrent-runs.md).
+
+A store that distributed runs write has one claim branch per group,
+`claims/<group>` ([ADR 0029](../../adr/0029-distributed-runs-claim-groups-in-the-store.md)).
+Its commits hold no data: each says which machine claimed the group for
+which days, and when its last heartbeat was. Maintenance never deletes a
+claim branch. Expiry removes its older commits like any other history
+and keeps its last commit, and canVODpy refuses to delete expired
+branches on a store with claim branches, since a claim released before
+the cutoff would go with them.
 
 ## Grids and analysis results
 

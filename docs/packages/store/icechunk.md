@@ -128,6 +128,9 @@ such as the 8 characters `store.plot_commit_graph()` shows, is accepted.
 A snapshot stays readable until it's expired. `canvodpy store maintain`
 expires old snapshots and collects garbage; without `--execute`, it only
 reports what it would delete.
+It keeps the latest commit of every claim branch (`claims/<group>`) and
+never deletes one; see
+[ADR 0029](../../adr/0029-distributed-runs-claim-groups-in-the-store.md).
 
 ## File hash
 
