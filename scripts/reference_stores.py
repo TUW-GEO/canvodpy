@@ -67,6 +67,7 @@ import argparse
 import getpass
 import hashlib
 import json
+import os
 import platform
 import re
 import shutil
@@ -77,6 +78,7 @@ import tempfile
 import time
 import zipfile
 from compression import zstd
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -414,10 +416,35 @@ def build(out: Path, names: list[str]) -> None:
         if unknown:
             raise SystemExit(f"No such profile: {', '.join(unknown)}")
         chosen = [p for p in chosen if p.name in names]
-    for profile in chosen:
-        seconds = build_profile(profile, out / profile.name)
+    for profile, seconds in build_profiles(chosen, out):
         mark_read_only(profile, out / profile.name)
         print(f"{profile.name}: built in {seconds:.0f} s into {out / profile.name}")
+
+
+def build_profiles(chosen: list[Path], out: Path) -> list[tuple[Path, float]]:
+    """Build the profiles side by side, each into ``out/<profile>``.
+
+    A run uses about one core, so the profiles run at the same time, at
+    most one per core. Each profile has its own folder, stores and
+    settings. Returns each profile with the seconds its build took, in the
+    order of ``chosen``; the first failed build stops the rest from
+    starting and ends the script.
+    """
+    workers = max(1, min(len(chosen), os.cpu_count() or 1))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [
+            pool.submit(build_profile, profile, out / profile.name)
+            for profile in chosen
+        ]
+        try:
+            return [
+                (profile, future.result())
+                for profile, future in zip(chosen, futures, strict=True)
+            ]
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
 
 
 def mark_read_only(profile: Path, folder: Path) -> None:
@@ -639,16 +666,17 @@ def check(reference: Path | None, report: Path | None) -> int:
     try:
         reference = reference_folder(reference, work)
         require_profiles(reference)
+        started = time.perf_counter()
+        for profile, seconds in build_profiles(profiles(), work):
+            print(f"{profile.name}: built in {seconds:.0f} s", flush=True)
         for profile in profiles():
-            started = time.perf_counter()
-            build_profile(profile, work / profile.name)
             text = compare_profile(
                 profile, reference / profile.name, work / profile.name
             )
-            seconds = time.perf_counter() - started
-            print(f"{profile.name}: checked in {seconds:.0f} s", flush=True)
             if text:
                 reports.append(text)
+        seconds = time.perf_counter() - started
+        print(f"Built and compared in {seconds:.0f} s", flush=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     text = "\n\n".join(reports)
