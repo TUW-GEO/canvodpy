@@ -427,8 +427,8 @@ def build_profiles(chosen: list[Path], out: Path) -> list[tuple[Path, float]]:
     A run uses about one core, so the profiles run at the same time, at
     most one per core. Each profile has its own folder, stores and
     settings. Returns each profile with the seconds its build took, in the
-    order of ``chosen``; the first failed build stops the rest from
-    starting and ends the script.
+    order of ``chosen``. The first failed build stops the builds that have
+    not started; the script ends once the running ones have finished.
     """
     workers = max(1, min(len(chosen), os.cpu_count() or 1))
     with ThreadPoolExecutor(max_workers=workers) as pool:
