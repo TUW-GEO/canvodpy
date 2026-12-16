@@ -56,6 +56,10 @@ other package is a library this one composes.
   `_process_multi_day_batches` as every run. The machine name reaches
   worker processes through their initializer
   (`_worker_init_with_run_id`), as the run id does.
+  Before each unit commit, `_write_forked_unit` checks the held claim
+  (`HeldClaim.check`); a lost claim (`ClaimLostError`, deliberately not a
+  `RuntimeError`, which would count as a failed day) drops the unit, and
+  any other way out of the unit releases the claim.
 - The CLI lives here only; canvod-utils has no CLI code.
 - **Imports run one way** (#657): `api.py` → `vod_computer.py` →
   `orchestrator/vod_phase.py` → `vod_calculation.py`, and
