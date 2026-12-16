@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import date
 from pathlib import Path
 from textwrap import dedent
@@ -555,6 +556,8 @@ class TestDownload:
         assert result == tmp_path / "igs_satellite_metadata.snx"
         assert result.read_text() == MINI_SNX
         assert [p.name for p in tmp_path.iterdir()] == [result.name]
+        if os.name == "posix":
+            assert result.stat().st_mode & 0o777 == 0o644
 
     def test_failed_download_keeps_old_copy(self, tmp_path, monkeypatch):
         old = tmp_path / "igs_satellite_metadata.snx"

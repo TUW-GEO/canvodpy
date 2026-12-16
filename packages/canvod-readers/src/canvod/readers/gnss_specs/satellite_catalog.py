@@ -409,7 +409,9 @@ class SatelliteCatalog:
 
         The file is written to a temporary name in *target_dir* and then
         renamed, so processes that start together and download at the same
-        time never read a half-written catalog.
+        time never read a half-written catalog. On Windows the rename fails
+        while another process has the catalog open; that process then keeps
+        its old copy, as after any failed download.
         """
         import os
         import tempfile
@@ -425,6 +427,9 @@ class SatelliteCatalog:
             os.close(fd)
             part = Path(name)
             urllib.request.urlretrieve(url, part)
+            # mkstemp makes the file readable by its owner only; the catalog
+            # may sit in a folder other users read too.
+            part.chmod(0o644)
             os.replace(part, target)
             _log.info("satellite_catalog_downloaded", target=str(target))
             return target
