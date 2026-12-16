@@ -657,7 +657,7 @@ Distributed runs: how often a machine tells the store it is still working on the
 
 #### `processing.storage.stale_after_minutes` {#processing-storage-stale_after_minutes}
 
-Distributed runs: a claim without word from its machine for longer than this, in minutes, counts as left behind, and another machine takes the work over. Must be longer than the heartbeat interval. The machines' clocks must agree within a few minutes (NTP).
+Distributed runs: a claim without word from its machine for longer than this, in minutes, counts as left behind, and another machine takes the work over. Must be longer than the heartbeat interval; several times longer, so that one missed heartbeat doesn't lose a claim. Use the same value on every machine of a run. The machines' clocks must agree within a few minutes (NTP).
 
 - Type: whole number
 - Limits: > 0

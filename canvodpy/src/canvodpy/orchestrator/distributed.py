@@ -242,8 +242,8 @@ class Heartbeat:
                 return
             except Exception:
                 # A failed heartbeat (e.g. the network) is tried again at
-                # the next interval; the claim is stale only after
-                # several missed ones.
+                # the next interval; the claim is stale only once the stale
+                # time has passed without one.
                 log.warning("heartbeat_failed", group=self._held.group, exc_info=True)
 
     def __enter__(self) -> Heartbeat:
