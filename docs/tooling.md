@@ -186,10 +186,9 @@ canVODpy uses a modern Python toolchain built almost entirely on the [Astral](ht
 === "pytest: testing"
 
     ```bash
-    uv run pytest                        # All tests
-    uv run pytest --cov=canvod           # With coverage
-    uv run pytest -m "not integration"   # Skip integration tests
-    uv run pytest packages/canvod-readers/tests/
+    uv run pytest -n auto --dist worksteal   # All tests, on every core
+    uv run pytest -m "not integration" -n auto --dist worksteal
+    uv run pytest packages/canvod-readers/tests/test_rinex_v3_05_stripped.py   # One test file
     ```
 
     Integration tests are marked `@pytest.mark.integration`. They are **not**

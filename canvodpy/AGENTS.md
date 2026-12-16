@@ -84,5 +84,8 @@ before renaming anything here.
 just test-package canvodpy
 ```
 
+The recipe runs the tests on every core, as CI does; don't run the whole
+package with a bare `uv run pytest`.
+
 `tests/test_package_boundaries.py` keeps lower packages from importing
 `canvodpy`.
