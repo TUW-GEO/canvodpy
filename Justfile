@@ -177,10 +177,10 @@ check: check-lint check-format check-types check-agent-docs
 # Testing (All Packages)
 # ============================================================================
 
-# run tests for all packages
+# run tests for all packages, on every core (as CI)
 [group('tests')]
 test:
-    uv run pytest
+    uv run pytest -n auto --dist worksteal
 
 # fuzz one reader for SECONDS: rinex3, rinex2, nav, nmea, sbf or filename
 # (Linux x86_64 only; crashes land in .fuzz/)
@@ -232,28 +232,28 @@ test-network:
 # run tests for all supported Python versions
 [group('tests')]
 testall:
-    uv run --python=3.14 pytest
+    uv run --python=3.14 pytest -n auto --dist worksteal
 
 # run tests per package to avoid namespace collisions (for CI)
 [group('tests')]
 test-all-packages:
     @echo "Running tests per package to avoid namespace collisions..."
-    uv run pytest canvodpy/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-auxiliary/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-config/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-readers/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-store/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-grids/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-viz/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-preflight/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-vod/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-ops/tests/ --verbose --color=yes
-    uv run pytest packages/canvod-store-metadata/tests/ --verbose --color=yes
+    uv run pytest canvodpy/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-auxiliary/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-config/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-readers/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-store/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-grids/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-viz/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-preflight/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-vod/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-ops/tests/ -n auto --dist worksteal --verbose --color=yes
+    uv run pytest packages/canvod-store-metadata/tests/ -n auto --dist worksteal --verbose --color=yes
 
 # run tests with coverage report
 [group('tests')]
 test-coverage:
-    uv run pytest
+    uv run pytest -n auto --dist worksteal
 
 # run all formatting, linting, and testing commands
 [group('tests')]
@@ -261,7 +261,7 @@ ci PYTHON="3.14":
     uv run --python={{ PYTHON }} ruff format .
     uv run --python={{ PYTHON }} ruff check . --fix
     uv run --python={{ PYTHON }} ty check .
-    uv run --python={{ PYTHON }} pytest
+    uv run --python={{ PYTHON }} pytest -n auto --dist worksteal
 
 # ============================================================================
 # Configuration
@@ -461,7 +461,7 @@ metadata-extract-env STORE_PATH OUTPUT_DIR:
 # run canvod-store-metadata tests
 [group('stores')]
 metadata-test:
-    uv run pytest packages/canvod-store-metadata/tests/ -v
+    uv run pytest packages/canvod-store-metadata/tests/ -n auto --dist worksteal -v
 
 # ============================================================================
 # Utilities
@@ -644,7 +644,7 @@ check-package PACKAGE:
 # run tests for a specific package, e.g. canvod-readers (canvodpy: the umbrella package)
 [group('tests')]
 test-package PACKAGE:
-    cd {{ if PACKAGE == "canvodpy" { "canvodpy" } else { "packages/" + PACKAGE } }} && uv run pytest
+    cd {{ if PACKAGE == "canvodpy" { "canvodpy" } else { "packages/" + PACKAGE } }} && uv run pytest -n auto --dist worksteal
 
 # build a specific package
 [group('build and release')]

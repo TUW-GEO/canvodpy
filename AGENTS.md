@@ -152,11 +152,11 @@ just sync                             # all packages, one .venv, git hooks
 just agent-skills                     # the agent workflow plugin (Claude Code)
 uv sync --group filemap               # plus canvod-filemap (naming recipes)
 just check                            # ruff lint + format, ty, agent docs
-just test-fast                        # tests without the integration marker
+just test-fast                        # tests without the integration marker, on every core
 just test-network                     # tests that reach the download servers (never in CI)
 just fuzz sbf 600                     # fuzz one reader for 600 s (Linux x86_64; fuzz/)
-just test                             # all tests
-just test-package canvod-readers      # one package
+just test                             # all tests, on every core (as CI)
+just test-package canvod-readers      # one package, on every core
 just docs                             # preview the docs site
 just docs-lint                        # language check of the docs (Vale)
 just docs-lint-changed                # Vale on the pages changed since origin/main
@@ -186,6 +186,12 @@ vulnerabilities (`just audit`; `.github/workflows/dependency_audit.yml`);
 `.github/workflows/publish_pypi.yml` runs the same check before every
 upload. A pull request that changes behavior without docs to match is
 declined (`CODING_STANDARDS.md`).
+
+Run tests through these recipes, never a bare `uv run pytest` over a
+whole package or the repository: the recipes spread the tests over every
+core (pytest-xdist, `-n auto --dist worksteal`), as CI does; a serial
+run of all tests takes many times as long. Run single test files directly
+(`uv run pytest <file>`) while working on them.
 
 ## Finding code: the code graph
 
