@@ -111,7 +111,13 @@ def command_overview(root: Any, width: int = 100) -> str:
     column = max(len(name) for name, _ in rows) + 2
     lines = []
     for name, params in rows:
-        wrapped = textwrap.wrap(" ".join(params), width=max(width - column, 20)) or [""]
+        # An option name is never split at its hyphens.
+        wrapped = textwrap.wrap(
+            " ".join(params),
+            width=max(width - column, 20),
+            break_on_hyphens=False,
+            break_long_words=False,
+        ) or [""]
         lines.append(f"{name:<{column}}{wrapped[0]}".rstrip())
         lines += [f"{'':<{column}}{line}" for line in wrapped[1:]]
     return "\n".join(lines)

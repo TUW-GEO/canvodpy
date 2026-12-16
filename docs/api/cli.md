@@ -62,6 +62,7 @@ $ canvodpy run [OPTIONS]
 * `--end <str>`: End date in YYYYDOY format, for example 2025007. If omitted, processes up to today.
 * `--update-to-latest`: Process the days from the last stored day up to the latest day with files, instead of --start and --end. Starts on the earliest last stored day among the receivers with new files (after that day, or on it but not stored yet), so a retired receiver doesn't hold it back.
 * `--no-vod / --vod`: Skip the VOD calculation: only write the observations to the GNSS store.  [default: vod]
+* `--distributed`: Share the site's work with other machines that run the same command on the same stores on S3: each machine claims one receiver and unit of days at a time in the store, until no day of the range is open. Needs processing.storage.machine_name, a different one on each machine.
 * `--label <str>`: Free-text label of the run, stored in the run history, for example to group the repetitions of a benchmark.
 * `--dry-run / --no-dry-run`: Preview processing plan without executing.  [default: no-dry-run]
 * `--workers <int>`: Number of worker processes. Default: from the resource settings in canvod-settings.yaml.
@@ -402,6 +403,9 @@ $ canvodpy store log [OPTIONS] [site]
 ### `canvodpy store claims`
 
 Show the live claims of distributed runs: which machine works on which group.
+
+A claim is live until it is stale_after_minutes without a heartbeat,
+from the settings of a site; with --path, 15 minutes.
 
 **Usage**:
 

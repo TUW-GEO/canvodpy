@@ -272,6 +272,18 @@ processing:
     # https://canvodpy.eu/guides/settings/#processing-storage-gnss_store_strategy
     gnss_store_strategy: skip
 
+    # Distributed runs (canvodpy run --distributed): several machines share
+    # a site's work on one store on S3. Each machine sets its own name; it
+    # shows in the store, so canvodpy never takes the computer's name.
+    # https://canvodpy.eu/guides/settings/#processing-storage-machine_name
+    # machine_name: rivendell
+    # How often a machine says it is still working on its claim (seconds),
+    # and after how long without a word another machine takes over (minutes).
+    # https://canvodpy.eu/guides/settings/#processing-storage-heartbeat_interval_seconds
+    # heartbeat_interval_seconds: 60
+    # https://canvodpy.eu/guides/settings/#processing-storage-stale_after_minutes
+    # stale_after_minutes: 15
+
   # ---------------------------------------------------------------------------
   # Logging
   # ---------------------------------------------------------------------------

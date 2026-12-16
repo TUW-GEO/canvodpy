@@ -29,6 +29,11 @@ The release notebook shows each change.
 
     - Several runs may write one store at the same time; each data group
       keeps the summary of its own data
+    - Several machines can share a site's work on one store on S3
+      (`canvodpy run --distributed`): each claims a receiver and days in
+      the store, and takes over the work of a machine that stopped
+      ([Distributed runs](guides/s3.md#distributed-runs))
+    - Log-book rows of a distributed run carry the machine's name
     - A gridded store holds its grid, next to the cell IDs it assigned
     - `grids` and `canvod` are reserved names for receivers and VOD
       analyses

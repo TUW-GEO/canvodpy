@@ -279,6 +279,11 @@ class Claims:
         try:
             return self._commit(session, kind, held.group, held.days)
         except icechunk.ConflictError as error:
+            # Icechunk also raises it when it ran out of tries to update the
+            # repository info; then the tip is still this claim's and the
+            # next heartbeat tries again.
+            if self._repo.lookup_branch(branch) == held._snapshot_id:
+                raise
             raise lost from error
 
     def _commit(

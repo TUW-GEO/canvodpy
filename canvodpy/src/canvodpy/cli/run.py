@@ -466,6 +466,14 @@ def _process_days(
 
             # Resolve VOD analysis pairs for this site
             vod_analyses = site.vod_analyses if not args.no_vod else {}
+            if args.distributed and vod_analyses:
+                # The VOD of distributed runs comes with the claims of VOD
+                # groups (#816).
+                reporter.log(
+                    "  Distributed run: this machine stores GNSS data only; "
+                    "compute the VOD afterwards with 'canvodpy vod-reconcile'."
+                )
+                vod_analyses = {}
 
             # A first run whose new VOD store is missing settings is
             # refused before processing; the write would refuse every
@@ -536,6 +544,7 @@ def _process_days(
                 on_satellites_without_position=partial(
                     _print_satellites_without_position, reporter.log
                 ),
+                distributed=args.distributed,
             ) as pipeline:
                 # The GNSS phase stores a unit of days, then the VOD
                 # phase computes their VOD in the same worker pool
@@ -675,6 +684,19 @@ def run(
         typer.Option(
             "--no-vod/--vod",
             help="Skip the VOD calculation: only write the observations to the GNSS store.",
+        ),
+    ] = False,
+    distributed: Annotated[
+        bool,
+        typer.Option(
+            "--distributed",
+            help=(
+                "Share the site's work with other machines that run the same "
+                "command on the same stores on S3: each machine claims one "
+                "receiver and unit of days at a time in the store, until no "
+                "day of the range is open. Needs processing.storage."
+                "machine_name, a different one on each machine."
+            ),
         ),
     ] = False,
     label: Annotated[
@@ -820,6 +842,7 @@ def run(
         end=end,
         update_to_latest=update_to_latest,
         no_vod=no_vod,
+        distributed=distributed,
         label=label,
         dry_run=dry_run,
         workers=workers,
@@ -838,6 +861,7 @@ def run(
         GroupVariablesMismatchError,
     )
     from canvodpy.orchestrator.discovery import DiscoveryError
+    from canvodpy.orchestrator.distributed import DistributedRunError
     from canvodpy.orchestrator.memory_budget import MemoryBudgetError
 
     try:
@@ -859,6 +883,11 @@ def run(
     ) as e:
         # Every later day would be refused the same way: stop, and say
         # what to change.
+        print(f"Error: {e}", file=sys.stderr)
+        code = 1
+    except DistributedRunError as e:
+        # The settings or the store don't allow a distributed run; the
+        # message says why and what to change.
         print(f"Error: {e}", file=sys.stderr)
         code = 1
     except NothingStoredError as e:

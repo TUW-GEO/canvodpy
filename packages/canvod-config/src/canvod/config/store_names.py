@@ -33,6 +33,9 @@ OLD_GNSS_STORE_NAME: Final = "rinex"
 #: Letters and digits, with single ``_`` or ``-`` between them (the store id
 #: rule, so every valid folder gives a valid id).
 _SUFFIX = r"[a-z0-9]+(?:[_-][a-z0-9]+)*"
+#: The rule of a site's lowercase name, which is also the rule of a machine
+#: name: both show in published stores (the store id, the log book).
+SLUG: Final = re.compile(_SUFFIX)
 _STORE_NAMES = {kind: re.compile(rf"{kind}(?:-{_SUFFIX})?") for kind in STORE_KINDS}
 _OLD_GNSS = re.compile(rf"{OLD_GNSS_STORE_NAME}(?:[_-].*)?", re.IGNORECASE)
 

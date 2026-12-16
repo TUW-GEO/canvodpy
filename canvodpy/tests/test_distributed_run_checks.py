@@ -1,0 +1,96 @@
+"""The checks before a distributed run starts (ADR 0029).
+
+Each refusal names the reason and the fix. The run itself, two machines
+on one store on S3, is in ``test_s3_distributed_runs.py``.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import icechunk
+import pytest
+from canvodpy.orchestrator.discovery import clear_discovery_cache
+from canvodpy.orchestrator.distributed import (
+    DistributedRunError,
+    refuse_machine_name_in_use,
+)
+from test_run_discovery_messages import _write_site
+from typer.testing import CliRunner
+
+import canvod.config.loader as loader_module
+from canvod.store.claims import Claims
+from canvod.utils import testing
+
+DAY = "2025001"
+MACHINE_NAME = "CANVOD__PROCESSING__STORAGE__MACHINE_NAME"
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """The made-up test site with one day of files and a local store."""
+    monkeypatch.setenv("CANVOD_CONFIG_DIR", str(_write_site(tmp_path)))
+    loader_module.load_config.cache_clear()
+    clear_discovery_cache()
+    yield
+    loader_module.load_config.cache_clear()
+    clear_discovery_cache()
+
+
+def _cli_run():
+    from canvodpy.cli.app import main_app
+
+    return CliRunner().invoke(
+        main_app,
+        [
+            *("run", "--site", testing.SITE_KEY, "--start", DAY, "--end", DAY),
+            *("--no-vod", "--distributed"),
+        ],
+    )
+
+
+def _said(result) -> str:
+    return " ".join(result.output.split())
+
+
+def test_a_distributed_run_needs_a_machine_name(site, monkeypatch):
+    monkeypatch.delenv(MACHINE_NAME, raising=False)
+
+    result = _cli_run()
+
+    assert result.exit_code == 1, result.output
+    assert "needs a name for this machine" in _said(result)
+    assert "processing.storage.machine_name" in _said(result)
+
+
+def test_a_distributed_run_refuses_a_store_not_on_s3(site, monkeypatch):
+    monkeypatch.setenv(MACHINE_NAME, "rivendell")
+    loader_module.load_config.cache_clear()
+
+    result = _cli_run()
+
+    assert result.exit_code == 1, result.output
+    assert "needs its stores on S3" in _said(result)
+    assert "s3://bucket/prefix" in _said(result)
+
+
+def _claims(repo, run_id: str) -> Claims:
+    return Claims(
+        repo,
+        location="in-memory test store",
+        machine_name="rivendell",
+        run_id=run_id,
+        stale_after=timedelta(minutes=15),
+    )
+
+
+def test_a_machine_name_in_a_live_claim_of_another_run_is_refused():
+    repo = icechunk.Repository.create(icechunk.in_memory_storage())
+
+    _claims(repo, "site-run-1").claim("canopy_01", (date(2025, 1, 1),) * 2)
+
+    refuse_machine_name_in_use(_claims(repo, "site-run-1"))
+    with pytest.raises(DistributedRunError, match="'rivendell' is in use") as error:
+        refuse_machine_name_in_use(_claims(repo, "site-run-2"))
+    assert "canopy_01" in str(error.value)
+    assert "its own processing.storage.machine_name" in str(error.value)

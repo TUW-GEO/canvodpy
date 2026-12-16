@@ -21,7 +21,7 @@ from concurrent.futures import (
 )
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import partial
 from itertools import zip_longest
 from pathlib import Path
@@ -43,6 +43,7 @@ from canvod.ops import preprocess_files
 from canvod.preflight import CanVODFilename
 from canvod.readers import MatchedDirs
 from canvod.store import GnssResearchSite
+from canvod.store.claims import Claims
 from canvod.store.derived import StoreCommit
 from canvod.store.prepare import NO_POSITION_ATTR
 from canvod.store.store import _with_run_id
@@ -58,10 +59,13 @@ from canvod.store_metadata import (
 from canvod.store_metadata.io import commit_with_rebase
 from canvod.store_metadata.status import writable_session
 from canvod.utils.logging import (
+    get_machine_name,
     get_run_id,
     new_run_id,
     record_stage_timing,
+    reset_machine_name,
     reset_run_id,
+    set_machine_name,
     set_run_id,
     stage_timer,
 )
@@ -93,6 +97,13 @@ from canvodpy.orchestrator.discovery import (
     saved_file_index,
     scan_directory,
     unprocessed_files,
+)
+from canvodpy.orchestrator.distributed import (
+    DONE,
+    WAIT,
+    ClaimUnit,
+    Heartbeat,
+    next_work,
 )
 from canvodpy.orchestrator.file_worker import (
     _warn_if_epoch_count_differs_from_name,
@@ -571,6 +582,7 @@ class PipelineOrchestrator:
         ) = None,
         config: CanvodConfig | None = None,
         run: ActiveRun | None = None,
+        machine_name: str | None = None,
     ) -> None:
         if config is None:
             raise RemovedError(
@@ -599,6 +611,14 @@ class PipelineOrchestrator:
         self._run_id_token = (
             set_run_id(new_run_id(site.site_name)) if get_run_id() is None else None
         )
+        # A distributed run's machine name goes into its log-book rows
+        # (ADR 0029); close() removes it again.
+        self._machine_name_token = (
+            set_machine_name(machine_name) if machine_name is not None else None
+        )
+        # File hashes of this run, by path: a distributed run looks for
+        # open days again after every unit.
+        self._file_hashes: dict[Path, str] = {}
 
         self.n_max_workers = n_max_workers
         self.max_memory_gb = max_memory_gb
@@ -640,6 +660,9 @@ class PipelineOrchestrator:
         if self._run_id_token is not None:
             reset_run_id(self._run_id_token)
             self._run_id_token = None
+        if self._machine_name_token is not None:
+            reset_machine_name(self._machine_name_token)
+            self._machine_name_token = None
 
     def __enter__(self) -> PipelineOrchestrator:
         return self
@@ -1285,11 +1308,13 @@ class PipelineOrchestrator:
             for group, (day, _type, _position, fmt) in groups.items()
         }
         paths = sorted({path for group_files in files.values() for path in group_files})
+        new = [path for path in paths if path not in self._file_hashes]
         with ThreadPoolExecutor(
             max_workers=min(8, os.cpu_count() or 1),
             thread_name_prefix="canvodpy-hash",
         ) as pool:
-            hashes = dict(zip(paths, pool.map(file_hash, paths), strict=True))
+            self._file_hashes.update(zip(new, pool.map(file_hash, new), strict=True))
+        hashes = {path: self._file_hashes[path] for path in paths}
         stored, rest = [], []
         holders: dict[str, list[tuple[Path, dict[str, Any]]]] = defaultdict(list)
         for date_key, groups in dates:
@@ -2418,6 +2443,7 @@ class PipelineOrchestrator:
                 get_run_id(),
                 active_log_dir(),
                 get_workload(),
+                get_machine_name(),
             ),
         )
 
@@ -3042,6 +3068,156 @@ class PipelineOrchestrator:
         """
         for unit in self._units_stored(None, start_from, end_at, read_back=False):
             yield {date_key: tuple(sorted(datasets)) for date_key, datasets, _ in unit}
+
+    def store_distributed(
+        self,
+        start_from: str | None,
+        end_at: str | None,
+        *,
+        claims: Claims,
+        heartbeat_interval: timedelta,
+    ) -> Generator[dict[str, tuple[str, ...]]]:
+        """Store the days as one machine of a distributed run (ADR 0029).
+
+        Finds the files of the range once, then repeats: asks the work
+        order (:func:`~canvodpy.orchestrator.distributed.next_work`) for the
+        next group and unit of its open days, claims it, stores it while a
+        heartbeat keeps the claim alive, and releases it. While every group
+        with open days is held by another machine, it waits a heartbeat
+        interval and asks again. It ends when no day of the range is open.
+        A day that failed on this machine is not claimed by it again.
+
+        Parameters
+        ----------
+        start_from, end_at
+            As :meth:`store_by_unit`.
+        claims
+            This machine's claims on the GNSS store.
+        heartbeat_interval
+            How often a heartbeat is sent, and how long the run waits
+            before it asks again.
+
+        Yields
+        ------
+        dict[str, tuple[str, ...]]
+            As :meth:`store_by_unit`, per stored unit of a claimed group.
+        """
+        refuse_read_only(self.site.gnss_store_path)
+        self._check_new_store_settings()
+        self._check_content_settings_before_run()
+
+        grouped = self._group_by_date_and_receiver(start_from, end_at)
+        filtered_dates = self._filter_dates(grouped, start_from, end_at)
+        self._warn_days_without_vod(start_from, end_at)
+        self._warn_incomplete_days(filtered_dates)
+        if not filtered_dates:
+            self._logger.warning(
+                "no_dates_in_range", start_from=start_from, end_at=end_at
+            )
+            return
+        self._size_to_memory(filtered_dates)
+
+        by_group: dict[str, dict[str, tuple]] = defaultdict(dict)
+        for date_key, groups in filtered_dates:
+            for group, day in groups.items():
+                by_group[group][date_key] = day
+        tried: dict[str, set[str]] = defaultdict(set)
+
+        while True:
+            work = next_work(
+                self._open_days(by_group, tried), claims.live(), self.unit_days
+            )
+            if work is DONE:
+                self._logger.info("distributed_run_done")
+                return
+            if work is WAIT:
+                held = [
+                    (c.group, str(c.first_day), str(c.last_day), c.machine_name)
+                    for c in claims.live()
+                ]
+                self._logger.info(
+                    "claim_waiting",
+                    held=held,
+                    seconds=heartbeat_interval.total_seconds(),
+                )
+                _time.sleep(heartbeat_interval.total_seconds())
+                continue
+            assert isinstance(work, ClaimUnit)
+            yield from self._store_claimed(
+                work, by_group[work.group], claims, heartbeat_interval, tried
+            )
+
+    def _open_days(
+        self,
+        by_group: dict[str, dict[str, tuple]],
+        tried: dict[str, set[str]],
+    ) -> dict[str, list[str]]:
+        """Per group, the days not stored yet and not tried by this run."""
+        dates = [
+            (date_key, {group: day})
+            for group, days in by_group.items()
+            for date_key, day in days.items()
+            if date_key not in tried[group]
+        ]
+        _, rest, _ = self._split_stored_dates(dates)
+        open_days: dict[str, list[str]] = {group: [] for group in by_group}
+        for date_key, groups in rest:
+            for group in groups:
+                open_days[group].append(date_key)
+        return open_days
+
+    def _store_claimed(
+        self,
+        work: ClaimUnit,
+        days: dict[str, tuple],
+        claims: Claims,
+        heartbeat_interval: timedelta,
+        tried: dict[str, set[str]],
+    ) -> Generator[dict[str, tuple[str, ...]]]:
+        """Claim a group's unit of days, store it, and release the claim."""
+        span = (_date_of(work.days[0]), _date_of(work.days[-1]))
+        log = self._logger.bind(
+            group=work.group, first_day=work.days[0], last_day=work.days[-1]
+        )
+        held = claims.claim(work.group, span)
+        if held is None:
+            log.info("claim_missed")
+            return
+        log.info("claimed", days=list(work.days))
+        tried[work.group].update(work.days)
+        # A lost claim stops the unit: no file result is taken any more,
+        # and the days being committed finish (ADR 0029: a commit after a
+        # lost claim is still correct, the worst case is work done twice).
+        stop = threading.Event()
+        heartbeat = Heartbeat(held, heartbeat_interval, on_lost=stop.set)
+        try:
+            with heartbeat:
+                # Another machine may have stored days since the work
+                # order looked.
+                stored, rest, holders = self._split_stored_dates(
+                    [(date_key, {work.group: days[date_key]}) for date_key in work.days]
+                )
+                if self._run is not None:
+                    self._run.plan((work.group, date_key) for date_key in work.days)
+                if stored:
+                    self._commit_skipped_files([d for d, _ in stored], holders)
+                    for date_key, _ in stored:
+                        self._finish_receiver_day(work.group, date_key, "skipped")
+                    yield {date_key: (work.group,) for date_key, _ in stored}
+                if rest:
+                    for unit in self._process_multi_day_batches(
+                        rest, None, stop, read_back=False
+                    ):
+                        yield {
+                            date_key: tuple(sorted(datasets))
+                            for date_key, datasets, _ in unit
+                        }
+        finally:
+            if heartbeat.lost.is_set():
+                log.warning("claim_dropped")
+            else:
+                held.release()
+                log.info("claim_released")
 
     def _units_stored(
         self,
