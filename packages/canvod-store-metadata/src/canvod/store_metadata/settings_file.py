@@ -17,6 +17,7 @@ from canvod.config.models.aux_data import PRECISE_ONLY_SETTINGS
 from .content import MissingContentSettingsError, with_current_names
 from .io import read_repository_metadata
 from .machine import set_machine_settings
+from .schema import DEFAULT_CLAIM_STALE_AFTER_MINUTES
 
 #: Placeholder for a value the run owner fills in: data roots, cache and log
 #: folders and the metadata author/email/institution. ``config init
@@ -142,6 +143,9 @@ def settings_from_store(store: Any) -> dict[str, Any]:
     site["longitude"] = spatial.get("geospatial_lon")
     site["altitude_m"] = spatial.get("geospatial_alt_m")
     site["store_description"] = repository.get("identity", {}).get("description")
+    site["claim_stale_after_minutes"] = (repository.get("claims") or {}).get(
+        "stale_after_minutes", DEFAULT_CLAIM_STALE_AFTER_MINUTES
+    )
 
     receivers = repository.get("instruments", {}).get("receivers", {})
     for name, receiver in site["receivers"].items():

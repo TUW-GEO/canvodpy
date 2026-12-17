@@ -404,8 +404,9 @@ $ canvodpy store log [OPTIONS] [site]
 
 Show the live claims of distributed runs: which machine works on which group.
 
-A claim is live until it is stale_after_minutes without a heartbeat,
-from the settings of a site; with --path, 15 minutes.
+A claim is live until it is the store's stale time without a
+heartbeat (claims.stale_after_minutes of the store, 15 minutes unless
+set otherwise).
 
 **Usage**:
 

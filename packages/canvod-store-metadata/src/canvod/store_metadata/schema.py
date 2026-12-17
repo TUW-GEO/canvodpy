@@ -705,6 +705,28 @@ _METADATA_KEY = "canvod_metadata"
 FORM_VERSION = "3.0.0"
 
 
+#: A claim of a distributed run without a heartbeat for longer than this
+#: is stale, unless the store sets its own stale time (ADR 0029, #827).
+DEFAULT_CLAIM_STALE_AFTER_MINUTES = 15
+
+
+class ClaimSettings(BaseModel):
+    """How the machines of a distributed run judge claims on this store.
+
+    Kept in the store, so every machine judges claims alike (#827). A
+    store created before has none and gets the default.
+    """
+
+    stale_after_minutes: int = Field(
+        DEFAULT_CLAIM_STALE_AFTER_MINUTES,
+        gt=0,
+        description=(
+            "A claim without a heartbeat for longer than this, in minutes, "
+            "is stale: another machine takes its work over"
+        ),
+    )
+
+
 class Amendment(BaseModel):
     """One recorded change of an amendable field."""
 
@@ -756,6 +778,10 @@ class StoreMetadata(BaseModel):
             "The settings that shape the store's data, set when it is created "
             "(ADR 0019); see canvod.store_metadata.content"
         ),
+    )
+    claims: ClaimSettings = Field(
+        default_factory=ClaimSettings,
+        description="Claims of distributed runs on this store (ADR 0029)",
     )
     amendments: list[Amendment] = Field(default_factory=list)
     migration: MigrationRecord | None = Field(
@@ -856,6 +882,7 @@ class RepositoryMetadata(BaseModel):
     references: References = Field(default_factory=References)
     vod_analyses: dict[str, VodAnalysisInfo] = Field(default_factory=dict)
     content_settings: dict[str, Any] | None = None
+    claims: ClaimSettings = Field(default_factory=ClaimSettings)
     amendments: list[Amendment] = Field(default_factory=list)
     migration: MigrationRecord | None = None
 

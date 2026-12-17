@@ -80,6 +80,7 @@ def _site_config() -> MagicMock:
             "country",
             "receivers",
             "vod_analyses",
+            "claim_stale_after_minutes",
         ]
     )
     analysis = MagicMock(spec=["canopy_receiver", "reference_receiver"])
@@ -92,6 +93,7 @@ def _site_config() -> MagicMock:
     site_cfg.description = None
     site_cfg.store_description = testing.SITE_DESCRIPTION
     site_cfg.country = None
+    site_cfg.claim_stale_after_minutes = 15
     from canvod.config.models import ReceiverConfig
 
     site_cfg.receivers = {
