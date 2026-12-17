@@ -35,6 +35,8 @@ The release notebook shows each change.
       machine that stopped
       ([Distributed runs](guides/s3.md#distributed-runs))
     - Log-book rows of a distributed run carry the machine's name
+    - Every log-book row records the canvodpy release that wrote it
+      (`canvodpy_version`)
     - A gridded store holds its grid, next to the cell IDs it assigned
     - `grids` and `canvod` are reserved names for receivers and VOD
       analyses
