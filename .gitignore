@@ -259,6 +259,8 @@ temp/
 *.svg
 # ...but the logo and favicon are tracked
 !docs/assets/logo/*.svg
+# ...and the rendered Typst diagrams (just diagrams)
+!docs/diagrams/*.svg
 
 # Custom plotting outputs
 .vod_plotly_plots/

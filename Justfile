@@ -708,6 +708,21 @@ docs:
 docs-build:
     uv run zensical build
 
+# render the light and dark SVGs of every Typst diagram in docs/diagrams (needs typst)
+[group('docs')]
+diagrams:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v typst >/dev/null || { echo "typst is not installed: https://github.com/typst/typst#installation" >&2; exit 1; }
+    for src in docs/diagrams/*.typ; do
+        for theme in light dark; do
+            out="${src%.typ}-$theme.svg"
+            typst compile --input theme="$theme" "$src" "$out"
+            printf '\n' >> "$out"  # the end-of-file hook wants a final newline
+        done
+        echo "rendered ${src%.typ}-{light,dark}.svg"
+    done
+
 # check the language of the docs pages, README.md and CONTRIBUTING.md (Vale, Google style)
 [group('docs')]
 docs-lint *FILES="docs README.md CONTRIBUTING.md":
