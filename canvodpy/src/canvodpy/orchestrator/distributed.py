@@ -283,11 +283,9 @@ def _note_site_stale_time(site: GnssResearchSite, claims: Claims) -> None:
     The site's ``claim_stale_after_minutes`` is read only when a store is
     created; afterwards the store's own counts.
     """
-    site_config = getattr(site, "_site_config", None)
-    if site_config is None or "claim_stale_after_minutes" not in getattr(
-        site_config, "model_fields_set", ()
-    ):
-        return
+    site_config = site._site_config
+    if "claim_stale_after_minutes" not in site_config.model_fields_set:
+        return  # the default, not a choice of the user
     minutes = site_config.claim_stale_after_minutes
     if timedelta(minutes=minutes) != claims.stale_after:
         log.warning(
