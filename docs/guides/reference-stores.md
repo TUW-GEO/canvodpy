@@ -197,6 +197,8 @@ their content is reviewed before they are published, array by array.
    - the build's records that change with every build: the rows of the
      log books (`metadata/table`: `run_id`, `written_at`, `commit_msg`,
      `attrs`) and the environment of the build (`environments/<hash>/`);
+   - the log books' `canvodpy_version`, when the build ran on another
+     canVODpy release than the published stores;
    - anything else is a bug in the change or in the build: the stores
      are not published.
 

@@ -75,8 +75,10 @@ Background: `docs/packages/store/overview.md`,
   Their prefix must never match a temporary-branch pattern.
 - **Log-book rows** get `machine_name` from the context
   (`canvod.utils.logging.set_machine_name`, "" outside a distributed
-  run); threads that write rows run in a copy of the caller's context
-  (`contextvars.copy_context().run`).
+  run) and `canvodpy_version` from the installed canvodpy
+  (`canvod.utils.tools.canvodpy_version`, read from the package metadata,
+  so canvod-store still never imports canvodpy); threads that write rows
+  run in a copy of the caller's context (`contextvars.copy_context().run`).
 - **Forked day-block writes** (ADR 0016): a fork writes only the epoch
   chunks it owns. Of two forks that wrote one chunk, the one merged last
   replaces the chunk whole and the other's data are lost without an
