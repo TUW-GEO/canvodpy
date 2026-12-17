@@ -282,6 +282,12 @@ class TestCollectors:
         assert meta.publisher.license == "CC-BY-4.0"
         assert meta.processing.python is not None
 
+    def test_a_new_store_records_the_sites_stale_time_of_claims(self):
+        config, site_cfg = _settings()
+        site_cfg.claim_stale_after_minutes = 30
+
+        assert _collect(config, site_cfg).claims.stale_after_minutes == 30
+
     def test_a_license_outside_spdx_comes_with_the_uri_of_its_text(self):
         config, site_cfg = _settings()
         config.processing.metadata.license = "other"
@@ -396,6 +402,7 @@ def _settings() -> tuple[MagicMock, MagicMock]:
             "store_description",
             "country",
             "receivers",
+            "claim_stale_after_minutes",
         ]
     )
     site_cfg.latitude = testing.LATITUDE
@@ -405,6 +412,7 @@ def _settings() -> tuple[MagicMock, MagicMock]:
     site_cfg.store_description = testing.SITE_DESCRIPTION
     site_cfg.country = None
     site_cfg.receivers = {}
+    site_cfg.claim_stale_after_minutes = 15
     return config, site_cfg
 
 

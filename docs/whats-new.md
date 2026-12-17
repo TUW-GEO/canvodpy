@@ -35,6 +35,8 @@ The release notebook shows each change.
       machine that stopped
       ([Distributed runs](guides/s3.md#distributed-runs))
     - Log-book rows of a distributed run carry the machine's name
+    - The store keeps the stale time of claims, so every machine judges
+      claims alike; `canvodpy store amend` changes it
     - A gridded store holds its grid, next to the cell IDs it assigned
     - `grids` and `canvod` are reserved names for receivers and VOD
       analyses

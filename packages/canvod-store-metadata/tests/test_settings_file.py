@@ -20,6 +20,7 @@ from test_writers import _settings
 
 from canvod.config import load_config
 from canvod.store_metadata import (
+    amend_metadata,
     ensure_store_metadata,
     read_repository_metadata,
     settings_from_store,
@@ -340,3 +341,17 @@ def test_a_store_that_recorded_a_whole_recipe_url_still_matches(tmp_path, monkey
 
     site_config = SimpleNamespace(receivers={"canopy_01": SimpleNamespace(recipe=url)})
     check_recipes(repository, site_config, SITE, store_path=store)
+
+
+def test_settings_from_a_store_carry_its_stale_time_of_claims(tmp_path):
+    store = _create_store(tmp_path)
+    amend_metadata(
+        store,
+        {"claims.stale_after_minutes": 30},
+        reason="a slow network",
+        who=testing.PERSON_INITIALS,
+    )
+
+    settings = settings_from_store(store)
+
+    assert settings["sites"][SITE]["claim_stale_after_minutes"] == 30

@@ -362,6 +362,19 @@ class SiteConfig(_StrictModel):
             "Required when a store of the site is created."
         ),
     )
+    claim_stale_after_minutes: int = Field(
+        15,
+        gt=0,
+        description=(
+            "Distributed runs: a new store of the site keeps this stale time "
+            "of claims, in minutes. A claim without word from its machine for "
+            "longer counts as left behind, and another machine takes the work "
+            "over. Read only when a store is created; the store keeps it, so "
+            "every machine judges claims alike. To change it in an existing "
+            "store, amend the store's field claims.stale_after_minutes "
+            "(canvodpy store amend)."
+        ),
+    )
     country: str | None = Field(None, description="Country code (ISO 3166-1)")
     latitude: float | None = Field(None, description="WGS84 latitude")
     longitude: float | None = Field(None, description="WGS84 longitude")

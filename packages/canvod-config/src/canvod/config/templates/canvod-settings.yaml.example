@@ -277,12 +277,10 @@ processing:
     # shows in the store, so canvodpy never takes the computer's name.
     # https://canvodpy.eu/guides/settings/#processing-storage-machine_name
     # machine_name: rivendell
-    # How often a machine says it is still working on its claim (seconds),
-    # and after how long without a word another machine takes over (minutes).
+    # How often a machine says it is still working on its claim (seconds);
+    # shorter than the store's stale time (sites.<name>.claim_stale_after_minutes).
     # https://canvodpy.eu/guides/settings/#processing-storage-heartbeat_interval_seconds
     # heartbeat_interval_seconds: 60
-    # https://canvodpy.eu/guides/settings/#processing-storage-stale_after_minutes
-    # stale_after_minutes: 15
 
   # ---------------------------------------------------------------------------
   # Logging
@@ -335,6 +333,11 @@ sites:
     # What the site's stores hold; required to create a store
     # https://canvodpy.eu/guides/settings/#sites-site-store_description
     store_description: null # e.g. "GNSS-T observations below a beech canopy"
+
+    # Distributed runs: the stale time of claims a new store of the site
+    # keeps, in minutes; change a store's with canvodpy store amend
+    # https://canvodpy.eu/guides/settings/#sites-site-claim_stale_after_minutes
+    # claim_stale_after_minutes: 15
 
     # Site geospatial metadata (used by canvod-store-metadata, all optional)
     # https://canvodpy.eu/guides/settings/#sites-site-description

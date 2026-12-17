@@ -28,6 +28,7 @@ from .identity import (
 from .location import StoreLocation, store_location
 from .machine import without_machine_settings
 from .schema import (
+    ClaimSettings,
     ConfigSnapshot,
     Creator,
     Environment,
@@ -669,4 +670,5 @@ def collect_metadata(
             if store_type in CONTENT_STORE_TYPES
             else None
         ),
+        claims=ClaimSettings(stale_after_minutes=site_config.claim_stale_after_minutes),
     )

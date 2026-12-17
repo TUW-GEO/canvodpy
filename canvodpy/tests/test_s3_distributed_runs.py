@@ -37,6 +37,7 @@ from test_s3_two_runs import _gnss_store, _log_book, _settings
 
 from canvod.store import MyIcechunkStore
 from canvod.store.claims import live_claims
+from canvod.store_metadata import amend_metadata
 from canvod.utils import testing
 
 S3_URL = os.environ.get("CANVOD_TEST_S3_URL", "")
@@ -218,8 +219,9 @@ def test_two_machines_share_the_gnss_and_vod_days_of_one_s3_site(
     assert [record["days"] for record in vod_claims] == [[DAYS[-1]]]
 
 
-#: Short claim times, so the test waits one minute for a dead claim.
-SHORT_CLAIMS = {"heartbeat_interval_seconds": "5", "stale_after_minutes": "1"}
+#: A short heartbeat; with the store's stale time set to one minute, the
+#: test waits one minute for a dead claim.
+SHORT_CLAIMS = {"heartbeat_interval_seconds": "5"}
 
 
 def _wait_for_claim(config_dir: Path, run: subprocess.Popen[str]) -> str:
@@ -249,6 +251,13 @@ def test_a_machine_that_dies_holding_a_claim_is_taken_over(
     )
     monkeypatch.setenv("CANVOD_CONFIG_DIR", str(first))
     _finish(_start(first, DAYS[0], DAYS[0], machine=None))
+    # The stale time is the store's (#827): one minute, set as a user would.
+    amend_metadata(
+        f"{stores}/{testing.SITE_KEY}/gnss",
+        {"claims.stale_after_minutes": 1},
+        reason="a short stale time for the test",
+        who=testing.PERSON_INITIALS,
+    )
 
     dying = _start(alpha, DAYS[0], DAYS[-1], "alpha", SHORT_CLAIMS)
     group = _wait_for_claim(alpha, dying)

@@ -458,17 +458,18 @@ def claims(
 ) -> None:
     """Show the live claims of distributed runs: which machine works on which group.
 
-    A claim is live until it is stale_after_minutes without a heartbeat,
-    from the settings of a site; with --path, 15 minutes.
+    A claim is live until it is the store's stale time without a
+    heartbeat (claims.stale_after_minutes of the store, 15 minutes unless
+    set otherwise).
     """
-    from canvod.store.claims import DEFAULT_STALE_AFTER, live_claims
+    from canvod.store.claims import live_claims, store_stale_after
 
     icestore = _open_site_or_path(site, store, path)
-    stale_after = DEFAULT_STALE_AFTER
-    if path is None:
-        from canvod.config import load_config
-
-        stale_after = load_config().processing.storage.stale_after
+    stale_after = store_stale_after(icestore.repo)
+    minutes = int(stale_after.total_seconds() // 60)
+    console.print(
+        f"Claims of this store are stale after {minutes} min without a heartbeat."
+    )
     held = live_claims(icestore.repo, stale_after)
     if not held:
         console.print("No live claims: no distributed run works on this store now.")
