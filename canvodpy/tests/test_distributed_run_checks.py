@@ -225,6 +225,9 @@ def test_a_site_stale_time_the_store_doesnt_keep_is_reported(
     from canvodpy.orchestrator import distributed
 
     with structlog.testing.capture_logs() as logs:
+        # A fresh logger: the module's own may be cached with the processors
+        # of an earlier logging setup, which capture_logs doesn't reach.
+        monkeypatch.setattr(distributed, "log", structlog.get_logger())
         claims = distributed.open_vod_claims(
             _vod_site_on_s3(monkeypatch, 30, site_config),
             machine_name="rivendell",
