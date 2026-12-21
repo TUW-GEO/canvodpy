@@ -192,7 +192,8 @@ def _json_log_row(row: dict[str, Any]) -> dict[str, Any]:
     they carry moves to the ``preprocessing`` column, the attributes of
     :data:`~canvod.store.prepare.LOG_BOOK_ATTRS` to their own columns;
     paths become text. The row gets the machine name of a distributed run
-    (``machine_name``, "" for other runs) unless it has one.
+    (``machine_name``, "" for other runs) and the installed canvodpy
+    release (``canvodpy_version``) unless it has them.
     """
     row = dict(row)
     attrs = row.pop("dataset_attrs", row.get("attrs", {}))
@@ -203,6 +204,7 @@ def _json_log_row(row: dict[str, Any]) -> dict[str, Any]:
     row["attrs"] = json.dumps(attrs, default=str)
     row.setdefault("preprocessing", record)
     row.setdefault("machine_name", get_machine_name() or "")
+    row.setdefault("canvodpy_version", canvodpy_version())
     for column, value in columns.items():
         row.setdefault(column, value)
     return {k: str(v) if isinstance(v, Path) else v for k, v in row.items()}
@@ -2431,6 +2433,11 @@ class MyIcechunkStore:
             machine_name    str   (UTF-8, the machine name of a distributed
                                   run, ADR 0029; "" for other runs and in
                                   rows written before v2.0.0)
+            canvodpy_version
+                            str   (UTF-8, the installed canvodpy release
+                                  that wrote the row, #828; "unknown"
+                                  without canvodpy, "" in rows written
+                                  before v2.0.0)
         """
         dataset_attrs, record = split_preprocessing(dataset_attrs)
         dataset_attrs, columns = split_log_book_attrs(dataset_attrs)
@@ -2452,6 +2459,7 @@ class MyIcechunkStore:
             "canonical_name": str(canonical_name) if canonical_name else "",
             "physical_path": str(physical_path) if physical_path else "",
             "machine_name": get_machine_name() or "",
+            "canvodpy_version": canvodpy_version(),
         }
         df_row = pl.DataFrame(
             [row],
@@ -2636,6 +2644,10 @@ class MyIcechunkStore:
             machine_name        str (UTF-8, the machine name of a
                                  distributed run, ADR 0029; "" for other
                                  runs and in rows written before v2.0.0)
+            canvodpy_version    str (UTF-8, the installed canvodpy release
+                                 that wrote the row, #828; "unknown"
+                                 without canvodpy, "" in rows written
+                                 before v2.0.0)
             written_at          str (UTF-8, ISO8601, UTC)
             write_strategy      str (UTF-8)
             calculator_name     str (UTF-8)
@@ -2663,6 +2675,7 @@ class MyIcechunkStore:
             "commit_msg": str(commit_msg),
             "run_id": get_run_id() or "",
             "machine_name": get_machine_name() or "",
+            "canvodpy_version": canvodpy_version(),
             "written_at": written_at,
             "write_strategy": str(write_strategy),
             "calculator_name": str(calculator_name),

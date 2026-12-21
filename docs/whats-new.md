@@ -37,6 +37,8 @@ The release notebook shows each change.
     - Log-book rows of a distributed run carry the machine's name
     - The store keeps the stale time of claims, so every machine judges
       claims alike; `canvodpy store amend` changes it
+    - Every log-book row records the canvodpy release that wrote it
+      (`canvodpy_version`)
     - A gridded store holds its grid, next to the cell IDs it assigned
     - `grids` and `canvod` are reserved names for receivers and VOD
       analyses

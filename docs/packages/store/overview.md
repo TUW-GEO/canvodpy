@@ -107,6 +107,13 @@ were stored (`epochs`). From v2.0.0, a row written by a distributed run
 carries the run's machine name (`machine_name`, see
 [ADR 0029](../../adr/0029-distributed-runs-claim-groups-in-the-store.md));
 it is empty in rows of other runs and in rows written before v2.0.0.
+From v2.0.0, every row records the canvodpy release that wrote it
+(`canvodpy_version`, for example `2.0.0`), so that after a fix the files
+an affected release wrote can be found and processed again; it is empty
+in rows written before v2.0.0. It is the version of the canvodpy package
+installed from PyPI, and `unknown` when canvod-store is used without
+canvodpy. Runs from a development checkout aren't supported for this:
+their version may name no release.
 Every other value in it is text, JSON, or a time.
 
 A store holds no absolute local path, so a store you share doesn't carry

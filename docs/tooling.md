@@ -283,7 +283,13 @@ canVODpy uses a modern Python toolchain built almost entirely on the [Astral](ht
       `brew install lychee`.
 
     Write diagrams as Mermaid code blocks inside the page; the browser
-    renders them. `docs/diagrams/` holds only files that a page embeds.
+    renders them. A figure that Mermaid can't draw is a
+    [Typst](https://typst.app/) source in `docs/diagrams/`, rendered with
+    `just diagrams` into a light and a dark SVG beside it (input
+    `theme`); commit the source and both SVGs. The page embeds both,
+    the light one with `#only-light` and the dark one with `#only-dark`
+    after its path. `docs/diagrams/` holds only these and other files
+    that a page embeds.
 
 ---
 
