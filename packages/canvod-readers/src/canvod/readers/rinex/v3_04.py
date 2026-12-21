@@ -1688,26 +1688,9 @@ class Rnxv3Obs(GNSSDataReader):
 
                 # Cache frequency arithmetic per band
                 if (system, band_name) not in band_freq_cache:
-                    center_frequency = mapper.get_band_frequency(band_name, system)
-                    bandwidth = mapper.get_band_bandwidth(band_name, system)
-
-                    if center_frequency is not None and bandwidth is not None:
-                        bw = bandwidth[0] if isinstance(bandwidth, list) else bandwidth
-                        freq_min = center_frequency - (bw / 2.0)
-                        freq_max = center_frequency + (bw / 2.0)
-                        band_freq_cache[(system, band_name)] = (
-                            float(center_frequency),
-                            float(freq_min),
-                            float(freq_max),
-                            float(bw),
-                        )
-                    else:
-                        band_freq_cache[(system, band_name)] = (
-                            np.nan,
-                            np.nan,
-                            np.nan,
-                            np.nan,
-                        )
+                    band_freq_cache[(system, band_name)] = mapper.get_band_frequencies(
+                        band_name, system
+                    )
 
                 freq_center, freq_min, freq_max, bw = band_freq_cache[
                     (system, band_name)

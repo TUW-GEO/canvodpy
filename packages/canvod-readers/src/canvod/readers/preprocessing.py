@@ -409,15 +409,12 @@ def _fill_sid_coords_from_sid_strings(
         band_arr.append(bnd)
         code_arr.append(cod)
 
-        fc = mapper.get_band_frequency(bnd, system=sv[0] if sv else None)
-        bw = mapper.get_band_bandwidth(bnd, system=sv[0] if sv else None)
-        fc = np.nan if fc is None else fc
-        bw = 0.0 if bw is None else (bw[0] if isinstance(bw, list) else bw)
-        fc_val = float(fc) if fc is not None else np.nan
-        bw_val = float(bw) if bw is not None else 0.0
-        freq_center_arr.append(fc_val)
-        freq_min_arr.append(fc_val - bw_val / 2 if not np.isnan(fc_val) else np.nan)
-        freq_max_arr.append(fc_val + bw_val / 2 if not np.isnan(fc_val) else np.nan)
+        fc, fmin, fmax, _ = mapper.get_band_frequencies(
+            bnd, system=sv[0] if sv else None
+        )
+        freq_center_arr.append(fc)
+        freq_min_arr.append(fmin)
+        freq_max_arr.append(fmax)
 
     # Only update coords that exist in the dataset
     updates: dict[str, Any] = {}

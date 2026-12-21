@@ -673,18 +673,10 @@ class NmeaObs(GNSSDataReader, BaseModel):
             band_list.append(band)
             code_list.append(code)
 
-            center = mapper.get_band_frequency(band, system)
-            bw = mapper.get_band_bandwidth(band, system)
-
-            if center is not None and bw is not None:
-                bw_val = bw[0] if isinstance(bw, list) else bw
-                freq_center_list.append(float(center))
-                freq_min_list.append(float(center - bw_val / 2.0))
-                freq_max_list.append(float(center + bw_val / 2.0))
-            else:
-                freq_center_list.append(np.nan)
-                freq_min_list.append(np.nan)
-                freq_max_list.append(np.nan)
+            center, freq_min, freq_max, _ = mapper.get_band_frequencies(band, system)
+            freq_center_list.append(center)
+            freq_min_list.append(freq_min)
+            freq_max_list.append(freq_max)
 
         signal_id_coord = xr.DataArray(
             sorted_sids, dims=["sid"], attrs=COORDS_METADATA["sid"]

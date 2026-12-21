@@ -265,9 +265,14 @@ class MyFormatReader(GNSSDataReader):
 `build()`:
 
 1. sorts the signals by their `sid` string;
-2. looks up `freq_center` of each band with `SignalIDMapper`, and sets
-   `freq_min` and `freq_max` to the center frequency minus and plus half
-   the bandwidth, all as `float32`;
+2. looks up `freq_center`, `freq_min` and `freq_max` of each band with
+   `SignalIDMapper.get_band_frequencies(band, system)`: the bounds are the
+   center frequency minus and plus half the bandwidth, computed in
+   `float64` and stored as `float32`. The built-in readers use the same
+   method, so a signal has the same frequencies whichever route built it.
+   A reader that computes frequencies of its own (for example per GLONASS
+   channel) uses `frequency_bounds(center, bandwidth)` from
+   `canvod.readers.gnss_specs.signals` for the bounds;
 3. fills every value you did not set with NaN for floating-point variables
    and `-1` for integer ones;
 4. adds the metadata of the coordinates and of the variables it knows;
@@ -292,7 +297,8 @@ Other names are stored as `float32`, without metadata.
 !!! warning "Unknown bands"
 
     A band that `SignalIDMapper` does not know gets NaN for `freq_center`,
-    `freq_min` and `freq_max`, without an error. Check the frequency
+    `freq_min` and `freq_max`, without an error. A band with a known center
+    but no known bandwidth gets NaN for `freq_min` and `freq_max`. Check the frequency
     coordinates of your first dataset.
 
 ### Epochs in GPS time
