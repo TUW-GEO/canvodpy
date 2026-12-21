@@ -88,7 +88,7 @@
 | packages/canvod-auxiliary/src/canvod/auxiliary/ephemeris/validator.py           |       36 |        0 |    100% |           |
 | packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/\_\_init\_\_.py    |        3 |        0 |    100% |           |
 | packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/day\_grid.py       |       31 |        0 |    100% |           |
-| packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/interpolator.py    |      238 |        9 |     96% |211, 582, 682, 694, 702, 743-747 |
+| packages/canvod-auxiliary/src/canvod/auxiliary/interpolation/interpolator.py    |      238 |        8 |     97% |211, 582, 682, 702, 743-747 |
 | packages/canvod-auxiliary/src/canvod/auxiliary/matching/\_\_init\_\_.py         |        2 |        0 |    100% |           |
 | packages/canvod-auxiliary/src/canvod/auxiliary/matching/dataset\_matcher.py     |       41 |        6 |     85% |128, 152, 172, 199, 239, 251 |
 | packages/canvod-auxiliary/src/canvod/auxiliary/pipeline.py                      |      146 |        8 |     95% |283, 355-368, 487, 509 |
@@ -175,7 +175,7 @@
 | packages/canvod-readers/src/canvod/readers/gnss\_specs/models.py                |      268 |       36 |     87% |99-100, 102-103, 283-289, 498, 533, 535-539, 563-572, 689-694, 788-789, 797-800, 807-810, 817, 823-824, 858, 861, 864-872, 900 |
 | packages/canvod-readers/src/canvod/readers/gnss\_specs/obs\_codes.py            |       60 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/gnss\_specs/satellite\_catalog.py    |      385 |       46 |     88% |317, 326-329, 333-338, 354-358, 378-379, 391-404, 474, 573, 593, 695-696, 706, 776-782, 836, 856, 863, 873, 881, 897, 905, 921, 929, 945, 954 |
-| packages/canvod-readers/src/canvod/readers/gnss\_specs/signals.py               |       29 |        1 |     97% |       141 |
+| packages/canvod-readers/src/canvod/readers/gnss\_specs/signals.py               |       46 |        2 |     96% |  177, 214 |
 | packages/canvod-readers/src/canvod/readers/gnss\_specs/utils.py                 |       14 |        2 |     86% |     32-33 |
 | packages/canvod-readers/src/canvod/readers/gnss\_specs/validation\_constants.py |       40 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/matching/\_\_init\_\_.py             |        3 |        0 |    100% |           |
@@ -183,19 +183,19 @@
 | packages/canvod-readers/src/canvod/readers/matching/models.py                   |        7 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/\_\_init\_\_.py                 |        2 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/nmea/exceptions.py                   |       10 |        0 |    100% |           |
-| packages/canvod-readers/src/canvod/readers/nmea/v4\_00.py                       |      398 |       42 |     89% |75-76, 220, 228, 294-295, 305, 353, 361-362, 451-452, 456-458, 462-463, 535-536, 563, 567, 571, 575-579, 583, 587-591, 597, 631-632, 685-687, 781, 845-846 |
-| packages/canvod-readers/src/canvod/readers/preprocessing.py                     |      199 |       13 |     93% |165, 169-177, 183, 295, 300-303, 307, 319, 378, 390 |
+| packages/canvod-readers/src/canvod/readers/nmea/v4\_00.py                       |      392 |       39 |     90% |75-76, 220, 228, 294-295, 305, 353, 361-362, 451-452, 456-458, 462-463, 535-536, 563, 567, 571, 575-579, 583, 587-591, 597, 631-632, 773, 837-838 |
+| packages/canvod-readers/src/canvod/readers/preprocessing.py                     |      194 |       12 |     94% |165, 169-177, 183, 295, 300-303, 307, 319, 390 |
 | packages/canvod-readers/src/canvod/readers/rinex/\_\_init\_\_.py                |        4 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/rinex/nav.py                         |      153 |        7 |     95% |276, 286-287, 289, 338, 348, 360 |
-| packages/canvod-readers/src/canvod/readers/rinex/v2\_11.py                      |      760 |      151 |     80% |190-193, 209, 223, 285-287, 357, 388-389, 406-410, 413, 436, 438-442, 448, 451-452, 460-462, 465, 481-482, 484-485, 501-504, 532, 535, 541-542, 565-567, 621-622, 772, 775, 783, 811, 815-829, 833-835, 839, 843-847, 906-911, 982-983, 987, 1024-1025, 1028-1029, 1117-1122, 1127-1132, 1154-1168, 1171-1173, 1222, 1226-1244, 1322, 1329, 1331, 1339, 1404, 1406, 1415, 1425-1426, 1453, 1548, 1599, 1619, 1625, 1628-1635, 1647-1663, 1682-1725, 1757, 1761, 1769-1771, 1777 |
-| packages/canvod-readers/src/canvod/readers/rinex/v3\_04.py                      |      776 |      163 |     79% |106, 162, 168, 177, 184-185, 259, 395, 397-398, 414-415, 426-428, 508-509, 743-745, 786, 815-816, 845, 850, 862-863, 892-894, 904, 908, 916-917, 1002-1005, 1026, 1035, 1078, 1090-1095, 1107-1109, 1121, 1133-1137, 1203-1204, 1242-1243, 1266-1268, 1272-1275, 1289, 1305, 1319-1324, 1361, 1370-1374, 1402-1405, 1424-1434, 1453-1454, 1498, 1502, 1509, 1538, 1541, 1581-1582, 1585-1586, 1594-1595, 1597-1599, 1631-1648, 1705, 1795, 1828, 1880-1881, 1886-1887, 1902, 1905, 1908, 1915, 1919, 1923, 1931, 1938, 1941-1944, 1946, 1948-1951, 1954-1955, 2017, 2036, 2062-2063, 2091-2096, 2186-2193, 2240-2266, 2331-2332 |
+| packages/canvod-readers/src/canvod/readers/rinex/v2\_11.py                      |      749 |      150 |     80% |190-193, 209, 223, 285-287, 357, 388-389, 406-410, 413, 436, 438-442, 448, 451-452, 460-462, 465, 481-482, 484-485, 501-504, 532, 535, 541-542, 565-567, 621-622, 772, 775, 783, 811, 815-829, 833-835, 839, 843-847, 906-911, 982-983, 987, 1024-1025, 1028-1029, 1117-1122, 1127-1132, 1154-1168, 1171-1173, 1222, 1226-1244, 1312, 1314, 1322, 1387, 1389, 1398, 1408-1409, 1436, 1531, 1582, 1602, 1608, 1611-1618, 1630-1646, 1665-1708, 1740, 1744, 1752-1754, 1760 |
+| packages/canvod-readers/src/canvod/readers/rinex/v3\_04.py                      |      769 |      162 |     79% |106, 162, 168, 177, 184-185, 259, 395, 397-398, 414-415, 426-428, 508-509, 743-745, 786, 815-816, 845, 850, 862-863, 892-894, 904, 908, 916-917, 1002-1005, 1026, 1035, 1078, 1090-1095, 1107-1109, 1121, 1133-1137, 1203-1204, 1242-1243, 1266-1268, 1272-1275, 1289, 1305, 1319-1324, 1361, 1370-1374, 1402-1405, 1424-1434, 1453-1454, 1498, 1502, 1509, 1538, 1541, 1581-1582, 1585-1586, 1594-1595, 1597-1599, 1631-1648, 1778, 1811, 1863-1864, 1869-1870, 1885, 1888, 1891, 1898, 1902, 1906, 1914, 1921, 1924-1927, 1929, 1931-1934, 1937-1938, 2000, 2019, 2045-2046, 2074-2079, 2169-2176, 2223-2249, 2314-2315 |
 | packages/canvod-readers/src/canvod/readers/rinex/v3\_05\_stripped.py            |       26 |       12 |     54% |51-61, 65, 77-79 |
 | packages/canvod-readers/src/canvod/readers/sbf/\_\_init\_\_.py                  |        3 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/sbf/\_blocks.py                      |       42 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/sbf/\_registry.py                    |       41 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/sbf/\_scaling.py                     |       70 |        0 |    100% |           |
 | packages/canvod-readers/src/canvod/readers/sbf/models.py                        |       46 |        0 |    100% |           |
-| packages/canvod-readers/src/canvod/readers/sbf/reader.py                        |      531 |      200 |     62% |85-86, 183-184, 238, 241, 335, 339-340, 1064-1076, 1099-1119, 1148, 1157-1158, 1162, 1166, 1168, 1460, 1513, 1556-1558, 1575-1580, 1591, 1604, 1625-1627, 1669, 1691-1729, 1823-1832, 1950-1953, 1970-1989, 1999, 2019-2025, 2030, 2062-2235, 2290 |
+| packages/canvod-readers/src/canvod/readers/sbf/reader.py                        |      529 |      199 |     62% |86-87, 184-185, 239, 242, 336, 340-341, 1065-1077, 1100-1120, 1149, 1158-1159, 1163, 1167, 1457, 1510, 1553-1555, 1572-1577, 1588, 1601, 1622-1624, 1666, 1688-1726, 1820-1829, 1947-1950, 1967-1986, 1996, 2016-2022, 2027, 2059-2232, 2287 |
 | packages/canvod-store-metadata/src/canvod/store\_metadata/\_\_init\_\_.py       |       16 |        0 |    100% |           |
 | packages/canvod-store-metadata/src/canvod/store\_metadata/amend.py              |       98 |       10 |     90% |71-72, 135-136, 145-149, 172-173, 261-266 |
 | packages/canvod-store-metadata/src/canvod/store\_metadata/catalog.py            |      319 |       23 |     93% |164, 341-343, 370-371, 395-396, 401-404, 623-625, 673-674, 739-741, 754-755, 778 |
@@ -264,7 +264,7 @@
 | packages/canvod-viz/src/canvod/viz/widgets/hemisphere\_widgets.py               |       27 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/\_\_init\_\_.py                              |        4 |        0 |    100% |           |
 | packages/canvod-vod/src/canvod/vod/calculator.py                                |       65 |        2 |     97% |    58, 80 |
-| **TOTAL**                                                                       | **30474** | **6599** | **78%** |           |
+| **TOTAL**                                                                       | **30460** | **6592** | **78%** |           |
 
 
 ## Setup coverage badge
