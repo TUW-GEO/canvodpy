@@ -1,7 +1,7 @@
 """freq_min and freq_max are computed in one place, the same on every route.
 
 The readers computed the bounds in float64 and cast to float32; the dataset
-builder cast centre and bandwidth to float32 first. About a third of the
+builder cast center and bandwidth to float32 first. About a third of the
 bands then came out one float32 step apart (G01|L1|C: 1560.075 against
 1560.0751), so the same signal had two sets of coordinates.
 """
@@ -55,10 +55,30 @@ def test_bounds_are_the_float32_nearest_to_the_true_value() -> None:
     assert np.float32(freq_max) == np.float32(1590.765)
 
 
+# Bands the old builder got one float32 step off, with the true bounds
+# (center -/+ bandwidth / 2) written out, independent of the code under test.
+@pytest.mark.parametrize(
+    ("system", "band", "freq_min", "freq_max"),
+    [
+        ("G", "L1", 1560.075, 1590.765),
+        ("C", "B1C", 1559.052, 1591.788),
+        ("C", "B2", 1166.22, 1217.37),
+        ("E", "E5a", 1166.22, 1186.68),
+        ("R", "G2a", 1246.014, 1250.106),
+    ],
+)
+def test_builder_bounds_are_the_true_values(
+    system: str, band: str, freq_min: float, freq_max: float
+) -> None:
+    coords = sid_coords([_signal(system, band)], mapper=_MAPPER)
+    assert coords["freq_min"][1][0] == np.float32(freq_min)
+    assert coords["freq_max"][1][0] == np.float32(freq_max)
+
+
 @pytest.mark.parametrize(
     ("center", "bandwidth"), [(math.nan, 2.0), (1575.42, math.nan)]
 )
-def test_unknown_centre_or_bandwidth_gives_nan_bounds(
+def test_unknown_center_or_bandwidth_gives_nan_bounds(
     center: float, bandwidth: float
 ) -> None:
     assert all(math.isnan(v) for v in frequency_bounds(center, bandwidth))
