@@ -245,6 +245,10 @@ def _release_if_ours(
             allow_empty=True,
         )
     except icechunk.ConflictError:
+        # Icechunk also raises it when it runs out of tries to update the
+        # repository info; then the claim is still ours and holds.
+        if repo.lookup_branch(MAINTENANCE_BRANCH) == snapshot_id:
+            raise
         return False
     log.info("maintenance_released", machine_name=claim.machine_name)
     return True

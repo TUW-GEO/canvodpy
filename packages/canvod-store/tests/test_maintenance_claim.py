@@ -158,6 +158,30 @@ def test_a_release_that_fails_leaves_the_error_of_the_maintenance(
     assert _tip_kind(repo) == "claimed"  # holds until its lease ends
 
 
+def test_a_release_whose_commit_conflicts_but_still_holds_says_so(
+    repo, clock, monkeypatch, warnings
+):
+    """A conflict with the claim still ours is a failed release, not a takeover."""
+    real = claim_module.writable_session
+
+    def conflicting(*args: object):
+        session = real(*args)
+
+        class Conflicting:
+            snapshot_id = session.snapshot_id
+
+            def commit(self, *_: object, **__: object) -> str:
+                raise icechunk.ConflictError
+
+        return Conflicting()
+
+    with _claim(repo, clock, "rivendell"):
+        monkeypatch.setattr(claim_module, "writable_session", conflicting)
+
+    assert warnings == ["maintenance_release_failed"]
+    assert _tip_kind(repo) == "claimed"
+
+
 def test_a_release_after_the_lease_ran_out_warns(repo, clock, warnings):
     with _claim(repo, clock, "rivendell"):
         clock.now += LEASE + timedelta(seconds=1)
