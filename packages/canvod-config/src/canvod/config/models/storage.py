@@ -74,6 +74,15 @@ class MaintenanceConfig(_StrictModel):
             "snapshots expired."
         ),
     )
+    lease_hours: float = Field(
+        6,
+        gt=0,
+        description=(
+            "Hours the maintenance of a store on S3 holds its maintenance "
+            "claim: no other machine maintains the store meanwhile. Set it "
+            "longer than the longest expiry plus garbage collection takes."
+        ),
+    )
     manifests_enabled: bool = Field(
         False,
         description=(

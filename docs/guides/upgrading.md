@@ -326,6 +326,7 @@ raises it too. The message names the replacement ([ADR 0027](../adr/0027-removed
 | `ClockCorrectionAugmentation` | nothing: it left the data unchanged |
 | `Rnxv3Obs.parse_observation_slice` | `Rnxv3Obs.iter_epochs()`, `to_ds()` |
 | `canvod.readers.rinex.v2_11._register_factory()` | nothing: it never registered anything |
+| argument `branch` of `MyIcechunkStore.expire_old_snapshots()` | nothing: Icechunk expires across every branch and tag; the argument had no effect |
 
 ### Settings removed in v2.0.0
 
@@ -423,6 +424,13 @@ The rest of the documentation leaves it out.
   `TimeEncodingError`. Code that catches `ValueError` around a store
   write catches them instead
   ([What the run does when something fails](diagnostics.md#what-the-run-does-when-something-fails)).
+- **Maintenance of a store on S3 takes a claim**: expiry and garbage
+  collection there need `processing.storage.machine_name`, take the
+  store's maintenance claim so that two machines never maintain it at
+  once, and wait until no run holds a claim on the store
+  (`maintain-due` skips it until its next run). No run commits a write
+  session older than one day: the day is recorded as failed and the next
+  run writes it again ([ADR 0030](../adr/0030-maintenance-claims-a-store-on-s3.md)).
 
 ---
 

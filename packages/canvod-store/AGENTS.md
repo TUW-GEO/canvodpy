@@ -13,6 +13,7 @@ guide).
 | `viewer.py` | `IcechunkStoreViewer`: inspection and summaries |
 | `comparison.py` | `compare_stores`, `StoreComparison`: compare two stores with `xarray.testing` within fixed, science-based tolerances; every attribute except `VOLATILE_ATTRIBUTES` must match (spec #318) |
 | `claims.py` | Claims of distributed runs (ADR 0029): `Claims` (claim, heartbeat, release), `live_claims`, the claim branches `claims/<group>` |
+| `maintenance_claim.py` | The maintenance claim of a store on S3 (ADR 0030): a lease on the claim branch `MAINTENANCE_BRANCH` (claims/canvod/maintenance), no heartbeats; `MyIcechunkStore.maintaining()` takes it |
 | `derived.py` | `DerivedStoreUpdater`, `StoreCommit`: the contract of derived-store updater plugins (ADR 0028); canvodpy calls them, this package never does |
 | `zarr_concurrency.py` | Zarr async concurrency cap (shared or network mounts) |
 
@@ -73,6 +74,11 @@ Background: `docs/packages/store/overview.md`,
   `cleanup_stale_branches` and `delete_branch` leave them alone, and
   expiry refuses `delete_expired_branches` on a store that has them.
   Their prefix must never match a temporary-branch pattern.
+- **Maintenance** (expiry, garbage collection) goes through
+  `maintaining()`: the commit lock on a local store, the maintenance
+  claim on S3, refused while runs hold claims (ADR 0030). No commit takes
+  a session older than `MAX_SESSION_AGE` (1 day): open sessions with
+  `canvod.store_metadata.status.writable_session`, which notes their age.
 - **Log-book rows** get `machine_name` from the context
   (`canvod.utils.logging.set_machine_name`, "" outside a distributed
   run) and `canvodpy_version` from the installed canvodpy

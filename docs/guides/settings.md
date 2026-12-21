@@ -625,6 +625,14 @@ Days the scheduled clean-up waits after the last expiration before it collects g
 - Limits: >= 1
 - Default: `20`
 
+#### `processing.storage.maintenance.lease_hours` {#processing-storage-maintenance-lease_hours}
+
+Hours the maintenance of a store on S3 holds its maintenance claim: no other machine maintains the store meanwhile. Set it longer than the longest expiry plus garbage collection takes.
+
+- Type: number
+- Limits: > 0
+- Default: `6`
+
 #### `processing.storage.maintenance.manifests_enabled` {#processing-storage-maintenance-manifests_enabled}
 
 Let canvodpy store maintain-due rewrite the manifests, whatever `enabled` says. A rewrite is an ordinary commit: it changes no history and deletes nothing.

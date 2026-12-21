@@ -460,11 +460,19 @@ def claims(
 
     A claim is live until it is the store's stale time without a
     heartbeat (claims.stale_after_minutes of the store, 15 minutes unless
-    set otherwise).
+    set otherwise). It also shows the machine that maintains a store on
+    S3, until its lease ends.
     """
     from canvod.store.claims import live_claims, store_stale_after
+    from canvod.store.maintenance_claim import live_maintenance_claim
 
     icestore = _open_site_or_path(site, store, path)
+    maintaining = live_maintenance_claim(icestore.repo)
+    if maintaining is not None:
+        console.print(
+            f"Machine '{maintaining.machine_name}' maintains this store "
+            f"(lease until {maintaining.lease_until:%Y-%m-%d %H:%M:%S} UTC)."
+        )
     stale_after = store_stale_after(icestore.repo)
     minutes = int(stale_after.total_seconds() // 60)
     console.print(
@@ -646,16 +654,17 @@ def maintain(
     """Expire old snapshots of one site's store and collect garbage.
 
     Without --execute, this is a dry run: it reports what garbage
-    collection would delete and how many snapshots of the main branch are
-    older than the cutoff, and changes nothing. With --execute, it asks
+    collection would delete and how many snapshots, of every branch and
+    tag, are older than the cutoff, and changes nothing. With --execute, it asks
     for confirmation, expires the old snapshots and, unless you pass
     --no-gc, collects garbage. A read-only store is refused, also for a
     dry run.
 
-    It may run while canvodpy runs write the store, on this computer or
-    another: it keeps at least 7 days of history, longer than any run
-    takes to write. Run maintenance of one store from one computer at a
-    time.
+    It keeps at least 7 days of history, longer than any run takes to
+    write. On a store on S3, --execute needs processing.storage.machine_name:
+    it takes the store's maintenance claim, so that two computers never
+    maintain it at once, and is refused while runs hold claims on the
+    store (canvodpy store claims).
     """
     if store not in _STORE_KINDS:
         console.print(
@@ -690,12 +699,11 @@ def maintain(
         else:
             console.print("[dim]--no-gc: skipping garbage-collect dry run.[/dim]")
 
-        stale = sum(
-            1
-            for snap in icestore.repo.ancestry(branch="main")
-            if snap.written_at < cutoff
+        stale = icestore.expirable_snapshots(expire_days)
+        console.print(
+            f"\n[bold]Snapshots older than the cutoff (every branch and tag):"
+            f"[/bold] {stale}"
         )
-        console.print(f"\n[bold]Ancestry entries older than cutoff:[/bold] {stale}")
         console.print(
             "\n[dim]Nothing was deleted or expired. Re-run with --execute "
             "to actually run maintenance (after confirming).[/dim]"
@@ -707,16 +715,21 @@ def maintain(
     )
     console.print(f"  Cutoff: {cutoff.isoformat()} ({expire_days} days)")
     console.print(f"  Garbage collection: {'yes' if gc else 'no'}")
-    console.print(
-        "\n[canvod.warning]This is an administrative operation. Don't run "
-        "maintenance of this store from another computer at the same "
-        "time.[/canvod.warning]"
-    )
     if not typer.confirm("Proceed?"):
         console.print("Aborted.")
         raise typer.Exit(0)
 
-    results = icestore.maintenance(expire_days=expire_days, run_gc=gc)
+    from canvod.store import (
+        MachineNameNeededError,
+        MaintenanceClaimedError,
+        StoreBusyError,
+    )
+
+    try:
+        results = icestore.maintenance(expire_days=expire_days, run_gc=gc)
+    except (StoreBusyError, MaintenanceClaimedError, MachineNameNeededError) as error:
+        console.print(f"[canvod.error]❌ {error}[/canvod.error]")
+        raise typer.Exit(1) from None
     console.print("\n[canvod.done]Maintenance complete:[/canvod.done]")
     console.print(f"  Expired snapshots: {results['expired_snapshots']}")
     console.print(f"  Deleted branches:  {results['deleted_branches']}")
@@ -766,9 +779,13 @@ def maintain_due(
     store that's due is only reported, not changed. Set it to
     false once the reports look right.
 
-    Runs on other computers may write the store meanwhile, also on S3:
-    maintenance keeps at least 7 days of history. Schedule maintenance of
-    a store on one computer only.
+    Runs on other computers may write a store on S3 meanwhile, so
+    expiry and garbage collection there need
+    processing.storage.machine_name: they take the store's maintenance
+    claim, so that two computers never maintain it at once, and skip a
+    store while runs hold claims on it (canvodpy store claims). A skipped
+    store is caught up by the next scheduled run. Maintenance keeps at
+    least 7 days of history.
     """
     if store == "both":
         store_kinds = _STORE_KINDS
@@ -880,16 +897,10 @@ def maintain_due(
                     )
                     console.print(f"  Would garbage-collect: {gc_result}")
                 if due["expire_due"]:
-                    from datetime import UTC, datetime, timedelta
-
-                    cutoff = datetime.now(UTC) - timedelta(days=mcfg.retention_days)
-                    stale = sum(
-                        1
-                        for snap in icestore.repo.ancestry(branch="main")
-                        if snap.written_at < cutoff
-                    )
+                    stale = icestore.expirable_snapshots(mcfg.retention_days)
                     console.print(
-                        f"  Would expire: {stale} ancestry entries older than cutoff"
+                        f"  Would expire: {stale} snapshots older than the "
+                        "cutoff (every branch and tag)"
                     )
                 if due["manifests_due"]:
                     # rewrite_manifests() has no dry-run mode -- report the
@@ -900,14 +911,35 @@ def maintain_due(
                     )
                 continue
 
-            if due["expire_due"]:
-                expired = icestore.expire_old_snapshots(days=mcfg.retention_days)
-                console.print(f"  Expired: {len(expired)} snapshots")
-            if due["gc_due"]:
-                gc_result = icestore.garbage_collect(
-                    days=mcfg.retention_days, dry_run=False
+            if due["expire_due"] or due["gc_due"]:
+                from canvod.store import (
+                    MachineNameNeededError,
+                    MaintenanceClaimedError,
+                    StoreBusyError,
                 )
-                console.print(f"  GC: {gc_result}")
+
+                try:
+                    # One maintenance claim for both, on a store on S3
+                    with icestore.maintaining():
+                        if due["expire_due"]:
+                            expired = icestore.expire_old_snapshots(
+                                days=mcfg.retention_days
+                            )
+                            console.print(f"  Expired: {len(expired)} snapshots")
+                        if due["gc_due"]:
+                            gc_result = icestore.garbage_collect(
+                                days=mcfg.retention_days, dry_run=False
+                            )
+                            console.print(f"  GC: {gc_result}")
+                except (StoreBusyError, MaintenanceClaimedError) as error:
+                    # Not a failure: the next scheduled run catches up
+                    console.print(
+                        f"[canvod.warning]⊘ {site_name} ({kind}): skipping "
+                        f"-- {error}[/canvod.warning]"
+                    )
+                except MachineNameNeededError as error:
+                    console.print(f"[canvod.error]❌ {error}[/canvod.error]")
+                    raise typer.Exit(1) from None
             if due["manifests_due"]:
                 snapshot_id = icestore.compact_manifests(branch="main")
                 console.print(f"  Compacted manifests: snapshot {snapshot_id}")

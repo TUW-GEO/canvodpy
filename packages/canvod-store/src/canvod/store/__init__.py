@@ -23,6 +23,11 @@ from canvod.store.grid_storage import (
     write_grid_once,
     write_settings_grid,
 )
+from canvod.store.maintenance_claim import (
+    MachineNameNeededError,
+    MaintenanceClaimedError,
+    StoreBusyError,
+)
 from canvod.store.manager import GnssResearchSite
 from canvod.store.reader import IcechunkDataReader
 from canvod.store.store import (
@@ -45,8 +50,11 @@ __all__ = [
     "DiffKind",
     "GnssResearchSite",
     "IcechunkDataReader",
+    "MachineNameNeededError",
+    "MaintenanceClaimedError",
     "MaintenanceOnS3Error",
     "MyIcechunkStore",
+    "StoreBusyError",
     "StoreCommit",
     "StoreComparison",
     "add_grid",

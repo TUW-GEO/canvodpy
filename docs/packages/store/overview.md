@@ -557,12 +557,22 @@ stops a marimo that doesn't respond. It needs
 [uv](https://docs.astral.sh/uv/) on the PATH. For every option, see the
 [command-line reference](../../api/cli.md).
 
-Maintenance may run while runs on this machine or another write the
-store, both on a local store and on S3. It takes no lock: expiry and
-garbage collection keep at least 7 days of history, longer than a run
-writes before it commits, and canVODpy tries a rewrite of the manifests
-again when a run's commit came first. Run the maintenance of one store
-from one machine at a time. See [ADR 0026](../../adr/0026-concurrent-runs.md).
+Expiry and garbage collection keep at least 7 days of history, and no
+run commits a write session older than one day, so they never delete
+what a run still writes. Icechunk lets one expiry or garbage collection
+run at a time ([ADR 0030](../../adr/0030-maintenance-claims-a-store-on-s3.md)):
+
+- On a local store, maintenance takes the store's commit lock, as every
+  commit does, and may run while runs write the store.
+- On a store on S3, maintenance from any machine takes the store's
+  maintenance claim, the branch `claims/canvod/maintenance`, for
+  `processing.storage.maintenance.lease_hours`. It needs
+  `processing.storage.machine_name`. It waits for a quiet store: while
+  runs hold claims on it (`canvodpy store claims`), `maintain --execute`
+  is refused and `maintain-due` skips the store until its next run.
+
+canVODpy tries a rewrite of the manifests again when a run's commit came
+first. See [ADR 0026](../../adr/0026-concurrent-runs.md).
 
 A store that distributed runs write has one claim branch per group,
 `claims/<group>` ([ADR 0029](../../adr/0029-distributed-runs-claim-groups-in-the-store.md)).

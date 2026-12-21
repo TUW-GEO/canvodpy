@@ -12,6 +12,7 @@ from __future__ import annotations
 import inspect
 from contextlib import nullcontext
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -42,6 +43,7 @@ class TestExpireOldSnapshotsDefaults:
         store._refused_if_read_only = nullcontext
         store.repo.expire_snapshots.return_value = set()
         store._logger = Mock()
+        store.maintaining = nullcontext
         store.store_type = "gnss_store"
 
         from canvod.store.store import MyIcechunkStore
@@ -62,6 +64,7 @@ class TestExpireOldSnapshotsDefaults:
         store._refused_if_read_only = nullcontext
         store.repo.expire_snapshots.return_value = set()
         store._logger = Mock()
+        store.maintaining = nullcontext
         store.store_type = "gnss_store"
 
         from canvod.store.store import MyIcechunkStore
@@ -84,6 +87,7 @@ class TestMaintenanceRunsGcExactlyOnce:
         store = Mock()
         store.store_path = tmp_path  # where commit_lock puts its file
         store._logger = Mock()
+        store.maintaining = nullcontext
         store.store_type = "gnss_store"
         store.expire_old_snapshots = Mock(return_value=set())
         store.cleanup_stale_branches = Mock(return_value=[])
@@ -101,6 +105,7 @@ class TestMaintenanceRunsGcExactlyOnce:
 
         from canvod.store.store import MyIcechunkStore
 
+        store._maintain = partial(MyIcechunkStore._maintain, store)
         results = MyIcechunkStore.maintenance(
             store, expire_days=30, cleanup_branches=False, run_gc=True
         )
@@ -113,6 +118,7 @@ class TestMaintenanceRunsGcExactlyOnce:
         store = Mock()
         store.store_path = tmp_path  # where commit_lock puts its file
         store._logger = Mock()
+        store.maintaining = nullcontext
         store.store_type = "gnss_store"
         store.expire_old_snapshots = Mock(return_value=set())
         store.cleanup_stale_branches = Mock(return_value=[])
@@ -120,6 +126,7 @@ class TestMaintenanceRunsGcExactlyOnce:
 
         from canvod.store.store import MyIcechunkStore
 
+        store._maintain = partial(MyIcechunkStore._maintain, store)
         MyIcechunkStore.maintenance(store, dry_run_gc=True)
 
         assert store.garbage_collect.call_args.kwargs["dry_run"] is True
@@ -128,6 +135,7 @@ class TestMaintenanceRunsGcExactlyOnce:
         store = Mock()
         store.store_path = tmp_path  # where commit_lock puts its file
         store._logger = Mock()
+        store.maintaining = nullcontext
         store.store_type = "gnss_store"
         store.expire_old_snapshots = Mock(return_value=set())
         store.cleanup_stale_branches = Mock(return_value=[])
@@ -135,6 +143,7 @@ class TestMaintenanceRunsGcExactlyOnce:
 
         from canvod.store.store import MyIcechunkStore
 
+        store._maintain = partial(MyIcechunkStore._maintain, store)
         MyIcechunkStore.maintenance(
             store, delete_expired_branches=True, delete_expired_tags=False
         )
@@ -149,6 +158,7 @@ class TestGarbageCollectWrapper:
         store = Mock()
         store.store_path = tmp_path  # where commit_lock puts its file
         store._logger = Mock()
+        store.maintaining = nullcontext
         store.repo = Mock()
         store._refused_if_read_only = nullcontext
         store.repo.garbage_collect.return_value = Mock(

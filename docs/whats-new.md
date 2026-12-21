@@ -39,6 +39,10 @@ The release notebook shows each change.
       claims alike; `canvodpy store amend` changes it
     - Every log-book row records the canvodpy release that wrote it
       (`canvodpy_version`)
+    - Maintenance of a store on S3 takes a claim, so two machines never
+      expire or collect garbage at once, and waits until no run writes
+      the store; no run commits a write session older than one day
+      ([ADR 0030](adr/0030-maintenance-claims-a-store-on-s3.md))
     - A gridded store holds its grid, next to the cell IDs it assigned
     - `grids` and `canvod` are reserved names for receivers and VOD
       analyses

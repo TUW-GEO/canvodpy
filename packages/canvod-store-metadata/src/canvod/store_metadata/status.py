@@ -181,6 +181,23 @@ def refuse_read_only(location: StoreLocation | Path | str) -> None:
         raise read_only_error(status, location)
 
 
+#: The oldest write session canVODpy commits (#838). Garbage collection
+#: deletes the chunks of a session that opened before its cutoff, at least
+#: ``MIN_MAINTENANCE_DAYS`` (7) ago, and it can't tell them from abandoned
+#: ones; a run whose session got this old hung, and its unit is redone.
+MAX_SESSION_AGE = dt.timedelta(days=1)
+
+_OPENED_AT = "_canvod_opened_at"
+
+
+class SessionTooOldError(RuntimeError):
+    """A write session is older than :data:`MAX_SESSION_AGE`.
+
+    A ``RuntimeError``, as other failed commits: a run records the day as
+    failed and the next run writes it again.
+    """
+
+
 def writable_session(
     repo: icechunk.Repository,
     branch: str,
@@ -188,13 +205,47 @@ def writable_session(
 ) -> icechunk.Session:
     """``repo.writable_session(branch)``, refused with the reason and command.
 
+    The session notes when it opened, so that a commit refuses it once it
+    is older than :data:`MAX_SESSION_AGE` (:func:`refuse_old_session`).
+
     Raises
     ------
     StoreReadOnlyError
         If the store is read-only.
     """
     with refusing_read_only(repo, location):
-        return repo.writable_session(branch)
+        session = repo.writable_session(branch)
+    setattr(session, _OPENED_AT, dt.datetime.now(dt.UTC))
+    return session
+
+
+def refuse_old_session(
+    session: icechunk.Session,
+    location: StoreLocation | Path | str,
+    now: dt.datetime | None = None,
+) -> None:
+    """Refuse to commit a session older than :data:`MAX_SESSION_AGE`.
+
+    Only sessions opened through :func:`writable_session` know their age;
+    every write of canVODpy opens its sessions there.
+
+    Raises
+    ------
+    SessionTooOldError
+        If the session opened more than :data:`MAX_SESSION_AGE` ago.
+    """
+    opened = getattr(session, _OPENED_AT, None)
+    if opened is None:
+        return
+    age = (now or dt.datetime.now(dt.UTC)) - opened
+    if age > MAX_SESSION_AGE:
+        msg = (
+            f"A write session to the store at {location} opened "
+            f"{opened.isoformat()}, {age} ago, longer than canVODpy commits "
+            f"({MAX_SESSION_AGE}): garbage collection may have deleted chunks "
+            "it wrote. Its changes are dropped; run the days again."
+        )
+        raise SessionTooOldError(msg)
 
 
 @contextmanager
