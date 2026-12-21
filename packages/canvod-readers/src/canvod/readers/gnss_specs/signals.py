@@ -4,7 +4,43 @@ Maps RINEX observation codes to standardized Signal IDs with frequency
 and bandwidth information. Handles all major GNSS constellations.
 """
 
+import math
+
 from canvod.readers.gnss_specs.bands import Bands
+
+
+def frequency_bounds(center_mhz: float, bandwidth_mhz: float) -> tuple[float, float]:
+    """Lower and upper frequency of a signal, in MHz.
+
+    The only place that computes ``freq_min`` and ``freq_max``: every reader
+    and the dataset builder call it, so the stored bounds are the same
+    whatever the route. The arithmetic is in float64; the stores cast the
+    result to float32 afterwards, which gives the float32 value nearest to
+    the true bound.
+
+    Parameters
+    ----------
+    center_mhz : float
+        Centre frequency in MHz (NaN if unknown).
+    bandwidth_mhz : float
+        Bandwidth in MHz (NaN if unknown).
+
+    Returns
+    -------
+    tuple of float
+        ``(freq_min, freq_max)``; both NaN if the centre or the bandwidth is
+        unknown.
+
+    Examples
+    --------
+    >>> frequency_bounds(1575.42, 30.69)
+    (1560.075, 1590.765)
+    """
+    center = float(center_mhz)
+    bandwidth = float(bandwidth_mhz)
+    if math.isnan(center) or math.isnan(bandwidth):
+        return math.nan, math.nan
+    return center - bandwidth / 2.0, center + bandwidth / 2.0
 
 
 class SignalIDMapper:
@@ -140,6 +176,45 @@ class SignalIDMapper:
         if isinstance(bandwidth, list):
             return [float(v) for v in bandwidth if isinstance(v, (int, float))]
         return None
+
+    def get_band_frequencies(
+        self, band_name: str, system: str | None = None
+    ) -> tuple[float, float, float, float]:
+        """Centre, lower and upper frequency and bandwidth of a band, in MHz.
+
+        The bounds come from :func:`frequency_bounds`. A band with more
+        than one bandwidth uses the first.
+
+        Parameters
+        ----------
+        band_name : str
+            Band identifier (e.g., "L1", "E5a", "B2b").
+        system : str, optional
+            System letter (e.g. ``"I"``). Recommended: band names are
+            shared between systems.
+
+        Returns
+        -------
+        tuple of float
+            ``(freq_center, freq_min, freq_max, bandwidth)``. An unknown
+            centre gives NaN for all four; an unknown bandwidth gives NaN
+            for the bounds and the bandwidth.
+
+        Examples
+        --------
+        >>> mapper = SignalIDMapper()
+        >>> mapper.get_band_frequencies("L1", system="G")
+        (1575.42, 1560.075, 1590.765, 30.69)
+        """
+        center = self.get_band_frequency(band_name, system)
+        if center is None:
+            return math.nan, math.nan, math.nan, math.nan
+        bandwidth = self.get_band_bandwidth(band_name, system)
+        if isinstance(bandwidth, list):
+            bandwidth = bandwidth[0] if bandwidth else None
+        bw = math.nan if bandwidth is None else float(bandwidth)
+        freq_min, freq_max = frequency_bounds(center, bw)
+        return float(center), freq_min, freq_max, bw
 
     def get_overlapping_group(self, band_name: str) -> str | None:
         """Get overlapping group for a band.

@@ -1302,24 +1302,7 @@ class Rnxv2Obs(GNSSDataReader, BaseModel):
 
         def _cache_band_freq(band: str) -> tuple[float, float, float, float]:
             if band not in band_freq_cache:
-                center_frequency = mapper.get_band_frequency(band)
-                bandwidth = mapper.get_band_bandwidth(band)
-                if center_frequency is not None and bandwidth is not None:
-                    bw = bandwidth[0] if isinstance(bandwidth, list) else bandwidth
-                    if not hasattr(center_frequency, "m_as"):
-                        center_frequency = center_frequency * UREG.MHz
-                    if not hasattr(bw, "m_as"):
-                        bw = bw * UREG.MHz
-                    freq_min = center_frequency - (bw / 2.0)
-                    freq_max = center_frequency + (bw / 2.0)
-                    band_freq_cache[band] = (
-                        float(center_frequency.m_as(UREG.MHz)),  # ty: ignore[not-callable]
-                        float(freq_min.m_as(UREG.MHz)),  # ty: ignore[missing-union-attribute]
-                        float(freq_max.m_as(UREG.MHz)),  # ty: ignore[missing-union-attribute]
-                        float(bw.m_as(UREG.MHz)),  # ty: ignore[not-callable]
-                    )
-                else:
-                    band_freq_cache[band] = (np.nan, np.nan, np.nan, np.nan)
+                band_freq_cache[band] = mapper.get_band_frequencies(band)
             return band_freq_cache[band]
 
         # First pass: discover structure

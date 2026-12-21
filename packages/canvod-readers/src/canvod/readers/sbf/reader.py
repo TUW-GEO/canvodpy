@@ -57,6 +57,7 @@ from canvod.readers.gnss_specs.metadata import (
     OBSERVABLES_METADATA,
     epoch_coord_attrs,
 )
+from canvod.readers.gnss_specs.signals import frequency_bounds
 from canvod.readers.sbf._blocks import IntactBlocks
 from canvod.readers.sbf._registry import (
     FDMA_SIGNAL_NUMS,
@@ -1164,11 +1165,7 @@ def _sid_props(
     bw_mhz = _get_bandwidth_mhz(system, band)
     if sig_num in FDMA_SIGNAL_NUMS and not aggregate_glonass_fdma:
         band = f"{band}_FDMA"
-    if np.isnan(freq_center_mhz) or np.isnan(bw_mhz):
-        freq_min_mhz = freq_max_mhz = float("nan")
-    else:
-        freq_min_mhz = freq_center_mhz - bw_mhz / 2.0
-        freq_max_mhz = freq_center_mhz + bw_mhz / 2.0
+    freq_min_mhz, freq_max_mhz = frequency_bounds(freq_center_mhz, bw_mhz)
 
     return {
         "sid": f"{sv}|{band}|{sig_def.code}",

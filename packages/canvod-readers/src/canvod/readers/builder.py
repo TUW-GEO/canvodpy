@@ -57,8 +57,10 @@ def sid_coords(
     ``sid`` and its per-signal coordinates (``sv``, ``system``, ``band``,
     ``code``, ``freq_center``, ``freq_min``, ``freq_max``) as required by
     :data:`~canvod.readers.base.REQUIRED_COORDS`, with their metadata.
-    Frequencies come from the band; a band without a known frequency gets
-    NaN.
+    Frequencies come from the band
+    (:meth:`~canvod.readers.gnss_specs.signals.SignalIDMapper.get_band_frequencies`,
+    the same computation the readers use); a band without a known frequency
+    or bandwidth gets NaN.
 
     Parameters
     ----------
@@ -72,13 +74,13 @@ def sid_coords(
     dict
         Coordinates to pass to :class:`xarray.Dataset`.
     """
-    freq_center = np.array(
-        [mapper.get_band_frequency(sig.band, sig.system) or np.nan for sig in signals],
-        dtype=np.float32,
-    )
-    bandwidths = np.array(
-        [mapper.get_band_bandwidth(sig.band, sig.system) or 0.0 for sig in signals],
-        dtype=np.float32,
+    # float64 rows from the one shared computation, cast to float32 once
+    frequencies = np.array(
+        [mapper.get_band_frequencies(sig.band, sig.system)[:3] for sig in signals],
+        dtype=np.float64,
+    ).reshape(-1, 3)
+    freq_center, freq_min, freq_max = (
+        np.ascontiguousarray(column, dtype=np.float32) for column in frequencies.T
     )
 
     def _strings(values: list[str]) -> np.ndarray:
@@ -109,12 +111,12 @@ def sid_coords(
         "freq_center": ("sid", freq_center, COORDS_METADATA["freq_center"]),
         "freq_min": (
             "sid",
-            (freq_center - bandwidths / 2).astype(np.float32),
+            freq_min,
             COORDS_METADATA["freq_min"],
         ),
         "freq_max": (
             "sid",
-            (freq_center + bandwidths / 2).astype(np.float32),
+            freq_max,
             COORDS_METADATA["freq_max"],
         ),
     }
