@@ -21,14 +21,14 @@ def frequency_bounds(center_mhz: float, bandwidth_mhz: float) -> tuple[float, fl
     Parameters
     ----------
     center_mhz : float
-        Centre frequency in MHz (NaN if unknown).
+        Center frequency in MHz (NaN if unknown).
     bandwidth_mhz : float
         Bandwidth in MHz (NaN if unknown).
 
     Returns
     -------
     tuple of float
-        ``(freq_min, freq_max)``; both NaN if the centre or the bandwidth is
+        ``(freq_min, freq_max)``; both NaN if the center or the bandwidth is
         unknown.
 
     Examples
@@ -180,7 +180,7 @@ class SignalIDMapper:
     def get_band_frequencies(
         self, band_name: str, system: str | None = None
     ) -> tuple[float, float, float, float]:
-        """Centre, lower and upper frequency and bandwidth of a band, in MHz.
+        """Center, lower and upper frequency and bandwidth of a band, in MHz.
 
         The bounds come from :func:`frequency_bounds`. A band with more
         than one bandwidth uses the first.
@@ -197,7 +197,7 @@ class SignalIDMapper:
         -------
         tuple of float
             ``(freq_center, freq_min, freq_max, bandwidth)``. An unknown
-            centre gives NaN for all four; an unknown bandwidth gives NaN
+            center gives NaN for all four; an unknown bandwidth gives NaN
             for the bounds and the bandwidth.
 
         Examples
