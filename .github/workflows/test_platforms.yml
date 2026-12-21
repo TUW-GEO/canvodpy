@@ -79,7 +79,7 @@ jobs:
                   file: coverage.lcov
             - name: Coverage comment
               if: inputs.coverage && matrix.os == 'ubuntu-latest'
-              uses: py-cov-action/python-coverage-comment-action@2f70d1519a4885c1ad3c8fc0bb702c401b129b04 # v3
+              uses: py-cov-action/python-coverage-comment-action@512167f288528701d8c5f7182819414ccdfc75dc # v3
               with:
                   GITHUB_TOKEN: ${{ github.token }}
                   VERBOSE: false
