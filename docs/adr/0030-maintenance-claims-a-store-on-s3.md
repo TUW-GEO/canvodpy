@@ -16,7 +16,7 @@ longer than any run's write session. Icechunk's own rules ask for more
 
 Icechunk also starts an expiry or a garbage collection over when any
 commit, on any branch, lands while it works
-([icechunk#2700](https://github.com/earth-mover/icechunk/issues/2700)).
+([Icechunk issue 2700](https://github.com/earth-mover/icechunk/issues/2700)).
 On a store that runs keep writing, maintenance may never finish.
 
 ## The decision
