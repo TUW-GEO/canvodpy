@@ -120,7 +120,10 @@ def test_maintain_execute_on_s3_runs_after_confirmation(tmp_path) -> None:
     result = runner.invoke(
         main_app,
         ["store", "maintain", "TestSite", "--execute"],
-        env={"CANVOD_CONFIG_DIR": str(config_dir)},
+        env={
+            "CANVOD_CONFIG_DIR": str(config_dir),
+            "CANVOD__PROCESSING__STORAGE__MACHINE_NAME": "rivendell",
+        },
         input="y\n",
     )
 
@@ -140,7 +143,10 @@ def test_maintain_due_on_s3_runs_what_is_due(tmp_path) -> None:
     result = runner.invoke(
         main_app,
         ["store", "maintain-due", "TestSite", "--store", "gnss"],
-        env={"CANVOD_CONFIG_DIR": str(config_dir)},
+        env={
+            "CANVOD_CONFIG_DIR": str(config_dir),
+            "CANVOD__PROCESSING__STORAGE__MACHINE_NAME": "rivendell",
+        },
     )
 
     assert result.exit_code == 0, result.output

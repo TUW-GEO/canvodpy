@@ -223,7 +223,11 @@ def _maintain(config_dir: Path) -> subprocess.CompletedProcess:
             "--expire-days",
             "7",
         ],
-        env={**os.environ, "CANVOD_CONFIG_DIR": str(config_dir)},
+        env={
+            **os.environ,
+            "CANVOD_CONFIG_DIR": str(config_dir),
+            "CANVOD__PROCESSING__STORAGE__MACHINE_NAME": "rivendell",
+        },
         cwd=config_dir,
         input="y\n",
         capture_output=True,
@@ -233,9 +237,10 @@ def _maintain(config_dir: Path) -> subprocess.CompletedProcess:
 
 
 def test_maintenance_while_two_runs_write(tmp_path, monkeypatch) -> None:
-    # #741, #360: maintenance takes no lock across machines. While two runs
-    # write one store on S3, maintenance runs over and over: expiry and
-    # garbage collection (CLI), and rewrites of the manifests. No run fails
+    # #741, #360, #838: while two runs write one store on S3, maintenance
+    # runs over and over: expiry and garbage collection (CLI, under the
+    # maintenance claim; runs without --distributed hold no claim, so the
+    # store counts as quiet), and rewrites of the manifests. No run fails
     # and no commit is lost.
     stores = _stores()
     pair = ("canopy_01", "reference_01")

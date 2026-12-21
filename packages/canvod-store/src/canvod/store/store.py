@@ -6,7 +6,7 @@ import os
 import sys
 import time
 import warnings
-from collections.abc import Generator, Mapping, Sequence
+from collections.abc import Generator, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -36,7 +36,7 @@ from canvod.config.models import (
     vod_preprocessing_settings,
 )
 from canvod.readers.base import validate_vod_dataset
-from canvod.store.claims import is_claim_branch
+from canvod.store.claims import is_claim_branch, live_claims
 from canvod.store.day_blocks import (
     add_day_block,
     clear_day_block,
@@ -48,6 +48,11 @@ from canvod.store.day_blocks import (
     load_group,
     to_stored_axis,
     write_file_region,
+)
+from canvod.store.maintenance_claim import (
+    MachineNameNeededError,
+    StoreBusyError,
+    maintenance_claim,
 )
 from canvod.store.prepare import prepare_write, split_log_book_attrs
 from canvod.store.time_encoding import with_time_units
@@ -76,6 +81,7 @@ from canvod.utils.logging import get_machine_name, get_run_id, stage_timer
 from canvod.utils.tools import (
     canvodpy_version,
     removed,
+    removed_argument,
     sanitize_directory,
 )
 
@@ -770,6 +776,8 @@ class MyIcechunkStore:
             )
 
         self._repo = None
+        #: Whether this store holds its maintenance claim (:meth:`maintaining`).
+        self._maintenance_held = False
         #: Each group's log book, read whole once (ADR 0021).
         self.log_books = LogBooks()
 
@@ -826,6 +834,80 @@ class MyIcechunkStore:
         from canvod.store_metadata.status import refusing_read_only
 
         return refusing_read_only(self.repo, self.store_path)
+
+    @contextlib.contextmanager
+    def maintaining(self, *, needs_quiet_store: bool = True) -> Iterator[None]:
+        """Keep expiry and garbage collection to one at a time (#838).
+
+        Expiry, garbage collection and :meth:`maintenance` hold it
+        themselves; hold it around several of them to keep the store
+        claimed from one to the next, as ``canvodpy store maintain-due``
+        does.
+
+        Icechunk lets one expiry or garbage collection run at a time. A
+        local store holds ``commit_lock``, as every commit does. A store on
+        S3 takes the maintenance claim
+        (:func:`~canvod.store.maintenance_claim.maintenance_claim`) for
+        ``processing.storage.maintenance.lease_hours``, and first refuses
+        while runs hold live claims on it (``needs_quiet_store``): any
+        commit makes a running expiry or garbage collection start over.
+        Re-entrant: :meth:`maintenance` holds it once for all its steps.
+
+        Raises
+        ------
+        StoreBusyError
+            If runs hold live claims on a store on S3.
+        MaintenanceClaimedError
+            If another machine maintains the store on S3.
+        MachineNameNeededError
+            If the store is on S3 and ``processing.storage.machine_name``
+            is not set.
+        """
+        if self.location.needs_commit_lock:
+            with commit_lock(self.store_path):
+                yield
+            return
+        if self._maintenance_held:
+            yield
+            return
+        storage = self.settings.processing.storage
+        if storage.machine_name is None:
+            msg = (
+                f"Maintenance of the store at {self.store_path} needs a name "
+                "for this machine: it takes the store's maintenance claim, so "
+                "that two machines never maintain it at once. Set "
+                "processing.storage.machine_name (or "
+                "CANVOD__PROCESSING__STORAGE__MACHINE_NAME)."
+            )
+            raise MachineNameNeededError(msg)
+        if needs_quiet_store:
+            self._refuse_while_runs_claim()
+        lease = timedelta(hours=storage.maintenance.lease_hours)
+        with maintenance_claim(
+            self.repo,
+            location=self.store_path,
+            machine_name=storage.machine_name,
+            lease=lease,
+        ):
+            self._maintenance_held = True
+            try:
+                yield
+            finally:
+                self._maintenance_held = False
+
+    def _refuse_while_runs_claim(self) -> None:
+        """Refuse maintenance while runs hold live claims on the store."""
+        claims = live_claims(self.repo)
+        if not claims:
+            return
+        held = ", ".join(f"{c.group} by machine '{c.machine_name}'" for c in claims)
+        msg = (
+            f"Runs are writing the store at {self.store_path} ({held}). Every "
+            "commit makes a running expiry or garbage collection start over, "
+            "so maintenance waits for a quiet store: run it again when the "
+            "runs are done (canvodpy store claims lists them)."
+        )
+        raise StoreBusyError(msg)
 
     def _to_icechunk(self, dataset: xr.Dataset, session, **kwargs) -> None:
         """Write via ``to_icechunk``, after preparing the dataset for the group."""
@@ -3847,15 +3929,26 @@ class MyIcechunkStore:
         )
         return overlapping
 
+    @removed_argument(
+        "branch",
+        (
+            "The 'branch' argument of expire_old_snapshots was removed in "
+            "v2.0.0. It had no effect: Icechunk expires across every branch "
+            "and tag of the store. Remove the argument."
+        ),
+    )
     def expire_old_snapshots(
         self,
         days: int | None = None,
-        branch: str = "main",
+        branch: str | None = None,
         delete_expired_branches: bool = False,
         delete_expired_tags: bool = False,
     ) -> set[str]:
         """
         Expire snapshots older than the given retention period.
+
+        Icechunk expires across every branch and tag of the store; there is
+        no expiry of one branch.
 
         Metadata-only "soft delete": rewrites ancestry so expired snapshots
         become unreachable from any surviving branch/tag. No objects
@@ -3867,10 +3960,12 @@ class MyIcechunkStore:
         twice per call.
 
         Never invoke this inside the pipeline's write path: it's an
-        administrative operation. It may run while runs write the store,
-        on this machine or another (ADR 0026): ``days`` is at least
-        :data:`MIN_MAINTENANCE_DAYS`, longer than any run's write session.
-        Run one expiry or garbage collection at a time.
+        administrative operation. It may run while runs write a local
+        store (ADR 0026): ``days`` is at least :data:`MIN_MAINTENANCE_DAYS`,
+        longer than any run's write session. Icechunk lets one expiry or
+        garbage collection run at a time: a local store holds
+        ``commit_lock``, a store on S3 the maintenance claim, and waits for
+        a quiet store (:meth:`maintaining`, #838).
 
         Parameters
         ----------
@@ -3878,8 +3973,6 @@ class MyIcechunkStore:
             Number of days to retain snapshots, at least
             :data:`MIN_MAINTENANCE_DAYS`. Defaults to 90 (weeks-to-months
             cadence).
-        branch : str, default "main"
-            Branch to apply expiration on.
         delete_expired_branches : bool, default False
             Whether to delete branches pointing to expired snapshots.
             Matches Icechunk's own safe default: flip only deliberately.
@@ -3906,6 +3999,13 @@ class MyIcechunkStore:
         icechunk.ConflictError
             If runs still committed in between after :data:`CONFLICT_TRIES`
             tries; expiry that loses to a run's commit is tried again.
+        StoreBusyError
+            On a store on S3, if runs hold live claims on it.
+        MaintenanceClaimedError
+            On a store on S3, if another machine maintains it.
+        MachineNameNeededError
+            On a store on S3, if ``processing.storage.machine_name`` is not
+            set.
         """
         self._require_settings()
         if days is None:
@@ -3917,10 +4017,10 @@ class MyIcechunkStore:
 
         self._logger.info(
             f"Running expiration on store '{self.store_type}' "
-            f"(branch '{branch}') with cutoff {cutoff.isoformat()}"
+            f"(every branch and tag) with cutoff {cutoff.isoformat()}"
         )
 
-        with commit_lock(self.store_path):
+        with self.maintaining():
             # Icechunk tries once and raises ConflictError when a run
             # committed meanwhile (ops/expiration.rs, expire_v2_one_attempt,
             # Icechunk 2.4.1); a new try expires from the new tip
@@ -3956,6 +4056,30 @@ class MyIcechunkStore:
 
         return expired_ids
 
+    def expirable_snapshots(self, days: int) -> int:
+        """How many snapshots an expiry keeping ``days`` days would expire.
+
+        For a dry run: Icechunk's expiry has none. Expiry covers every
+        branch and tag and keeps each one's tip and the first snapshot, so
+        this counts the snapshots of all of them older than the cutoff,
+        each once, without those.
+        """
+        _check_maintenance_days(days)
+        cutoff = datetime.now(UTC) - timedelta(days=days)
+        repo = self.repo
+        tips = {repo.lookup_branch(b) for b in repo.list_branches()}
+        tips |= {repo.lookup_tag(t) for t in repo.list_tags()}
+        old: set[str] = set()
+        for tip in tips:
+            # The last in the ancestry is the first snapshot, which stays.
+            history = list(repo.ancestry(snapshot_id=tip))[:-1]
+            old.update(
+                snap.id
+                for snap in history
+                if snap.id not in tips and snap.written_at < cutoff
+            )
+        return len(old)
+
     def garbage_collect(self, days: int = 90, *, dry_run: bool = False) -> dict:
         """
         Physically delete objects no longer reachable from any branch/tag.
@@ -3967,11 +4091,13 @@ class MyIcechunkStore:
         backlog: there's no documented cost model for GC time/memory at
         scale, so a first-ever run's duration is unknown until measured.
 
-        It may run while runs write the store, on this machine or another
-        (ADR 0026): the cutoff must predate the start of every write
-        session still running, so ``days`` is at least
-        :data:`MIN_MAINTENANCE_DAYS`. Run one expiry or garbage collection
-        at a time.
+        It may run while runs write a local store (ADR 0026): the cutoff
+        must predate the start of every write session still running, so
+        ``days`` is at least :data:`MIN_MAINTENANCE_DAYS`, and no run
+        commits a session older than ``MAX_SESSION_AGE``. Icechunk lets one
+        expiry or garbage collection run at a time: a local store holds
+        ``commit_lock``, a store on S3 the maintenance claim, and waits for
+        a quiet store (:meth:`maintaining`, #838). A dry run takes no claim.
 
         Parameters
         ----------
@@ -4002,11 +4128,20 @@ class MyIcechunkStore:
             again.
         StoreReadOnlyError
             If the store is read-only, also for a dry run.
+        StoreBusyError
+            On a store on S3, if runs hold live claims on it.
+        MaintenanceClaimedError
+            On a store on S3, if another machine maintains it.
+        MachineNameNeededError
+            On a store on S3, if ``processing.storage.machine_name`` is not
+            set.
         """
         self._require_settings()
         _check_maintenance_days(days)
         cutoff = datetime.now(UTC) - timedelta(days=days)
-        with commit_lock(self.store_path):
+        # A dry run deletes nothing and writes nothing: no claim
+        held = commit_lock(self.store_path) if dry_run else self.maintaining()
+        with held:
             # Icechunk tries once and raises ConflictError when a run
             # committed meanwhile (ops/gc.rs, garbage_collect_one_attempt,
             # Icechunk 2.4.1); a new try finds the unreachable objects again
@@ -4973,9 +5108,10 @@ class MyIcechunkStore:
         automatic schedule until ``garbage_collect(dry_run=True)`` has been
         checked against the real store and, if using keeper tags,
         ``create_tag()`` cost at scale has been confirmed.
-        It may run while runs write the store, on any machine (ADR 0026);
-        see ``expire_old_snapshots``/``garbage_collect`` for the margin
-        that makes this safe.
+        It may run while runs write a local store (ADR 0026); see
+        ``expire_old_snapshots``/``garbage_collect`` for the margin that
+        makes this safe. On a store on S3 it holds the maintenance claim for
+        all its steps and waits for a quiet store (#838).
 
         Parameters
         ----------
@@ -5000,9 +5136,40 @@ class MyIcechunkStore:
         -------
         dict
             Summary of maintenance actions.
+
+        Raises
+        ------
+        StoreBusyError
+            On a store on S3, if runs hold live claims on it.
+        MaintenanceClaimedError
+            On a store on S3, if another machine maintains it.
+        MachineNameNeededError
+            On a store on S3, if ``processing.storage.machine_name`` is not
+            set.
         """
         self._require_settings()
         _check_maintenance_days(expire_days)
+        with self.maintaining():
+            return self._maintain(
+                expire_days,
+                cleanup_branches,
+                run_gc,
+                dry_run_gc=dry_run_gc,
+                delete_expired_branches=delete_expired_branches,
+                delete_expired_tags=delete_expired_tags,
+            )
+
+    def _maintain(
+        self,
+        expire_days: int,
+        cleanup_branches: bool,
+        run_gc: bool,
+        *,
+        dry_run_gc: bool,
+        delete_expired_branches: bool,
+        delete_expired_tags: bool,
+    ) -> dict:
+        """The steps of :meth:`maintenance`, under one maintenance claim."""
         self._logger.info(f"Starting maintenance on {self.store_type}")
 
         results = {"expired_snapshots": 0, "deleted_branches": [], "gc_summary": None}

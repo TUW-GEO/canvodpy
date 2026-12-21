@@ -58,7 +58,7 @@ from .snapshot import (
     lockfile_stored,
     prepare_commit,
 )
-from .status import refuse_read_only, writable_session
+from .status import refuse_old_session, refuse_read_only, writable_session
 from .summary import _store_size_mb, receiver_groups
 from .summary_state import summary_state
 
@@ -235,6 +235,9 @@ def commit_with_rebase(
         commit is more than new day blocks.
     ContentSettingsError
         If the run's content settings differ from the store's.
+    SessionTooOldError
+        If the session opened more than ``MAX_SESSION_AGE`` (1 day) ago:
+        garbage collection may have deleted chunks it wrote (#838).
     """
     changes_repository = repository is not None
     if keep_summary and changes_repository:
@@ -255,6 +258,7 @@ def commit_with_rebase(
 
     with commit_lock(store_path):
         lap("lock_wait")
+        refuse_old_session(session, store_path)
         repo = open_repository(store_path)
         if keep_summary:
             _check_writes_no_data(session, repo, store_path)

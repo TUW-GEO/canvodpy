@@ -7,10 +7,10 @@ need ``CANVOD_TEST_S3_URL`` (``s3://bucket/prefix``, a bucket that exists)
 and the ``AWS_*`` variables the service needs; without the URL they are
 skipped.
 
-A store on S3 may have writers on several machines. Maintenance takes no
-lock across machines: expiry and garbage collection keep at least
-``MIN_MAINTENANCE_DAYS`` of history, and a write session opened before a
-rewrite of the manifests still commits after it.
+A store on S3 may have writers on several machines. Expiry and garbage
+collection take the store's maintenance claim (ADR 0030, #838) and keep
+at least ``MIN_MAINTENANCE_DAYS`` of history, and a write session opened
+before a rewrite of the manifests still commits after it.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import pytest
 import zarr
 
 from canvod.store import MyIcechunkStore
+from canvod.store.claims import MAINTENANCE_BRANCH
 from canvod.store_metadata import open_repository, store_location
 from canvod.store_metadata.location import S3StoreLocation
 
@@ -53,7 +54,11 @@ def s3_store(s3_location: S3StoreLocation) -> MyIcechunkStore:
     session = repo.writable_session("main")
     zarr.open_group(session.store, mode="a").attrs["writer"] = "seed"
     session.commit("seed")
-    return MyIcechunkStore(s3_location, store_type="gnss_store")
+    store = MyIcechunkStore(s3_location, store_type="gnss_store")
+    settings = store.settings.model_copy(deep=True)
+    settings.processing.storage.machine_name = "rivendell"
+    store._settings = settings
+    return store
 
 
 def _ops(store: MyIcechunkStore) -> list[str]:
@@ -70,6 +75,8 @@ def test_maintenance_on_s3_expires_and_collects(s3_store) -> None:
     assert "GCRan" in ops
     due = s3_store.maintenance_due(expire_interval_days=45, gc_delay_days=20)
     assert due["expire_due"] is False
+    tip = s3_store.repo.lookup_branch(MAINTENANCE_BRANCH)
+    assert s3_store.repo.lookup_snapshot(tip).metadata["claim"] == "released"
 
 
 @needs_s3

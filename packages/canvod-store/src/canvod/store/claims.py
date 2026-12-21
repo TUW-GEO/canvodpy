@@ -68,6 +68,11 @@ def claim_branch(group: str) -> str:
     return f"{CLAIM_PREFIX}{group}"
 
 
+#: The branch of the maintenance claim of a store on S3 (#838), under the
+#: reserved name ``canvod``; :mod:`canvod.store.maintenance_claim` holds it.
+MAINTENANCE_BRANCH = claim_branch("canvod/maintenance")
+
+
 def is_claim_branch(branch: str) -> bool:
     """Whether ``branch`` is a claim branch."""
     return branch.startswith(CLAIM_PREFIX)
@@ -123,14 +128,15 @@ def live_claims(
 
     A claim is live when its last commit is a claim or a heartbeat no
     older than ``stale_after``; by default the store's stale time
-    (:func:`store_stale_after`).
+    (:func:`store_stale_after`). The maintenance claim is not a claim of a
+    run and is not listed (:func:`~canvod.store.maintenance_claim.live_maintenance_claim`).
     """
     if stale_after is None:
         stale_after = store_stale_after(repo)
     now = clock()
     claims = []
     for branch in sorted(repo.list_branches()):
-        if not is_claim_branch(branch):
+        if not is_claim_branch(branch) or branch == MAINTENANCE_BRANCH:
             continue
         tip = repo.lookup_snapshot(repo.lookup_branch(branch))
         if _free(tip, stale_after, now):

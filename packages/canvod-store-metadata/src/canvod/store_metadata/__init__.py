@@ -69,7 +69,9 @@ from .settings_file import PLACEHOLDER, settings_from_store
 from .show import extract_env, format_metadata, show_metadata
 from .snapshot import RESERVED_GROUP
 from .status import (
+    MAX_SESSION_AGE,
     READ_ONLY_COMMAND,
+    SessionTooOldError,
     StoreReadOnlyError,
     StoreStatus,
     clear_read_only,
@@ -82,6 +84,7 @@ from .validate import validate_all, validate_datacite, validate_fair
 
 __all__ = [
     "COMMIT_LOCK_NAME",
+    "MAX_SESSION_AGE",
     "MIGRATE_COMMAND",
     "PLACEHOLDER",
     "READ_ONLY_COMMAND",
@@ -92,6 +95,7 @@ __all__ = [
     "MetadataRuleWarning",
     "MissingContentSettingsError",
     "S3StoreLocation",
+    "SessionTooOldError",
     "StorageUnreachableError",
     "StoreLocation",
     "StoreMetadata",

@@ -406,7 +406,8 @@ Show the live claims of distributed runs: which machine works on which group.
 
 A claim is live until it is the store's stale time without a
 heartbeat (claims.stale_after_minutes of the store, 15 minutes unless
-set otherwise).
+set otherwise). It also shows the machine that maintains a store on
+S3, until its lease ends.
 
 **Usage**:
 
@@ -457,16 +458,17 @@ $ canvodpy store interact [OPTIONS] [site]
 Expire old snapshots of one site's store and collect garbage.
 
 Without --execute, this is a dry run: it reports what garbage
-collection would delete and how many snapshots of the main branch are
-older than the cutoff, and changes nothing. With --execute, it asks
+collection would delete and how many snapshots, of every branch and
+tag, are older than the cutoff, and changes nothing. With --execute, it asks
 for confirmation, expires the old snapshots and, unless you pass
 --no-gc, collects garbage. A read-only store is refused, also for a
 dry run.
 
-It may run while canvodpy runs write the store, on this computer or
-another: it keeps at least 7 days of history, longer than any run
-takes to write. Run maintenance of one store from one computer at a
-time.
+It keeps at least 7 days of history, longer than any run takes to
+write. On a store on S3, --execute needs processing.storage.machine_name:
+it takes the store's maintenance claim, so that two computers never
+maintain it at once, and is refused while runs hold claims on the
+store (canvodpy store claims).
 
 **Usage**:
 
@@ -514,9 +516,13 @@ While maintenance.dry_run_until_confirmed is true, the default, a
 store that's due is only reported, not changed. Set it to
 false once the reports look right.
 
-Runs on other computers may write the store meanwhile, also on S3:
-maintenance keeps at least 7 days of history. Schedule maintenance of
-a store on one computer only.
+Runs on other computers may write a store on S3 meanwhile, so
+expiry and garbage collection there need
+processing.storage.machine_name: they take the store's maintenance
+claim, so that two computers never maintain it at once, and skip a
+store while runs hold claims on it (canvodpy store claims). A skipped
+store is caught up by the next scheduled run. Maintenance keeps at
+least 7 days of history.
 
 **Usage**:
 

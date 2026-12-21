@@ -1,7 +1,8 @@
 # Concurrent runs commit without touching the root group
 
 *Proposed 2026-12-08 (#444), for v2.0.0. Amends ADRs 0014, 0019, and 0021.
-Amended by ADR 0029: distributed runs share a site's work by themselves.*
+Amended by ADR 0029: distributed runs share a site's work by themselves,
+and by ADR 0030: maintenance of a store on S3 takes a claim.*
 
 Several runs may write one store at the same time (ADR 0019), but their
 commits could not land side by side: every commit rewrote the snapshot
@@ -81,8 +82,9 @@ turns; a store on a network mount stays unsupported. One run stays on one
 machine: several machines share a site's work as concurrent runs, each
 with its share of receivers or days.
 
-**Maintenance** takes no lock across machines: garbage collection keeps
-at least 7 days of objects, longer than any run's session. Expiry,
+**Maintenance** takes no lock across machines (replaced by ADR 0030 for
+stores on S3): garbage collection keeps at least 7 days of objects,
+longer than any run's session. Expiry,
 garbage collection and a rewrite of the manifests are tried again after
 a conflict.
 
