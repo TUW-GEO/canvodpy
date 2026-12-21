@@ -9,7 +9,7 @@ commit on one tip, one lands and the other gets ``ConflictError``.
 | Commit    | Allowed when                                                    |
 |-----------|-----------------------------------------------------------------|
 | claimed   | the tip says released, or its last heartbeat is older than the  |
-|           | stale time                                                      |
+|           | stale time the store keeps                                      |
 | heartbeat | the tip is the holder's own last commit                         |
 | released  | the tip is the holder's own last commit                         |
 
@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 
 import icechunk
 
+from canvod.store_metadata.schema import DEFAULT_CLAIM_STALE_AFTER_MINUTES
 from canvod.store_metadata.status import writable_session
 
 if TYPE_CHECKING:
@@ -44,8 +45,9 @@ if TYPE_CHECKING:
 #: never takes a claim branch for a temporary one.
 CLAIM_PREFIX = "claims/"
 
-#: A claim without a heartbeat for longer than this is dead (ADR 0029).
-DEFAULT_STALE_AFTER = timedelta(minutes=15)
+#: A claim without a heartbeat for longer than this is dead (ADR 0029),
+#: on a store that keeps no stale time of its own (#827).
+DEFAULT_STALE_AFTER = timedelta(minutes=DEFAULT_CLAIM_STALE_AFTER_MINUTES)
 
 CLAIMED = "claimed"
 HEARTBEAT = "heartbeat"
@@ -92,6 +94,18 @@ class Claim:
     last_heartbeat: datetime
 
 
+def store_stale_after(repo: icechunk.Repository) -> timedelta:
+    """The stale time of claims the store keeps (#827).
+
+    Every machine of a distributed run judges claims by it, so they never
+    disagree on when a claim is stale. A store created before keeps none
+    and has the default, :data:`DEFAULT_STALE_AFTER`.
+    """
+    claims = (repo.get_metadata() or {}).get("claims") or {}
+    minutes = claims.get("stale_after_minutes")
+    return DEFAULT_STALE_AFTER if minutes is None else timedelta(minutes=minutes)
+
+
 def _free(tip: icechunk.SnapshotInfo, stale_after: timedelta, now: datetime) -> bool:
     """Whether a claim branch's tip lets a machine claim the group."""
     kind = (tip.metadata or {}).get("claim")
@@ -102,14 +116,17 @@ def _free(tip: icechunk.SnapshotInfo, stale_after: timedelta, now: datetime) -> 
 
 def live_claims(
     repo: icechunk.Repository,
-    stale_after: timedelta = DEFAULT_STALE_AFTER,
+    stale_after: timedelta | None = None,
     clock: Callable[[], datetime] = _utcnow,
 ) -> list[Claim]:
     """The live claims of a store, of every machine, sorted by group.
 
     A claim is live when its last commit is a claim or a heartbeat no
-    older than ``stale_after``.
+    older than ``stale_after``; by default the store's stale time
+    (:func:`store_stale_after`).
     """
+    if stale_after is None:
+        stale_after = store_stale_after(repo)
     now = clock()
     claims = []
     for branch in sorted(repo.list_branches()):
@@ -200,8 +217,11 @@ class Claims:
         The machine name the user set; never the host name.
     run_id : str
         The id of the run that claims.
-    stale_after : timedelta
-        A claim without a heartbeat for longer than this is dead.
+    stale_after : timedelta, optional
+        A claim without a heartbeat for longer than this is dead. Default:
+        the store's stale time (:func:`store_stale_after`), read once here;
+        a run started before the store's stale time changes keeps the old
+        one.
     clock : callable, optional
         Returns the time now, in UTC; tests pass their own.
     """
@@ -213,14 +233,16 @@ class Claims:
         location: StoreLocation | Path | str,
         machine_name: str,
         run_id: str,
-        stale_after: timedelta,
+        stale_after: timedelta | None = None,
         clock: Callable[[], datetime] = _utcnow,
     ) -> None:
         self._repo = repo
         self._location = location
         self.machine_name = machine_name
         self.run_id = run_id
-        self.stale_after = stale_after
+        self.stale_after = (
+            store_stale_after(repo) if stale_after is None else stale_after
+        )
         self._clock = clock
 
     def claim(self, group: str, days: tuple[date, date]) -> HeldClaim | None:

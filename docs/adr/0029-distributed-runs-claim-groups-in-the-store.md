@@ -40,8 +40,10 @@ racing for a claim wins:
 
 A claim holds one unit of days (ADR 0021). The holder sends a heartbeat
 every 60 seconds; a claim without one for 15 minutes is dead and may be
-claimed again. Both times are settings. The machines' clocks must agree
-within a few minutes (NTP).
+claimed again. The heartbeat interval is a setting of each machine; the
+stale time is kept in the store's repository metadata, so the machines
+never disagree on when a claim is stale (#827). The machines' clocks must
+agree within a few minutes (NTP).
 
 **What a machine claims next.** The open days come from the log books:
 a GNSS group with open days in the run's range, oldest days first, then

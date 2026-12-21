@@ -35,6 +35,8 @@ The release notebook shows each change.
       machine that stopped
       ([Distributed runs](guides/s3.md#distributed-runs))
     - Log-book rows of a distributed run carry the machine's name
+    - The store keeps the stale time of claims, so every machine judges
+      claims alike; `canvodpy store amend` changes it
     - Every log-book row records the canvodpy release that wrote it
       (`canvodpy_version`)
     - canVODpy requires Icechunk 2.4.2 or later and stays below

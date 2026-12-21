@@ -17,6 +17,7 @@ from canvod.store_metadata.schema import (
     Creator,
     Instruments,
     ReceiverInfo,
+    RepositoryMetadata,
     SiteInfo,
     SpatialExtent,
     StoreIdentity,
@@ -297,3 +298,41 @@ def test_an_amended_vod_stores_hash_covers_gnss_content_hash():
     hashed = amended["content_settings"]
     assert hashed["hash"] == settings_hash(hashed["settings"], None, "abc123")
     assert hashed["hash"] != settings_hash(hashed["settings"], None, None)
+
+
+class TestStaleTimeOfClaims:
+    """The store keeps the stale time of claims of distributed runs (#827)."""
+
+    def test_a_new_store_records_the_default_stale_time(self, tmp_path):
+        assert _repository(_store(tmp_path))["claims"] == {"stale_after_minutes": 15}
+
+    def test_a_store_created_before_reads_as_the_default(self):
+        data = RepositoryMetadata.from_store_metadata(_metadata()).model_dump(
+            mode="json"
+        )
+        del data["claims"]
+
+        assert RepositoryMetadata.model_validate(data).claims.stale_after_minutes == 15
+
+    def test_the_stale_time_is_amended_and_the_change_recorded(self, tmp_path):
+        path = _store(tmp_path)
+
+        _amend(path, {"claims.stale_after_minutes": 30}, reason="a slow network")
+
+        repository = _repository(path)
+        assert repository["claims"]["stale_after_minutes"] == 30
+        (record,) = repository["amendments"]
+        assert (record["field"], record["old"], record["new"]) == (
+            "claims.stale_after_minutes",
+            15,
+            30,
+        )
+        assert record["reason"] == "a slow network"
+
+    @pytest.mark.parametrize("minutes", [0, -5])
+    def test_a_stale_time_not_above_zero_is_refused(self, tmp_path, minutes):
+        path = _store(tmp_path)
+
+        with pytest.raises(ValueError, match=r"claims\.stale_after_minutes"):
+            _amend(path, {"claims.stale_after_minutes": minutes})
+        assert _repository(path)["claims"]["stale_after_minutes"] == 15

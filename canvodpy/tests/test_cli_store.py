@@ -2175,7 +2175,7 @@ class TestStoreClaims:
         from datetime import date
 
         from canvod.store import MyIcechunkStore
-        from canvod.store.claims import DEFAULT_STALE_AFTER, Claims
+        from canvod.store.claims import Claims
 
         store_path = tmp_path / "copy" / "gnss"
         _write_synthetic_store(store_path, n_slots=1)
@@ -2185,7 +2185,6 @@ class TestStoreClaims:
             location=store_path,
             machine_name="alpha",
             run_id="TestSite-run-1",
-            stale_after=DEFAULT_STALE_AFTER,
         )
         alpha.claim("canopy_01", (date(2025, 1, 1), date(2025, 1, 7)))
         alpha.claim("reference_01", (date(2025, 1, 1), date(2025, 1, 1))).release()
@@ -2197,6 +2196,7 @@ class TestStoreClaims:
         for shown in ("canopy_01", "2025-01-01", "2025-01-07", "alpha", "run-1"):
             assert shown in out
         assert "reference_01" not in out
+        assert "stale after 15 min" in out
 
     def test_says_when_no_claim_is_live(self, tmp_path):
         store_path = tmp_path / "copy" / "gnss"
@@ -2206,3 +2206,4 @@ class TestStoreClaims:
 
         assert result.exit_code == 0, result.output
         assert "No live claims" in result.output
+        assert "stale after 15 min" in result.output.replace("\n", " ")

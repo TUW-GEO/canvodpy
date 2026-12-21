@@ -15,7 +15,13 @@ import pytest
 
 from canvod.store import open_vod_store
 from canvod.store import store as store_module
-from canvod.store.claims import ClaimLostError, Claims, claim_branch
+from canvod.store.claims import (
+    ClaimLostError,
+    Claims,
+    claim_branch,
+    live_claims,
+    store_stale_after,
+)
 from canvod.store.store import MIN_MAINTENANCE_DAYS
 from canvod.store_metadata.testing import create_test_store
 
@@ -253,3 +259,35 @@ def test_expiry_keeps_the_claim_tip_and_removes_older_claim_commits(store, monke
     assert after[0] == tip
     assert len(after) < len(before)
     assert store.repo.lookup_snapshot(tip).metadata["claim"] == "heartbeat"
+
+
+# ── The store's stale time (#827) ────────────────────────────────────────
+
+
+def test_a_store_without_a_stale_time_has_the_default(repo):
+    assert store_stale_after(repo) == timedelta(minutes=15)
+
+
+def test_claims_are_judged_by_the_stale_time_of_the_store(repo, clock):
+    repo.set_metadata({"claims": {"stale_after_minutes": 30}})
+
+    def machine_of_store(name: str) -> Claims:
+        return Claims(
+            repo,
+            machine_name=name,
+            location="in-memory test store",
+            run_id=f"site-{name}",
+            clock=clock,
+        )
+
+    alpha, beta = machine_of_store("alpha"), machine_of_store("beta")
+    assert alpha.stale_after == timedelta(minutes=30)
+    assert alpha.claim("canopy", DAYS) is not None
+
+    clock.now += timedelta(minutes=20)
+    assert beta.claim("canopy", DAYS) is None
+    assert [c.machine_name for c in live_claims(repo, clock=clock)] == ["alpha"]
+
+    clock.now += timedelta(minutes=11)
+    assert live_claims(repo, clock=clock) == []
+    assert beta.claim("canopy", DAYS) is not None

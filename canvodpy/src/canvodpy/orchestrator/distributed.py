@@ -253,22 +253,89 @@ def refuse_machine_name_in_use(claims: Claims) -> None:
         raise DistributedRunError(msg)
 
 
+def refuse_heartbeat_not_shorter(claims: Claims, heartbeat_interval: timedelta) -> None:
+    """Refuse a heartbeat interval not shorter than the store's stale time.
+
+    Raises
+    ------
+    DistributedRunError
+        Naming both values: such a machine would lose its claims between
+        two heartbeats while it still works.
+    """
+    if heartbeat_interval < claims.stale_after:
+        return
+    seconds = int(heartbeat_interval.total_seconds())
+    minutes = int(claims.stale_after.total_seconds() // 60)
+    msg = (
+        f"This machine's processing.storage.heartbeat_interval_seconds "
+        f"({seconds} s) is not shorter than the store's stale time of claims "
+        f"({minutes} min): the machine would lose its claims between two "
+        "heartbeats while it still works. Set a shorter heartbeat interval, "
+        "several times shorter, or a longer stale time for the store with "
+        "canvodpy store amend SITE --set claims.stale_after_minutes=N."
+    )
+    raise DistributedRunError(msg)
+
+
+def _note_site_stale_time(site: GnssResearchSite, claims: Claims) -> None:
+    """Say when the site sets a stale time the store doesn't keep.
+
+    The site's ``claim_stale_after_minutes`` is read only when a store is
+    created; afterwards the store's own counts.
+    """
+    site_config = site._site_config
+    if "claim_stale_after_minutes" not in site_config.model_fields_set:
+        return  # the default, not a choice of the user
+    minutes = site_config.claim_stale_after_minutes
+    if timedelta(minutes=minutes) != claims.stale_after:
+        log.warning(
+            "site_stale_time_not_the_stores",
+            site_minutes=minutes,
+            store_minutes=int(claims.stale_after.total_seconds() // 60),
+            hint=(
+                "claim_stale_after_minutes of the site is read only when a "
+                "store is created; claims go by the store's. Change it with "
+                "canvodpy store amend SITE --set claims.stale_after_minutes=N."
+            ),
+        )
+
+
+def _start_claims(
+    site: GnssResearchSite,
+    repo,
+    location,
+    *,
+    machine_name: str,
+    run_id: str,
+    heartbeat_interval: timedelta,
+) -> Claims:
+    """This machine's claims on one store, judged by the store's stale time."""
+    claims = Claims(repo, location=location, machine_name=machine_name, run_id=run_id)
+    refuse_heartbeat_not_shorter(claims, heartbeat_interval)
+    _note_site_stale_time(site, claims)
+    refuse_machine_name_in_use(claims)
+    return claims
+
+
 def open_claims(
     site: GnssResearchSite,
     *,
     machine_name: str,
     run_id: str,
-    stale_after: timedelta,
+    heartbeat_interval: timedelta,
     gnss_store_strategy: str,
 ) -> Claims:
     """This machine's claims on the site's GNSS store, after the start checks.
+
+    Claims are judged by the stale time the store keeps (#827).
 
     Raises
     ------
     DistributedRunError
         If the GNSS store is not on S3, doesn't exist yet, or is written
-        with a strategy other than ``skip``, or if a live claim carries this
-        machine name under another run id.
+        with a strategy other than ``skip``, if the heartbeat interval is
+        not shorter than the store's stale time, or if a live claim
+        carries this machine name under another run id.
     """
     refuse_store_not_on_s3(site.gnss_store_path)
     if gnss_store_strategy != "skip":
@@ -288,15 +355,14 @@ def open_claims(
             "distributed runs."
         )
         raise DistributedRunError(msg)
-    claims = Claims(
+    return _start_claims(
+        site,
         site.gnss_store.repo,
-        location=site.gnss_store_path,
+        site.gnss_store_path,
         machine_name=machine_name,
         run_id=run_id,
-        stale_after=stale_after,
+        heartbeat_interval=heartbeat_interval,
     )
-    refuse_machine_name_in_use(claims)
-    return claims
 
 
 def open_vod_claims(
@@ -304,17 +370,19 @@ def open_vod_claims(
     *,
     machine_name: str,
     run_id: str,
-    stale_after: timedelta,
+    heartbeat_interval: timedelta,
 ) -> Claims:
     """This machine's claims on the site's VOD store, after the start checks.
 
-    Called when the run computes VOD, after :func:`open_claims`.
+    Called when the run computes VOD, after :func:`open_claims`. Claims are
+    judged by the stale time the VOD store keeps (#827).
 
     Raises
     ------
     DistributedRunError
-        If the VOD store is not on S3 or doesn't exist yet, or if a live
-        claim carries this machine name under another run id.
+        If the VOD store is not on S3 or doesn't exist yet, if the
+        heartbeat interval is not shorter than the store's stale time, or
+        if a live claim carries this machine name under another run id.
     """
     refuse_store_not_on_s3(site.vod_store_path, "VOD")
     if not store_exists(site.vod_store_path):
@@ -326,15 +394,14 @@ def open_vod_claims(
             "distributed runs."
         )
         raise DistributedRunError(msg)
-    claims = Claims(
+    return _start_claims(
+        site,
         site.vod_store.repo,
-        location=site.vod_store_path,
+        site.vod_store_path,
         machine_name=machine_name,
         run_id=run_id,
-        stale_after=stale_after,
+        heartbeat_interval=heartbeat_interval,
     )
-    refuse_machine_name_in_use(claims)
-    return claims
 
 
 class Heartbeat:

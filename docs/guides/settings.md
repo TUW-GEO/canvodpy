@@ -649,19 +649,11 @@ Name of this machine in a distributed run (canvodpy run --distributed), which ne
 
 #### `processing.storage.heartbeat_interval_seconds` {#processing-storage-heartbeat_interval_seconds}
 
-Distributed runs: how often a machine tells the store it is still working on the receiver and days it claimed, in seconds. A machine with nothing to claim checks again at this interval.
+Distributed runs: how often a machine tells the store it is still working on the receiver and days it claimed, in seconds. A machine with nothing to claim checks again at this interval. Must be shorter than the store's stale time of claims (`sites.<name>.claim_stale_after_minutes` when the store is created); several times shorter, so that one missed heartbeat doesn't lose a claim.
 
 - Type: whole number
 - Limits: > 0
 - Default: `60`
-
-#### `processing.storage.stale_after_minutes` {#processing-storage-stale_after_minutes}
-
-Distributed runs: a claim without word from its machine for longer than this, in minutes, counts as left behind, and another machine takes the work over. Must be longer than the heartbeat interval; several times longer, so that one missed heartbeat doesn't lose a claim. Use the same value on every machine of a run. The machines' clocks must agree within a few minutes (NTP).
-
-- Type: whole number
-- Limits: > 0
-- Default: `15`
 
 ### `processing.logging` {#processing-logging}
 
@@ -862,6 +854,14 @@ What the site's stores hold (for example `GNSS-T observations below a beech cano
 
 - Type: text, or null
 - Default: `null`
+
+#### `sites.<site>.claim_stale_after_minutes` {#sites-site-claim_stale_after_minutes}
+
+Distributed runs: a new store of the site keeps this stale time of claims, in minutes. A claim without word from its machine for longer counts as left behind, and another machine takes the work over. Read only when a store is created; the store keeps it, so every machine judges claims alike. To change it in an existing store, amend the store's field `claims.stale_after_minutes` (canvodpy store amend).
+
+- Type: whole number
+- Limits: > 0
+- Default: `15`
 
 #### `sites.<site>.country` {#sites-site-country}
 

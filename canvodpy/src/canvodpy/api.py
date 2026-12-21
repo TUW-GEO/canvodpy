@@ -791,7 +791,7 @@ class Pipeline:
                     self.site._site,
                     machine_name=self._machine_name or "",
                     run_id=get_run_id() or "",
-                    stale_after=self._storage.stale_after,
+                    heartbeat_interval=self._storage.heartbeat_interval,
                     gnss_store_strategy=self._storage.gnss_store_strategy,
                 )
                 vod_work = None
@@ -801,7 +801,7 @@ class Pipeline:
                             self.site._site,
                             machine_name=self._machine_name or "",
                             run_id=get_run_id() or "",
-                            stale_after=self._storage.stale_after,
+                            heartbeat_interval=self._storage.heartbeat_interval,
                         ),
                         open_days=partial(vod_computer.open_days, analyses=analyses),
                         compute=lambda analysis, days, check_claim: (
