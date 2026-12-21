@@ -143,8 +143,12 @@ def test_run_refuses_a_new_vod_store_before_reading_a_file(site, batches) -> Non
 
     result = _run()
 
+    # The refusal is raised; whether the crash log also reaches the output
+    # depends on how earlier tests left logging, so check the error itself.
     assert result.exit_code != 0
-    assert "A new VOD store needs these settings" in " ".join(result.output.split())
+    assert isinstance(result.exception, ValueError)
+    assert "A new VOD store needs these settings" in str(result.exception)
+    assert MISSING in str(result.exception)
     assert batches == []
 
 
