@@ -37,6 +37,8 @@ The release notebook shows each change.
     - Log-book rows of a distributed run carry the machine's name
     - Every log-book row records the canvodpy release that wrote it
       (`canvodpy_version`)
+    - canVODpy requires Icechunk 2.4.2 or later and stays below
+      Icechunk 3, whose new store format Icechunk 2 can't read
     - A gridded store holds its grid, next to the cell IDs it assigned
     - `grids` and `canvod` are reserved names for receivers and VOD
       analyses
