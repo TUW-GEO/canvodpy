@@ -243,7 +243,9 @@ def refuse_old_session(
             f"A write session to the store at {location} opened "
             f"{opened.isoformat()}, {age} ago, longer than canVODpy commits "
             f"({MAX_SESSION_AGE}): garbage collection may have deleted chunks "
-            "it wrote. Its changes are dropped; run the days again."
+            "it wrote. Its changes are dropped; run the days again. If its "
+            "sessions stay open this long on every run, process fewer days "
+            "at a time."
         )
         raise SessionTooOldError(msg)
 

@@ -20,6 +20,7 @@ from canvod.store import (
     StoreBusyError,
     open_vod_store,
 )
+from canvod.store import maintenance_claim as claim_module
 from canvod.store import store as store_module
 from canvod.store.claims import MAINTENANCE_BRANCH, Claims, live_claims
 from canvod.store.maintenance_claim import live_maintenance_claim, maintenance_claim
@@ -27,12 +28,14 @@ from canvod.store.store import MIN_MAINTENANCE_DAYS
 from canvod.store_metadata import (
     MAX_SESSION_AGE,
     SessionTooOldError,
+    StoreReadOnlyError,
     commit_with_rebase,
     open_repository,
 )
 from canvod.store_metadata.status import (
     _OPENED_AT,
     refuse_old_session,
+    set_read_only,
     writable_session,
 )
 from canvod.store_metadata.testing import create_test_store, give_test_metadata
@@ -118,6 +121,69 @@ def test_a_claim_past_its_lease_can_be_taken_over(repo, clock):
 def test_the_maintenance_claim_is_not_a_claim_of_a_run(repo, clock):
     with _claim(repo, clock, "rivendell"):
         assert live_claims(repo) == []
+
+
+class Log:
+    """Records the warnings the claim module logs."""
+
+    def __init__(self) -> None:
+        self.warnings: list[str] = []
+
+    def info(self, event: str, **_: object) -> None:
+        pass
+
+    def warning(self, event: str, **_: object) -> None:
+        self.warnings.append(event)
+
+
+@pytest.fixture
+def warnings(monkeypatch) -> list[str]:
+    log = Log()
+    monkeypatch.setattr(claim_module, "log", log)
+    return log.warnings
+
+
+def test_a_release_that_fails_leaves_the_error_of_the_maintenance(
+    repo, clock, monkeypatch, warnings
+):
+    def unreachable(*_: object) -> bool:
+        raise OSError("S3 timed out")
+
+    monkeypatch.setattr(claim_module, "_release_if_ours", unreachable)
+
+    with pytest.raises(ValueError, match="garbage collection failed"):
+        with _claim(repo, clock, "rivendell"):
+            raise ValueError("garbage collection failed")
+    assert warnings == ["maintenance_release_failed"]
+    assert _tip_kind(repo) == "claimed"  # holds until its lease ends
+
+
+def test_a_release_after_the_lease_ran_out_warns(repo, clock, warnings):
+    with _claim(repo, clock, "rivendell"):
+        clock.now += LEASE + timedelta(seconds=1)
+
+    assert _tip_kind(repo) == "released"
+    assert warnings == ["maintenance_ran_past_its_lease"]
+
+
+def test_a_release_in_time_warns_of_nothing(repo, clock, warnings):
+    with _claim(repo, clock, "rivendell"):
+        pass
+
+    assert warnings == []
+
+
+def test_a_read_only_store_refuses_the_first_claim(tmp_path):
+    path = give_test_metadata(tmp_path / "test_site" / "gnss")
+    set_read_only(path, "moving the store")
+
+    with (
+        pytest.raises(StoreReadOnlyError),
+        maintenance_claim(
+            open_repository(path), location=path, machine_name="rivendell"
+        ),
+    ):
+        pass
 
 
 # ── The store's maintenance ──────────────────────────────────────────────

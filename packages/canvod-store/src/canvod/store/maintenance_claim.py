@@ -35,7 +35,7 @@ import icechunk
 import structlog
 
 from canvod.store.claims import CLAIMED, MAINTENANCE_BRANCH, RELEASED, _utcnow
-from canvod.store_metadata.status import writable_session
+from canvod.store_metadata.status import refusing_read_only, writable_session
 
 if TYPE_CHECKING:
     from canvod.store_metadata.location import StoreLocation
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 log = structlog.get_logger(__name__)
 
 #: How long a maintenance claim holds when the settings don't say
-#: (``processing.maintenance.lease_hours``).
+#: (``processing.storage.maintenance.lease_hours``).
 DEFAULT_LEASE = timedelta(hours=6)
 
 
@@ -99,7 +99,9 @@ def live_maintenance_claim(
     return _held(tip, clock())
 
 
-def _maintenance_branch(repo: icechunk.Repository) -> str:
+def _maintenance_branch(
+    repo: icechunk.Repository, location: StoreLocation | Path | str
+) -> str:
     """The maintenance branch, created from the store's first snapshot.
 
     The first snapshot holds no data, so the branch keeps no chunk from
@@ -109,7 +111,8 @@ def _maintenance_branch(repo: icechunk.Repository) -> str:
         return MAINTENANCE_BRANCH
     *_, first = repo.ancestry(branch="main")
     try:
-        repo.create_branch(MAINTENANCE_BRANCH, first.id)
+        with refusing_read_only(repo, location):
+            repo.create_branch(MAINTENANCE_BRANCH, first.id)
     except icechunk.AlreadyExistsError:
         pass  # another machine created it meanwhile
     return MAINTENANCE_BRANCH
@@ -142,7 +145,7 @@ def maintenance_claim(
     StoreReadOnlyError
         If the store is read-only.
     """
-    branch = _maintenance_branch(repo)
+    branch = _maintenance_branch(repo, location)
     session = writable_session(repo, branch, location)
     now = clock()
     held = _held(repo.lookup_snapshot(session.snapshot_id), now)
@@ -184,29 +187,67 @@ def _release(
     snapshot_id: str,
     clock: Callable[[], datetime],
 ) -> None:
-    """Release the claim, if it is still this maintenance's."""
+    """Release the claim, if it is still this maintenance's.
+
+    Runs after maintenance, also after a failed one, so it never raises: an
+    error here would hide the error of the maintenance. A claim it can't
+    release holds until its lease ends.
+    """
+    try:
+        released = _release_if_ours(repo, location, claim, snapshot_id, clock)
+    except Exception as error:
+        log.warning(
+            "maintenance_release_failed",
+            machine_name=claim.machine_name,
+            lease_until=claim.lease_until.isoformat(),
+            error=repr(error),
+            hint="The claim holds until its lease ends.",
+        )
+        return
+    if not released:
+        log.warning(
+            "maintenance_lease_ran_out",
+            machine_name=claim.machine_name,
+            lease_until=claim.lease_until.isoformat(),
+            hint=(
+                "Maintenance ran past its lease and another machine claimed the "
+                "store; raise processing.storage.maintenance.lease_hours"
+            ),
+        )
+    elif clock() > claim.lease_until:
+        log.warning(
+            "maintenance_ran_past_its_lease",
+            machine_name=claim.machine_name,
+            lease_until=claim.lease_until.isoformat(),
+            hint=(
+                "No other machine claimed the store, but one could have "
+                "started maintenance meanwhile; raise "
+                "processing.storage.maintenance.lease_hours"
+            ),
+        )
+
+
+def _release_if_ours(
+    repo: icechunk.Repository,
+    location: StoreLocation | Path | str,
+    claim: MaintenanceClaim,
+    snapshot_id: str,
+    clock: Callable[[], datetime],
+) -> bool:
+    """Commit the release on our claim commit; false if it was taken over."""
     session = writable_session(repo, MAINTENANCE_BRANCH, location)
-    if session.snapshot_id == snapshot_id:
-        try:
-            session.commit(
-                f"Maintenance released: machine {claim.machine_name}",
-                metadata=_metadata(RELEASED, claim, clock()),
-                allow_empty=True,
-            )
-        except icechunk.ConflictError:
-            pass
-        else:
-            log.info("maintenance_released", machine_name=claim.machine_name)
-            return
-    log.warning(
-        "maintenance_lease_ran_out",
-        machine_name=claim.machine_name,
-        lease_until=claim.lease_until.isoformat(),
-        hint=(
-            "Maintenance ran past its lease and another machine claimed the "
-            "store; raise processing.maintenance.lease_hours"
-        ),
-    )
+    if session.snapshot_id != snapshot_id:
+        return False
+    try:
+        session.commit(
+            f"Maintenance released: machine {claim.machine_name}",
+            metadata=_metadata(RELEASED, claim, clock()),
+            allow_empty=True,
+        )
+    except icechunk.ConflictError:
+        return False
+    log.info("maintenance_released", machine_name=claim.machine_name)
+    return True
 
 
 def _metadata(kind: str, claim: MaintenanceClaim, now: datetime) -> dict:
