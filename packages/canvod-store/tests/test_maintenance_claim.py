@@ -151,9 +151,12 @@ def test_a_release_that_fails_leaves_the_error_of_the_maintenance(
 
     monkeypatch.setattr(claim_module, "_release_if_ours", unreachable)
 
-    with pytest.raises(ValueError, match="garbage collection failed"):
+    def failing_maintenance() -> None:
         with _claim(repo, clock, "rivendell"):
             raise ValueError("garbage collection failed")
+
+    with pytest.raises(ValueError, match="garbage collection failed"):
+        failing_maintenance()
     assert warnings == ["maintenance_release_failed"]
     assert _tip_kind(repo) == "claimed"  # holds until its lease ends
 

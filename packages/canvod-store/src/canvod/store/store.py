@@ -4071,7 +4071,8 @@ class MyIcechunkStore:
         tips |= {repo.lookup_tag(t) for t in repo.list_tags()}
         old: set[str] = set()
         for tip in tips:
-            *history, _first = repo.ancestry(snapshot_id=tip)
+            # The last in the ancestry is the first snapshot, which stays.
+            history = list(repo.ancestry(snapshot_id=tip))[:-1]
             old.update(
                 snap.id
                 for snap in history
