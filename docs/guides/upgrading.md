@@ -326,6 +326,7 @@ raises it too. The message names the replacement ([ADR 0027](../adr/0027-removed
 | `ClockCorrectionAugmentation` | nothing: it left the data unchanged |
 | `Rnxv3Obs.parse_observation_slice` | `Rnxv3Obs.iter_epochs()`, `to_ds()` |
 | `canvod.readers.rinex.v2_11._register_factory()` | nothing: it never registered anything |
+| `canvod.readers.gnss_specs.metadata.DATAVARS_TO_BE_FILLED` | nothing: no code used it, and its units and fill value (degrees, -9999) differ from the stores (radians, NaN) |
 | argument `branch` of `MyIcechunkStore.expire_old_snapshots()` | nothing: Icechunk expires across every branch and tag; the argument had no effect |
 
 ### Settings removed in v2.0.0

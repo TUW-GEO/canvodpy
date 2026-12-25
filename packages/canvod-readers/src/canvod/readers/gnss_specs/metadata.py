@@ -16,8 +16,6 @@ COORDS_METADATA : dict
     Metadata for dataset coordinates (epoch, sid, sv, etc.)
 DTYPES : dict
     Data types for coordinates and variables.
-DATAVARS_TO_BE_FILLED : dict
-    Metadata for auxiliary variables (r, theta, phi, v, a).
 
 Notes
 -----
@@ -363,55 +361,3 @@ def get_global_attrs() -> dict[str, str]:
         attrs["Research Group"] = ", ".join(rg_parts)
     attrs["Software"] = "canVODpy"
     return attrs
-
-
-# -------------------
-# Additional data variables
-# -------------------
-DATAVARS_TO_BE_FILLED: Final[dict[str, dict[str, Any]]] = {
-    "r": {
-        "fill_value": -9999.0,
-        "dtype": np.float32,
-        "attrs": {
-            "long_name": "radial distance",
-            "units": "meters",
-            "description": "Slant distance from receiver to satellite in ECEF spherical coordinates",
-        },
-    },
-    "theta": {
-        "fill_value": -9999.0,
-        "dtype": np.float32,
-        "attrs": {
-            "long_name": "polar angle",
-            "units": "degrees",
-            "description": "Angle from positive Z-axis (zenith)",
-        },
-    },
-    "phi": {
-        "fill_value": -9999.0,
-        "dtype": np.float32,
-        "attrs": {
-            "long_name": "azimuthal angle",
-            "units": "degrees",
-            "description": "Rotation angle from reference meridian in XY-plane",
-        },
-    },
-    "v": {
-        "fill_value": -9999.0,
-        "dtype": np.float32,
-        "attrs": {
-            "long_name": "satellite velocity",
-            "units": "meters per second",
-            "description": "Instantaneous satellite velocity relative to receiver",
-        },
-    },
-    "a": {
-        "fill_value": -9999.0,
-        "dtype": np.float32,
-        "attrs": {
-            "long_name": "satellite acceleration",
-            "units": "meters per second squared",
-            "description": "Instantaneous satellite acceleration relative to receiver",
-        },
-    },
-}
