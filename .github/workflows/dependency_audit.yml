@@ -31,5 +31,8 @@ jobs:
               uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
               with:
                   tool: just
+            # Pillow GHSA-rr9w-vmjp-9cg9: no fixed release yet (all <= 13.0.0).
+            # It crashes ImageMath divide/modulo on crafted TIFFs; canVODpy
+            # never calls ImageMath. Remove the skip once Pillow ships a fix.
             - name: Check the locked dependencies for known vulnerabilities
-              run: just audit
+              run: just audit --ignore-vuln GHSA-rr9w-vmjp-9cg9
