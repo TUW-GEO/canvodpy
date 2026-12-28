@@ -44,7 +44,9 @@ winget install Casey.Just
 
 The repository needs uv 0.13 (`required-version` in `pyproject.toml`), so
 every machine writes `uv.lock` the same way. Install a 0.13 release if uv
-refuses to start.
+refuses to start. The optional `mise.toml` names the same versions for
+[mise](https://mise.jdx.dev), which switches tool versions per folder
+([per-folder tool versions](https://canvodpy.eu/guides/contributor-setup/#optional-per-folder-tool-versions-with-mise)).
 
 ## Contribution workflow
 

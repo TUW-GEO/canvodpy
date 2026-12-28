@@ -77,6 +77,17 @@ canVODpy uses a modern Python toolchain built almost entirely on the [Astral](ht
     `just check-wait-exemptions` (also weekly in CI) fails when either list
     differs from the packages canvodpy-extensions releases.
 
+    Everyone, CI included, uses the same uv minor version, so `uv.lock` is
+    written the same way everywhere: `required-version` in `[tool.uv]`
+    (0.13). Three files name it, and they change together, by hand:
+    `required-version`, the `rev` of the `uv-pre-commit` hook in
+    `.pre-commit-config.yaml`, and `mise.toml`. Dependabot leaves minor
+    and major updates of the hook alone (`.github/dependabot.yml`).
+    `mise.toml` is optional: with [mise](https://mise.jdx.dev), the
+    `canvodpy` folder gets these versions of uv and just and other folders
+    keep yours
+    ([per-folder tool versions](guides/contributor-setup.md#optional-per-folder-tool-versions-with-mise)).
+
     The scripts under `scripts/` that need no canvodpy package
     (`release.py`, `analyze_dependencies.py`, `check_agent_docs.py`,
     `check_package_imports.py`, `check_wait_exemptions.py`) declare their Python version and

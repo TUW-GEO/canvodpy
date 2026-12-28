@@ -38,6 +38,12 @@ Two tools must be installed outside `uv`:
 just check-dev-tools   # verify both are present
 ```
 
+The repository needs uv 0.13 (`required-version` in `pyproject.toml`), and
+Homebrew installs the newest uv. With [mise](https://mise.jdx.dev), the
+`canvodpy` folder gets the versions named in `mise.toml` and every other
+folder keeps yours
+([per-folder tool versions](contributor-setup.md#optional-per-folder-tool-versions-with-mise)).
+
 [:octicons-arrow-right-24: Full installation guide](contributor-setup.md)
 
 ---
