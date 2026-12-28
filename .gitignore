@@ -376,6 +376,9 @@ packages/*/config/
 # Code graph (just graph): built locally, never committed
 .graphify/
 
+# Personal mise settings (mise.toml holds the shared ones)
+mise.local.toml
+
 # Vale packages (downloaded by `vale sync`); our vocabulary is tracked
 .vale/styles/*
 !.vale/styles/config/

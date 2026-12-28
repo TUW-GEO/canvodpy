@@ -1,0 +1,7 @@
+# Optional: the development tools for mise (https://mise.jdx.dev), which
+# switches tool versions per folder (contributor-setup guide, step 6).
+# The uv minor version must match `required-version` in pyproject.toml;
+# change both together.
+[tools]
+uv = "0.13"
+just = "1"
