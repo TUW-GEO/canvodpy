@@ -266,6 +266,39 @@ uv --version
 just --version
 ```
 
+canVODpy needs uv 0.13 (`required-version` in `pyproject.toml`). If
+another project needs a different uv version, the optional section below
+gives each folder its own.
+
+### Optional: per-folder tool versions with mise
+
+[mise](https://mise.jdx.dev) switches tool versions by folder. canVODpy
+names its versions of uv and just in `mise.toml`; in the `canvodpy`
+folder mise uses those, elsewhere your own defaults. You don't need mise
+if your installed uv is version 0.13.
+
+1. Install mise: see [Getting started](https://mise.jdx.dev/getting-started.html)
+   (on macOS: `brew install mise`).
+2. Put the mise shims folder first on your PATH, so every program finds
+   the right version, including tools and editors that don't load your
+   shell's settings. Add this line to the end of your `~/.zshrc` or
+   `~/.bashrc`:
+
+    ```bash
+    export PATH="$HOME/.local/share/mise/shims:$PATH"
+    ```
+
+3. After cloning (step 7), allow the file and install the tools, from
+   inside the `canvodpy` folder:
+
+    ```bash
+    mise trust
+    mise install
+    uv --version    # 0.13.x
+    ```
+
+Personal overrides go in `mise.local.toml`, which git ignores.
+
 ---
 
 ## 7. Fork and clone the repository

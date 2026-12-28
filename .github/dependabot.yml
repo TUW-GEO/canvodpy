@@ -44,6 +44,12 @@ updates:
     labels:
       - "dependencies"
       - "ci"
+    # The uv of the uv-lock hook stays in the minor version of
+    # required-version (pyproject.toml) and mise.toml; move all three
+    # together by hand.
+    ignore:
+      - dependency-name: "https://github.com/astral-sh/uv-pre-commit"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       pre-commit-hooks:
         patterns:

@@ -7,7 +7,8 @@ members = ["packages/*", "canvodpy"]
 
 [tool.uv]
 # Everyone, CI included, uses the same uv minor version, so uv.lock is
-# written the same way everywhere. setup-uv reads this range.
+# written the same way everywhere. setup-uv reads this range; mise.toml
+# names the same minor version, so change both together.
 required-version = ">=0.13.0,<0.14"
 # uv lock takes only package files at least a week on PyPI, so a broken or
 # malicious release is usually withdrawn before it reaches uv.lock.
