@@ -45,7 +45,7 @@ repos:
         exclude: ^fuzz/(corpus|crashes)/
 
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.20.1
+    rev: v4.21.1
     hooks:
       - id: commitizen
         stages: [commit-msg]
