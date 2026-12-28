@@ -266,9 +266,11 @@ uv --version
 just --version
 ```
 
-canVODpy needs uv 0.13 (`required-version` in `pyproject.toml`). If
-another project needs a different uv version, the optional section below
-gives each folder its own.
+canVODpy needs uv 0.13 (`required-version` in `pyproject.toml`); a newer
+uv refuses to run in the `canvodpy` folder. These installers give the
+newest uv. If `uv --version` shows another version, or another project
+needs a different one, the optional section below gives each folder its
+own.
 
 ### Optional: per-folder tool versions with mise
 
