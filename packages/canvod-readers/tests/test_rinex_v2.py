@@ -624,6 +624,39 @@ def test_parse_wavelength_fact_line_normalizes_satellites():
     assert sats == ["G09", "G12", "G14"]
 
 
+@pytest.mark.parametrize(
+    "record",
+    [
+        "-Unkno     2     1   G 9",  # #851: a field that isn't a number
+        "     1     7     1   G 9",  # L2 factor 7: Table A1 allows 0, 1, 2
+        "     0     1",  # L1 factor 0: only L2 can be 0
+    ],
+)
+def test_a_wavelength_factor_after_event_flag_4_that_cant_be_read(
+    rinex_v2_file, tmp_path, record
+):
+    """Inside the data, as in the header, a WAVELENGTH FACT L1/2 record that
+    can't be read refuses the file (#851)."""
+    body = [
+        " 25  1  1  0  0  0.0000000  0  1G09",
+        *_v2_sat_records(None, None),
+        " 25  1  1  0  0 10.0000000  4  1",
+        f"{record:<60}WAVELENGTH FACT L1/2",
+    ]
+    path = _write(tmp_path, _v2_header(rinex_v2_file), body)
+    with pytest.raises(CorruptedFileError, match=r"_AA\.rnx: .*WAVELENGTH FACT"):
+        Rnxv2Obs(fpath=path).to_ds()
+
+
+def test_a_header_wavelength_factor_rinex_doesnt_allow_is_refused(
+    rinex_v2_file, tmp_path
+):
+    header = _v2_header(rinex_v2_file, wavelength_fact="     3     1")
+    path = _write(tmp_path, header, [])
+    with pytest.raises(CorruptedFileError, match="header can't be read"):
+        Rnxv2Obs(fpath=path)
+
+
 class TestRnxv2ErrorHandling:
     """Tests for error handling."""
 

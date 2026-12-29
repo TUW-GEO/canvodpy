@@ -100,6 +100,9 @@ _V3_LLI_HALF_CYCLE = 0b010
 # WAVELENGTH FACT L1/2 value for half-cycle ambiguities (squaring).
 _WL_FACTOR_HALF_CYCLE = 2
 _WL_FACTOR_OPPOSITE = {1: 2, 2: 1}
+# rinex211.txt Table A1, WAVELENGTH FACT L1/2: the factors allowed
+_WL_FACTORS_L1 = frozenset({1, 2})
+_WL_FACTORS_L2 = frozenset({0, 1, 2})
 # Observables an SSI may be taken from, by precedence: the phase's SSI, else
 # the code's (RINEX 3.04 Table A3 notes 2-3; 2.11 does not specify).
 _SSI_SOURCE_RANK = {"L": 2, "C": 1}
@@ -140,10 +143,16 @@ V2_SYSTEM_CODES = {"G", "R", "S", "E", " "}
 def _parse_wavelength_fact_line(line: str) -> tuple[int, int, list[str]]:
     """Parse a WAVELENGTH FACT L1/2 record into (L1, L2, satellites).
 
-    An empty satellite list means the record sets the defaults.
+    An empty satellite list means the record sets the defaults. Raises
+    ValueError for a record that can't be read or a factor that RINEX 2.11
+    doesn't allow (Table A1: 1 or 2, and 0 for L2 of a single-frequency
+    receiver).
     """
     wl1 = int(line[0:6].strip() or "1")
     wl2 = int(line[6:12].strip() or "1")
+    if wl1 not in _WL_FACTORS_L1 or wl2 not in _WL_FACTORS_L2:
+        msg = f"wavelength factors {wl1}, {wl2} not allowed in RINEX 2.11"
+        raise ValueError(msg)
     num_sats_str = line[12:18].strip()
     sats: list[str] = []
     if num_sats_str and int(num_sats_str) > 0:
@@ -1117,7 +1126,16 @@ class Rnxv2Obs(GNSSDataReader, BaseModel):
                 if epoch_flag == V2_EPOCH_FLAG_HEADER_INFO:
                     for special in lines[idx : idx + num_sats]:
                         if special[60:80].strip() == "WAVELENGTH FACT L1/2":
-                            wl_factors = wl_factors.updated(special)
+                            try:
+                                wl_factors = wl_factors.updated(special)
+                            except ValueError as e:
+                                # as in the header (#851)
+                                msg = (
+                                    f"{self.fpath}: the WAVELENGTH FACT L1/2 "
+                                    "record after the epoch at line "
+                                    f"{epoch_line_idx + 1} can't be read ({e})"
+                                )
+                                raise CorruptedFileError(msg) from e
                 idx += num_sats
                 continue
 

@@ -62,7 +62,7 @@ def _future(work: Callable[[], Any]) -> Future:
     future: Future = Future()
     try:
         future.set_result(work())
-    except BaseException as exc:
+    except Exception as exc:
         future.set_exception(exc)
     return future
 
