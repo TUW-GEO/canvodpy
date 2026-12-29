@@ -116,7 +116,7 @@ The `LLI` variable has the [RINEX 3.04 meaning](rinex-format.md#loss-of-lock-and
 | 1 | wavelength factor opposite to the one in force | bit 1 (half-cycle ambiguity) if the phase's resulting factor is 2 |
 | 2 | observation under antispoofing | dropped: RINEX 3.04 sect. 7 declares the antispoofing flag obsolete |
 
-The `WAVELENGTH FACT L1/2` header record gives the factor for GPS L1 and L2 phase: 1 = full-cycle, 2 = half-cycle ambiguities (squaring receivers). The factor in force is the header default or a satellite-specific record, including records inserted with epoch flag 4 later in the file. Bit 1 switches it for the current epoch only. Every phase with factor 2 gets RINEX 3 bit 1, even without an LLI digit.
+The `WAVELENGTH FACT L1/2` header record gives the factor for GPS L1 and L2 phase: 1 = full-cycle, 2 = half-cycle ambiguities (squaring receivers). The factor in force is the header default or a satellite-specific record, including records inserted with epoch flag 4 later in the file. Bit 1 switches it for the current epoch only. Every phase with factor 2 gets RINEX 3 bit 1, even without an LLI digit. A `WAVELENGTH FACT L1/2` record that can't be read, or that gives a factor Table A1 doesn't allow (L1: 1 or 2; L2: 0 for a single-frequency receiver, 1 or 2), raises `CorruptedFileError` naming the file, in the header and after epoch flag 4 alike.
 
 Phase, Doppler, and signal strength of one band land in one SID, and some converters write flags on every observable. Following RINEX 3.04 Table A3 notes 1–3:
 
