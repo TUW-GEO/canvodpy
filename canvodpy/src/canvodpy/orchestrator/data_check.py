@@ -393,6 +393,50 @@ def check_receiver_data(
     return report
 
 
+_SID_FORM = re.compile(r"[A-Z]\d{2}\|[^|\s]+\|[^|\s]+")
+
+
+def custom_sid_warnings(config: Any) -> list[str]:
+    """Warnings for SIDs of ``sids.custom_sids`` that no store will hold.
+
+    A SID canvodpy doesn't know, or one not of the form ``sv|band|code``,
+    matches no signal, so a run stores nothing for it (#855). The run goes
+    on with the SIDs it knows; if it knows none of them, it stores nothing.
+
+    Parameters
+    ----------
+    config : CanvodConfig
+        Loaded configuration.
+
+    Returns
+    -------
+    list[str]
+        One warning per such SID, then one if no listed SID is known;
+        empty unless ``sids.mode`` is ``custom``.
+    """
+    from canvod.readers.preprocessing import global_sids
+
+    sids = config.sids
+    if sids.mode != "custom" or not sids.custom_sids:
+        return []
+    known = set(global_sids(config.processing.params.aggregate_glonass_fdma))
+    warnings = []
+    for sid in dict.fromkeys(sids.custom_sids):
+        if sid in known:
+            continue
+        if not _SID_FORM.fullmatch(sid):
+            why = "is not of the form sv|band|code, for example G01|L1|C"
+        else:
+            why = "is not a SID canvodpy knows"
+        warnings.append(f"sids.custom_sids: '{sid}' {why}; nothing is stored for it.")
+    if len(warnings) == len(dict.fromkeys(sids.custom_sids)):
+        warnings.append(
+            "sids.custom_sids: none of the listed SIDs is known, so a run "
+            "stores no SIDs at all."
+        )
+    return warnings
+
+
 def missing_store_settings_errors(
     site: str, site_config: Any, config: Any
 ) -> list[str]:
