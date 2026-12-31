@@ -18,7 +18,7 @@ from icechunk.xarray import to_icechunk
 
 from canvod.store import DiffKind, StoreComparison, compare_stores
 
-_SIDS = ["G01|L1|C", "G02|L1|C", "E01|L1|C", "R01|L1|C", "C01|L1|C"]
+_SIDS = ["G01|L1|C", "G02|L1|C", "E01|E1|C", "R01|G1|C", "C01|B1I|I"]
 _GROUP = "canopy_01"
 
 _UNITS = {
@@ -269,9 +269,9 @@ def test_renamed_sid_is_reported(tmp_path) -> None:
     ds_renamed.coords["sid"] = [
         "G01|L1|C",
         "G02|L1|C",
-        "E01|L1|C",
-        "R01|L1|C",
-        "C99|L1|C",
+        "E01|E1|C",
+        "R01|G1|C",
+        "C99|B1I|I",
     ]
     ref = _gnss_store(tmp_path / "ref", ds)
     new = _gnss_store(tmp_path / "new", ds_renamed)

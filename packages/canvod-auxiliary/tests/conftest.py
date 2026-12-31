@@ -159,16 +159,16 @@ def sample_rinex_data():
         # BeiDou (12 sids: 4 satellites × 3 signals)
         "C01|B1I|I",
         "C01|B3I|I",
-        "C01|B2a|I",
+        "C01|B2a|D",
         "C02|B1I|I",
         "C02|B3I|I",
-        "C02|B2a|I",
+        "C02|B2a|P",
         "C03|B1I|I",
         "C03|B3I|I",
-        "C03|B2a|I",
+        "C03|B2a|X",
         "C04|B1I|I",
         "C04|B3I|I",
-        "C04|B2a|I",
+        "C04|B2a|P",
     ]
 
     # Verify uniqueness

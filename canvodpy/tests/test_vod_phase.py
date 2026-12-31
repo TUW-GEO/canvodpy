@@ -40,7 +40,7 @@ PAIRS = [
     VodPair("b", "canopy_02", "reference_01", "canopy_02", "reference_01_canopy_02"),
 ]
 RECORD = preprocessing_record([], {"canvod-ops": "1.0.0"})
-SIDS = ["G01|L1|C", "G02|L1|C", "G03|L2|W", "E05|L1|C"]
+SIDS = ["G01|L1|C", "G02|L1|C", "G03|L2|W", "E05|E1|C"]
 
 
 def _receiver_day(day: np.datetime64, seed: int, snr: float) -> xr.Dataset:
