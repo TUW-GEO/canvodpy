@@ -141,9 +141,13 @@ def doctor(
             console.print(
                 f"  canvod-settings.yaml: [canvod.ok]✓ valid[/canvod.ok] ({settings_file})"
             )
+            from rich.markup import escape
+
             from canvodpy.orchestrator.data_check import custom_sid_warnings
 
             for warning in custom_sid_warnings(config):
-                console.print(f"    [canvod.warning]⚠ {warning}[/canvod.warning]")
+                console.print(
+                    f"    [canvod.warning]⚠ {escape(warning)}[/canvod.warning]"
+                )
 
     console.print()

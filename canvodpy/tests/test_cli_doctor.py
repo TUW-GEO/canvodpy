@@ -200,3 +200,11 @@ class TestDoctorCustomSids:
         assert "valid" in result.output
         assert "'G01|L1C' is not of the form sv|band|code" in result.output
         assert "'G01|L1|C'" not in result.output
+
+    def test_prints_a_sid_with_brackets_as_written(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("CANVOD_CONFIG_DIR", raising=False)
+        result = _doctor_with_sids(
+            tmp_path, {"mode": "custom", "custom_sids": ["G01|L1|C", "[bold]G02"]}
+        )
+
+        assert "'[bold]G02'" in result.output
