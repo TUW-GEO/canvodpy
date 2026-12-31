@@ -629,6 +629,16 @@ def validate(
         console.print(f"    - {name}")
 
     console.print(f"\n  SID mode: {config.sids.mode}")
+    from rich.markup import escape
+
+    from canvodpy.orchestrator.data_check import custom_sid_warnings
+
+    for warning in custom_sid_warnings(config):
+        console.print(
+            f"  [canvod.warning]⚠️  {escape(warning)}[/canvod.warning]",
+            soft_wrap=True,
+            highlight=False,
+        )
     aux = config.processing.aux_data
     console.print(f"  Agency: {aux.agency} ({aux.product_type})")
     if config.processing.params.ephemeris_source != "broadcast":

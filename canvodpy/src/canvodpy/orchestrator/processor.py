@@ -629,6 +629,10 @@ class RinexDataProcessor:
         self._broadcast_aux_paths: dict[str, tuple[Path, str | None]] = {}
         self._keeper_tags_enabled: bool = config.processing.storage.keeper_tags
         self.keep_sids = config.sids.get_sids()
+        from canvodpy.orchestrator.data_check import custom_sid_warnings
+
+        for warning in custom_sid_warnings(config):
+            self._logger.warning("custom_sid_not_stored", message=warning)
 
         # Resolve ephemeris source: explicit param > config > default (precise)
         if self._use_sbf_geometry_override:

@@ -1096,7 +1096,7 @@ Preset name when mode=preset
 
 #### `sids.custom_sids` {#sids-custom_sids}
 
-Custom SID list when mode=custom
+Custom SID list when mode=custom, each of the form sv|band|code (for example G01|L1|C). A SID canvodpy doesn't know, or one of another form, matches no signal: canvodpy config validate and every run warn about it, and nothing is stored for it. An empty list keeps all SIDs.
 
 - Type: list of text
 - Default: `[]`
