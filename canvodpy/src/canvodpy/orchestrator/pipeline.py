@@ -1172,6 +1172,19 @@ class PipelineOrchestrator:
             stored[group] = (max(days, default=None), names)
         return stored
 
+    def _warn_custom_sids(self) -> None:
+        """Warn once per run of each custom SID that no store will hold (#855).
+
+        :func:`~canvodpy.orchestrator.data_check.custom_sid_warnings` names
+        the SIDs of ``sids.custom_sids`` that canvodpy doesn't know or that
+        aren't of the form ``sv|band|code``. Called at run start, not per
+        day, so a long run logs each warning once.
+        """
+        from canvodpy.orchestrator.data_check import custom_sid_warnings
+
+        for warning in custom_sid_warnings(self._config):
+            self._logger.warning("custom_sid_not_stored", message=warning)
+
     def _warn_incomplete_days(
         self,
         dates: list[
@@ -3158,6 +3171,7 @@ class PipelineOrchestrator:
         filtered_dates = self._filter_dates(grouped, start_from, end_at)
         self._warn_days_without_vod(start_from, end_at)
         self._warn_incomplete_days(filtered_dates)
+        self._warn_custom_sids()
         if not filtered_dates:
             self._logger.warning(
                 "no_dates_in_range", start_from=start_from, end_at=end_at
@@ -3423,6 +3437,7 @@ class PipelineOrchestrator:
         filtered_dates = self._filter_dates(grouped, start_from, end_at)
         self._warn_days_without_vod(start_from, end_at)
         self._warn_incomplete_days(filtered_dates)
+        self._warn_custom_sids()
 
         if not filtered_dates:
             self._logger.warning(

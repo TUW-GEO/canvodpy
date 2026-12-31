@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -338,8 +339,6 @@ def test_a_receiver_that_stops_early_misses_the_site_s_last_days(
 
 
 def _sids_config(mode: str, custom_sids: list[str]):
-    from types import SimpleNamespace
-
     return SimpleNamespace(
         sids=SimpleNamespace(mode=mode, custom_sids=custom_sids),
         processing=SimpleNamespace(params=SimpleNamespace(aggregate_glonass_fdma=True)),
@@ -373,3 +372,35 @@ def test_no_custom_sid_warnings(mode, custom_sids):
     from canvodpy.orchestrator.data_check import custom_sid_warnings
 
     assert custom_sid_warnings(_sids_config(mode, custom_sids)) == []
+
+
+def test_a_run_warns_of_each_custom_sid_once_at_its_start(monkeypatch, tmp_path):
+    """The warning comes once per run, not once per day (#855)."""
+    import structlog
+    from canvodpy.orchestrator import pipeline as pipeline_module
+    from canvodpy.orchestrator.pipeline import PipelineOrchestrator
+
+    pipe = PipelineOrchestrator.__new__(PipelineOrchestrator)
+    pipe.dry_run = False
+    pipe.site = SimpleNamespace(gnss_store_path=tmp_path)
+    pipe._config = _sids_config("custom", ["G01|L1|C", "G01|L1C"])
+    monkeypatch.setattr(pipeline_module, "refuse_read_only", lambda path: None)
+    for name in ("_check_new_store_settings", "_check_content_settings_before_run"):
+        monkeypatch.setattr(pipe, name, lambda: None)
+    monkeypatch.setattr(
+        pipe,
+        "_group_by_date_and_receiver",
+        lambda start, end: {"2025001": {}, "2025002": {}},
+    )
+    monkeypatch.setattr(pipe, "_filter_dates", lambda grouped, start, end: [])
+    monkeypatch.setattr(pipe, "_warn_days_without_vod", lambda start, end: None)
+    monkeypatch.setattr(pipe, "_warn_incomplete_days", lambda dates: None)
+
+    with structlog.testing.capture_logs() as logs:
+        # A fresh logger: a cached one may miss capture_logs.
+        pipe._logger = structlog.get_logger()
+        list(pipe._units_stored(None, "2025001", "2025002", read_back=False))
+
+    warned = [e for e in logs if e["event"] == "custom_sid_not_stored"]
+    assert len(warned) == 1
+    assert "'G01|L1C'" in warned[0]["message"]
