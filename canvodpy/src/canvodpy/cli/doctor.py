@@ -4,7 +4,8 @@ Reports canvodpy's resolved version, Python/uv environment, where config
 was resolved from and why (dev-checkout convenience vs. XDG default, see
 canvod.config.loader.get_default_config_dir), whether bundled templates
 are reachable, and whether the current canvod-settings.yaml (if any)
-validates cleanly. Read-only — makes no changes to any file.
+validates cleanly, with a warning for each custom SID no store will
+hold. Read-only — makes no changes to any file.
 
 Run this first when something isn't working: it answers "what does my
 install actually look like" in one command instead of several separate
@@ -125,7 +126,7 @@ def doctor(
         console.print("    Run: canvodpy config init --interactive")
     else:
         try:
-            load_config(config_dir)
+            config = load_config(config_dir)
         except ConfigValidationError as e:
             console.print(
                 f"  canvod-settings.yaml: [canvod.error]❌ invalid[/canvod.error] ({settings_file})\n"
@@ -140,5 +141,9 @@ def doctor(
             console.print(
                 f"  canvod-settings.yaml: [canvod.ok]✓ valid[/canvod.ok] ({settings_file})"
             )
+            from canvodpy.orchestrator.data_check import custom_sid_warnings
+
+            for warning in custom_sid_warnings(config):
+                console.print(f"    [canvod.warning]⚠ {warning}[/canvod.warning]")
 
     console.print()

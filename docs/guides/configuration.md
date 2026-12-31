@@ -576,11 +576,15 @@ The signals (signal IDs, SIDs) to keep. There are three modes:
         - "E01|E1|C"
     ```
 
+`mode: custom` needs at least one SID: canvodpy refuses settings with an
+empty `custom_sids` list. To keep all SIDs, use `mode: all`.
+
 A custom SID that canvodpy doesn't know, or that isn't of the form
 `sv|band|code` (`G01|L1C` instead of `G01|L1|C`), matches no signal.
-`canvodpy config validate` and every run warn about each such SID and go
-on with the others; nothing is stored for it. If none of the listed SIDs
-is known, the warning says that the run stores no SIDs.
+`canvodpy config validate`, `canvodpy doctor` and every run warn about
+each such SID, and a run goes on with the others; nothing is stored for
+it. If none of the listed SIDs is known, the warning says that the run
+stores no SIDs.
 
 ---
 

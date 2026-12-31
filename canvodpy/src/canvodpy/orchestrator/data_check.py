@@ -412,7 +412,8 @@ def custom_sid_warnings(config: Any) -> list[str]:
     -------
     list[str]
         One warning per such SID, then one if no listed SID is known;
-        empty unless ``sids.mode`` is ``custom``.
+        empty unless ``sids.mode`` is ``custom`` (settings refuse an empty
+        custom list).
     """
     from canvod.readers.preprocessing import global_sids
 

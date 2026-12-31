@@ -529,6 +529,17 @@ class TestSidsConfig:
         s = SidsConfig(mode="custom", custom_sids=["G01|L1|C", "E01|E1|C"])
         assert s.get_sids() == ["G01|L1|C", "E01|E1|C"]
 
+    def test_mode_custom_refuses_an_empty_list(self):
+        with pytest.raises(ValidationError, match="custom_sids is empty"):
+            SidsConfig(mode="custom", custom_sids=[])
+
+    def test_mode_custom_without_a_list_is_refused(self):
+        with pytest.raises(ValidationError, match="custom_sids is empty"):
+            SidsConfig(mode="custom")
+
+    def test_an_empty_list_is_fine_outside_custom_mode(self):
+        assert SidsConfig(mode="all", custom_sids=[]).get_sids() is None
+
     def test_mode_preset_explicit_none_raises(self):
         """Explicitly passing preset=None with mode='preset' triggers validator."""
         with pytest.raises(ValidationError, match="preset must be specified"):

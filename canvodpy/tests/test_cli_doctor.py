@@ -150,3 +150,53 @@ class TestDoctor:
         assert "invalid" in result.output
         assert "metadata.author" in result.output
         assert "Traceback" not in result.output
+
+
+def _doctor_with_sids(tmp_path, sids: dict):
+    """Run doctor on settings of JRRT's site with the given sids section."""
+    config_dir = tmp_path / "config"
+    config_dir.mkdir(parents=True)
+    (config_dir / "canvod-settings.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "processing": {
+                    "metadata": {
+                        "author": "J. R. R. Tolkien",
+                        "email": "jrrt@fangorn.example",
+                        "institution": "Fangorn Forest",
+                    },
+                    "storage": {"stores_root_dir": str(tmp_path / "stores")},
+                },
+                "sites": {},
+                "sids": sids,
+            }
+        )
+    )
+    with patch.object(
+        loader_module, "find_monorepo_root", side_effect=RuntimeError("no repo")
+    ):
+        return runner.invoke(
+            _app(), ["doctor"], env={"CANVOD_CONFIG_DIR": str(config_dir)}
+        )
+
+
+class TestDoctorCustomSids:
+    def test_refuses_an_empty_custom_list(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("CANVOD_CONFIG_DIR", raising=False)
+        result = _doctor_with_sids(tmp_path, {"mode": "custom", "custom_sids": []})
+
+        assert result.exit_code == 0
+        assert "invalid" in result.output
+        assert "custom_sids is empty" in result.output
+        assert "Traceback" not in result.output
+
+    def test_warns_of_a_custom_sid_no_store_will_hold(self, monkeypatch, tmp_path):
+        monkeypatch.delenv("CANVOD_CONFIG_DIR", raising=False)
+        result = _doctor_with_sids(
+            tmp_path, {"mode": "custom", "custom_sids": ["G01|L1|C", "G01|L1C"]}
+        )
+
+        assert result.exit_code == 0
+        assert "valid" in result.output
+        assert "'G01|L1C' is not of the form sv|band|code" in result.output
+        assert "'G01|L1|C'" not in result.output

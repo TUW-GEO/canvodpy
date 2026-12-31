@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import Field, ValidationInfo, field_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 
 from .base import _StrictModel
 
@@ -28,8 +28,8 @@ class SidsConfig(_StrictModel):
             "Custom SID list when mode=custom, each of the form sv|band|code "
             "(for example G01|L1|C). A SID canvodpy doesn't know, or one of "
             "another form, matches no signal: canvodpy config validate and "
-            "every run warn about it, and nothing is stored for it. An empty "
-            "list keeps all SIDs."
+            "every run warn about it, and nothing is stored for it. "
+            "mode=custom needs at least one SID; to keep all SIDs, use mode=all."
         ),
     )
 
@@ -59,6 +59,27 @@ class SidsConfig(_StrictModel):
             msg = "preset must be specified when mode is 'preset'"
             raise ValueError(msg)
         return v
+
+    @model_validator(mode="after")
+    def refuse_empty_custom_list(self) -> SidsConfig:
+        """Refuse ``mode: custom`` without any SID to keep.
+
+        An empty list would keep every SID, which is what ``mode: all``
+        says; a custom list that ended up empty is more likely a mistake.
+
+        Returns
+        -------
+        SidsConfig
+            This configuration, if ``custom_sids`` isn't empty in custom mode.
+        """
+        if self.mode == "custom" and not self.custom_sids:
+            msg = (
+                "sids.mode is 'custom' but sids.custom_sids is empty: list the "
+                "SIDs to keep, each of the form sv|band|code (for example "
+                "G01|L1|C), or set sids.mode to 'all' to keep all SIDs"
+            )
+            raise ValueError(msg)
+        return self
 
     def get_sids(self) -> list[str] | None:
         """Get the effective SID list.
