@@ -335,3 +335,41 @@ def test_a_receiver_that_stops_early_misses_the_site_s_last_days(
         f"{tmp_path / 'rx'} has no files on 3 days: 2025003 to 2025005."
     ]
     assert reference.missing_days == ["2025003", "2025004"]
+
+
+def _sids_config(mode: str, custom_sids: list[str]):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        sids=SimpleNamespace(mode=mode, custom_sids=custom_sids),
+        processing=SimpleNamespace(params=SimpleNamespace(aggregate_glonass_fdma=True)),
+    )
+
+
+def test_custom_sid_warnings_name_unknown_and_malformed_sids():
+    from canvodpy.orchestrator.data_check import custom_sid_warnings
+
+    config = _sids_config("custom", ["G01|L1|C", "G01|L1C", "G01|L9|C"])
+    warnings = custom_sid_warnings(config)
+    assert len(warnings) == 2
+    assert "'G01|L1C' is not of the form sv|band|code" in warnings[0]
+    assert "'G01|L9|C' is not a SID canvodpy knows" in warnings[1]
+    assert all("nothing is stored for it" in w for w in warnings)
+
+
+def test_custom_sid_warnings_say_when_no_sid_is_known():
+    from canvodpy.orchestrator.data_check import custom_sid_warnings
+
+    warnings = custom_sid_warnings(_sids_config("custom", ["G01|L1C", "X99|L1|C"]))
+    assert len(warnings) == 3
+    assert "stores no SIDs at all" in warnings[-1]
+
+
+@pytest.mark.parametrize(
+    ("mode", "custom_sids"),
+    [("custom", ["G01|L1|C", "E01|E1|C"]), ("custom", []), ("all", ["G01|L1C"])],
+)
+def test_no_custom_sid_warnings(mode, custom_sids):
+    from canvodpy.orchestrator.data_check import custom_sid_warnings
+
+    assert custom_sid_warnings(_sids_config(mode, custom_sids)) == []

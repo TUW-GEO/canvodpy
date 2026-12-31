@@ -191,6 +191,39 @@ def map_aux_sv_to_sid(
     return xr.Dataset(new_data_vars, coords=new_coords, attrs=aux_ds.attrs.copy())
 
 
+def global_sids(aggregate_glonass_fdma: bool = True) -> list[str]:
+    """Every SID canvodpy knows, sorted: the ``sid`` axis of the stores.
+
+    Parameters
+    ----------
+    aggregate_glonass_fdma : bool, default True
+        Whether GLONASS FDMA bands are aggregated (the setting
+        ``processing.params.aggregate_glonass_fdma``).
+
+    Returns
+    -------
+    list[str]
+        SIDs of the form ``sv|band|code``.
+    """
+    mapper = SignalIDMapper(aggregate_glonass_fdma=aggregate_glonass_fdma)
+    systems = {
+        "G": GPS(),
+        "E": GALILEO(),
+        "R": GLONASS(aggregate_fdma=aggregate_glonass_fdma),
+        "C": BEIDOU(),
+        "I": IRNSS(),
+        "S": SBAS(),
+        "J": QZSS(),
+    }
+    return sorted(
+        f"{sv}|{band}|{code}"
+        for sys_letter, bands in mapper.SYSTEM_BANDS.items()
+        for _, band in bands.items()
+        for sv in systems[sys_letter].svs
+        for code in systems[sys_letter].BAND_CODES.get(band, ["X"])
+    )
+
+
 def pad_to_global_sid(
     ds: xr.Dataset,
     keep_sids: list[str] | None = None,
@@ -221,25 +254,7 @@ def pad_to_global_sid(
         If an integer data variable has no ``_FillValue`` attribute.
     """
     mapper = SignalIDMapper(aggregate_glonass_fdma=aggregate_glonass_fdma)
-    systems = {
-        "G": GPS(),
-        "E": GALILEO(),
-        "R": GLONASS(aggregate_fdma=aggregate_glonass_fdma),
-        "C": BEIDOU(),
-        "I": IRNSS(),
-        "S": SBAS(),
-        "J": QZSS(),
-    }
-
-    # Generate all possible SIDs
-    sids = [
-        f"{sv}|{band}|{code}"
-        for sys_letter, bands in mapper.SYSTEM_BANDS.items()
-        for _, band in bands.items()
-        for sv in systems[sys_letter].svs
-        for code in systems[sys_letter].BAND_CODES.get(band, ["X"])
-    ]
-    sids = sorted(sids)
+    sids = global_sids(aggregate_glonass_fdma)
     global_sid_set = set(sids)
 
     # Accumulate SIDs that fall outside the constellation model's universe.
